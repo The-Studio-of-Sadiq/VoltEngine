@@ -83,8 +83,8 @@ test("load flow runs to convergence and marks the document unsaved (P3 regressio
   await gotoApp(page);
   await page.locator(".primary-button").click();
   await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
-  // Rounded integer ms, never a raw float such as 149.32970000015445.
-  await expect(page.locator(".study-status")).toHaveText(/· \d+ ms/);
+  // Rounded human time ("123 ms" or "2.51 s"), never a raw float such as 149.32970000015445.
+  await expect(page.locator(".study-status")).toHaveText(/· (\d+ ms|\d+\.\d\d s)/);
   await expect(page.locator(".statusbar")).toContainText("Unsaved changes");
 });
 
@@ -134,7 +134,7 @@ test("auto-size cables: factory feeder passes all criteria", async ({ page }) =>
 
 test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
   await gotoApp(page);
-  await page.locator("#sec-outputs select").selectOption("GBP");
+  await page.locator("#sec-outputs select").first().selectOption("GBP");
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#sec-outputs button", { hasText: "BOM (XLSX)" }).click();
   const download = await downloadPromise;

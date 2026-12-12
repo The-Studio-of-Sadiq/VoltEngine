@@ -1352,6 +1352,122 @@ def grid_diff(payload: dict) -> dict:
     return diff_grids(old, new)
 
 
+# --- LLM features (G1/G3-G6): BYOK OpenAI-compatible, 501 when unconfigured ---
+
+
+def _llm_config(payload: dict):
+    from voltengine.llm.client import LLMConfig
+
+    overrides = {
+        key: payload[key]
+        for key in ("base_url", "api_key", "model", "timeout_s")
+        if payload.get(key) not in (None, "")
+    }
+    return LLMConfig.from_env().merged(overrides)
+
+
+def _llm_unconfigured(payload: dict) -> HTTPException:
+    return HTTPException(
+        status_code=501,
+        detail="LLM provider is not configured: set VOLTENGINE_LLM_BASE_URL / "
+        "VOLTENGINE_LLM_MODEL (and VOLTENGINE_LLM_API_KEY for hosted providers) "
+        "on the sidecar, or pass base_url/model/api_key per request (BYOK). "
+        "Local options: Ollama http://localhost:11434/v1, vLLM, LiteLLM gateway.",
+    )
+
+
+@app.post("/llm/status")
+def llm_status(payload: dict) -> dict:
+    """Provider configuration state for the chat panel (never echoes the key)."""
+    cfg = _llm_config(payload or {})
+    return {"configured": cfg.configured, "model": cfg.model or None, "base_url": cfg.base_url or None}
+
+
+@app.post("/llm/chat")
+def llm_chat(payload: dict) -> dict:
+    """Chat completion pass-through (G1). Body: {messages, base_url?, api_key?, model?}."""
+    from voltengine.llm.client import LLMError, call_chat
+
+    cfg = _llm_config(payload)
+    if not cfg.configured:
+        raise _llm_unconfigured(payload)
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise HTTPException(status_code=400, detail="messages (non-empty list) is required")
+    try:
+        content = call_chat(cfg, messages)
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"content": content, "model": cfg.model}
+
+
+@app.post("/llm/prompt-to-grid")
+def llm_prompt_to_grid(payload: dict) -> dict:
+    """Prompt-to-topology (G3): LLM JSON -> validated VoltGrid + convergence check.
+
+    The generated grid is returned for preview; it is NOT inserted into the
+    canvas by the server — the web UI applies it only on explicit confirm.
+    """
+    from voltengine.llm.client import LLMError
+    from voltengine.llm.services import prompt_to_grid
+
+    cfg = _llm_config(payload)
+    if not cfg.configured:
+        raise _llm_unconfigured(payload)
+    prompt = payload.get("prompt")
+    if not prompt:
+        raise HTTPException(status_code=400, detail="prompt is required")
+    try:
+        return prompt_to_grid(cfg, str(prompt), pack_id=payload.get("pack_id"))
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/llm/narrate")
+def llm_narrate(payload: dict) -> dict:
+    """Natural-language report narration (G5); rule-based fallback when unconfigured."""
+    from voltengine.llm.services import narrate
+
+    grid = _parse_grid(payload)
+    cfg = _llm_config(payload)
+    lang = str(payload.get("lang", "en"))
+    if lang not in ("en", "bn"):
+        raise HTTPException(status_code=400, detail="lang must be 'en' or 'bn'")
+    return narrate(cfg, grid, lang=lang)
+
+
+@app.post("/llm/autofix")
+def llm_autofix(payload: dict) -> dict:
+    """Auto-fix/sizing suggestions (G4): preview-only, never mutates the grid."""
+    from voltengine.llm.services import suggest_autofix
+
+    grid = _parse_grid(payload)
+    cfg = _llm_config(payload)
+    return suggest_autofix(cfg, grid)
+
+
+@app.post("/llm/rag")
+def llm_rag(payload: dict) -> dict:
+    """Per-pack RAG search with citations (G6): catalog records + rules.yaml lines."""
+    from voltengine.llm.rag import rag_search
+    from voltengine.packs.loader import _root
+
+    query = payload.get("query")
+    pack_id = payload.get("pack_id")
+    if not query or not pack_id:
+        raise HTTPException(status_code=400, detail="query and pack_id are required")
+    pack_dir = _root(None) / str(pack_id)
+    if not pack_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"unknown pack: {pack_id}")
+    try:
+        citations = rag_search(pack_dir, str(query), limit=int(payload.get("limit", 10)))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"pack_id": pack_id, "query": query, "citations": citations}
+
+
 @app.post("/project/run-script")
 def project_run_script(payload: dict) -> dict:
     """Run a Python script against the grid in the B5 terminal (guarded exec)."""

@@ -402,6 +402,12 @@ function App() {
   const [libraryPath, setLibraryPath] = useState("");
   const [scriptCode, setScriptCode] = useState("lf = run_load_flow(grid)\nprint('converged:', lf['converged'])");
   const [scriptOutput, setScriptOutput] = useState("");
+  const [llmBaseUrl, setLlmBaseUrl] = useState("");
+  const [llmModel, setLlmModel] = useState("");
+  const [llmApiKey, setLlmApiKey] = useState("");
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatLog, setChatLog] = useState<string[]>([]);
+  const [pendingGrid, setPendingGrid] = useState<Grid | null>(null);
   const [libraryKind, setLibraryKind] = useState("cables");
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
   const [tccBusy, setTccBusy] = useState(false);
@@ -1209,6 +1215,124 @@ function App() {
       setBusy(false);
     }
   }, [grid, log, replaceGrid, resolveApiBase, scriptCode]);
+
+  const llmBody = useCallback(() => ({
+    base_url: llmBaseUrl.trim() || undefined,
+    model: llmModel.trim() || undefined,
+    api_key: llmApiKey.trim() || undefined,
+  }), [llmApiKey, llmBaseUrl, llmModel]);
+
+  const sendChat = useCallback(async () => {
+    const prompt = chatDraft.trim();
+    if (!prompt) return;
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/llm/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...llmBody(), messages: [{ role: "user", content: prompt }] }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      setChatLog((prev) => [...prev, `You: ${prompt}`, `Assistant: ${payload.content ?? ""}`]);
+      setChatDraft("");
+    } catch (error) {
+      log("error", `Chat failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [chatDraft, llmBody, log, resolveApiBase]);
+
+  const generateGridFromPrompt = useCallback(async () => {
+    const prompt = chatDraft.trim();
+    if (!prompt) return;
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/llm/prompt-to-grid`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...llmBody(), prompt, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      setPendingGrid(payload.grid as Grid);
+      setChatLog((prev) => [...prev, `Prompt-to-grid: converged=${payload.converged} — review below, then Apply to insert.`]);
+    } catch (error) {
+      log("error", `Prompt-to-grid failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [chatDraft, grid, llmBody, log, resolveApiBase]);
+
+  const runNarrate = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/llm/narrate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...llmBody(), grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      setChatLog((prev) => [...prev, `Narration (${payload.mode}): ${payload.text ?? ""}`]);
+    } catch (error) {
+      log("error", `Narrate failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, llmBody, log, resolveApiBase]);
+
+  const runAutofix = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/llm/autofix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...llmBody(), grid }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const items = (payload.suggestions ?? []) as Array<{ element_id?: string; issue?: string; proposed_change?: string }>;
+      const lines = items.length
+        ? items.map((s) => `• ${s.element_id ?? "?"}: ${s.issue ?? ""} → ${s.proposed_change ?? ""}`)
+        : ["No auto-fix suggestions — no issues found by the explainer."];
+      setChatLog((prev) => [...prev, `Auto-fix preview (${payload.mode}, nothing applied):`, ...lines]);
+    } catch (error) {
+      log("error", `Auto-fix failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, llmBody, log, resolveApiBase]);
+
+  const runRagAsk = useCallback(async () => {
+    const query = chatDraft.trim();
+    if (!query) return;
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const packId = grid.standards_pack?.id ?? FALLBACK_PACKS[0].id;
+      const response = await fetch(`${base}/llm/rag`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, pack_id: packId }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const citations = (payload.citations ?? []) as Array<{ source?: string; record_id?: string | null; snippet?: string }>;
+      const lines = citations.length
+        ? citations.map((c) => `• [${c.source}${c.record_id ? `:${c.record_id}` : ""}] ${c.snippet ?? ""}`)
+        : ["No matching pack passages."];
+      setChatLog((prev) => [...prev, `Pack search "${query}" (${packId}):`, ...lines]);
+    } catch (error) {
+      log("error", `Pack search failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [chatDraft, grid, log, resolveApiBase]);
 
   const runDashboard = useCallback(async () => {
     setBusy(true);
@@ -2221,6 +2345,29 @@ function App() {
               event.currentTarget.value = "";
             }} />
             <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the Analysis toolbar group drives SC, duty and motor studies.</div>
+          </section>
+          <section className="pack-manager-section" id="sec-ai">
+            <div className="section-heading"><span>AI assistant</span><span className="eyebrow">BYOK · G1/G3–G6</span></div>
+            <p className="pack-manager-note">Bring your own provider (OpenAI-compatible: OpenAI, Ollama <code>http://localhost:11434/v1</code>, vLLM, LiteLLM). The key is sent only to the local sidecar per request and never stored. Without provider settings, narration/auto-fix fall back to the built-in rule-based explainer.</p>
+            <label className="study-field"><span>Base URL</span><input value={llmBaseUrl} onChange={(event) => setLlmBaseUrl(event.target.value)} placeholder="https://api.openai.com/v1" /></label>
+            <label className="study-field"><span>Model</span><input value={llmModel} onChange={(event) => setLlmModel(event.target.value)} placeholder="gpt-4o-mini / llama3.1" /></label>
+            <label className="study-field"><span>API key</span><input type="password" value={llmApiKey} onChange={(event) => setLlmApiKey(event.target.value)} placeholder="sk-… (optional for local providers)" /></label>
+            <textarea className="script-editor" value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} rows={3} aria-label="Describe a grid or ask a question" placeholder="e.g. 11/0.4 kV factory with 100 kW load and rooftop PV" />
+            <div className="study-file-actions">
+              <button disabled={busy || !chatDraft.trim()} onClick={() => void sendChat()}>Send chat</button>
+              <button disabled={busy || !chatDraft.trim()} onClick={() => void generateGridFromPrompt()}>Generate grid (preview)</button>
+              <button disabled={busy || !chatDraft.trim()} onClick={() => void runRagAsk()}>Ask pack</button>
+              <button disabled={busy} onClick={() => void runNarrate()}>Narrate report</button>
+              <button disabled={busy} onClick={() => void runAutofix()}>Suggest fixes</button>
+            </div>
+            {pendingGrid && (
+              <div className="study-file-actions">
+                <span>Generated grid pending:</span>
+                <button disabled={busy} onClick={() => { replaceGrid(pendingGrid); setPendingGrid(null); log("success", "Generated grid inserted on the canvas."); }}>Apply generated grid</button>
+                <button disabled={busy} onClick={() => setPendingGrid(null)}>Discard</button>
+              </div>
+            )}
+            {chatLog.length > 0 && <pre className="script-output">{chatLog.join("\n")}</pre>}
           </section>
           <section className="pack-manager-section" id="sec-script">
             <div className="section-heading"><span>Python script</span><span className="eyebrow">B5 terminal</span></div>

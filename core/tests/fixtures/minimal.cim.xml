@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF
+  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim15#">
+  <cim:BaseVoltage rdf:ID="_bv11">
+    <cim:BaseVoltage.nominalVoltage>11000</cim:BaseVoltage.nominalVoltage>
+  </cim:BaseVoltage>
+  <cim:BaseVoltage rdf:ID="_bv04">
+    <cim:BaseVoltage.nominalVoltage>400</cim:BaseVoltage.nominalVoltage>
+  </cim:BaseVoltage>
+  <cim:VoltageLevel rdf:ID="_vl11">
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_bv11"/>
+  </cim:VoltageLevel>
+  <cim:VoltageLevel rdf:ID="_vl04">
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_bv04"/>
+  </cim:VoltageLevel>
+  <cim:TopologicalNode rdf:ID="_bus1">
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_vl11"/>
+  </cim:TopologicalNode>
+  <cim:TopologicalNode rdf:ID="_bus2">
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_vl04"/>
+  </cim:TopologicalNode>
+  <cim:TopologicalNode rdf:ID="_bus3">
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_vl11"/>
+  </cim:TopologicalNode>
+
+  <cim:ACLineSegment rdf:ID="_line1">
+    <cim:IdentifiedObject.name>Line1</cim:IdentifiedObject.name>
+    <cim:Conductor.length>2</cim:Conductor.length>
+    <cim:ACLineSegment.r>0.4</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>0.6</cim:ACLineSegment.x>
+    <cim:ACLineSegment.bch>0.0006283</cim:ACLineSegment.bch>
+  </cim:ACLineSegment>
+  <cim:Terminal rdf:ID="_tline1">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_line1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_tline2">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_line1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus3"/>
+  </cim:Terminal>
+
+  <cim:PowerTransformer rdf:ID="_trafo1">
+    <cim:IdentifiedObject.name>Trafo1</cim:IdentifiedObject.name>
+  </cim:PowerTransformer>
+  <cim:PowerTransformerEnd rdf:ID="_te1">
+    <cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_trafo1"/>
+    <cim:PowerTransformerEnd.Terminal rdf:resource="#_tte1"/>
+    <cim:PowerTransformerEnd.ratedU>11000</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>1000000</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.r>1.21</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.x>6.05</cim:PowerTransformerEnd.x>
+  </cim:PowerTransformerEnd>
+  <cim:PowerTransformerEnd rdf:ID="_te2">
+    <cim:PowerTransformerEnd.endNumber>2</cim:PowerTransformerEnd.endNumber>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_trafo1"/>
+    <cim:PowerTransformerEnd.Terminal rdf:resource="#_tte2"/>
+    <cim:PowerTransformerEnd.ratedU>400</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>1000000</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.r>1.21</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.x>6.05</cim:PowerTransformerEnd.x>
+  </cim:PowerTransformerEnd>
+  <cim:Terminal rdf:ID="_tte1">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_trafo1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_tte2">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_trafo1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus2"/>
+  </cim:Terminal>
+
+  <cim:EnergyConsumer rdf:ID="_load1">
+    <cim:IdentifiedObject.name>Load1</cim:IdentifiedObject.name>
+    <cim:EnergyConsumer.p>100000</cim:EnergyConsumer.p>
+    <cim:EnergyConsumer.q>30000</cim:EnergyConsumer.q>
+  </cim:EnergyConsumer>
+  <cim:Terminal rdf:ID="_tload1">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_load1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus2"/>
+  </cim:Terminal>
+
+  <cim:EnergySource rdf:ID="_src1">
+    <cim:IdentifiedObject.name>Src1</cim:IdentifiedObject.name>
+  </cim:EnergySource>
+  <cim:Terminal rdf:ID="_tsrc1">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_src1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus1"/>
+  </cim:Terminal>
+
+  <cim:SynchronousMachine rdf:ID="_gen1">
+    <cim:IdentifiedObject.name>Gen1</cim:IdentifiedObject.name>
+    <cim:SynchronousMachine.p>500000</cim:SynchronousMachine.p>
+    <cim:SynchronousMachine.ratedS>1000000</cim:SynchronousMachine.ratedS>
+  </cim:SynchronousMachine>
+  <cim:Terminal rdf:ID="_tgen1">
+    <cim:Terminal.ConductingEquipment rdf:resource="#_gen1"/>
+    <cim:Terminal.TopologicalNode rdf:resource="#_bus3"/>
+  </cim:Terminal>
+</rdf:RDF>

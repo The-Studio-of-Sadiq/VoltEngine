@@ -415,6 +415,8 @@ function App() {
   const [windowMaximized, setWindowMaximized] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const rawInput = useRef<HTMLInputElement>(null);
+  const cgmesInput = useRef<HTMLInputElement>(null);
+  const dxfInput = useRef<HTMLInputElement>(null);
   const compareInput = useRef<HTMLInputElement>(null);
   const terminatedRef = useRef(false);
 
@@ -1415,12 +1417,12 @@ function App() {
     }
   }, [grid, log, resolveApiBase]);
 
-  const importRawFile = useCallback(async (file: File) => {
+  const importTextFile = useCallback(async (file: File, endpoint: string, label: string, useElk: boolean) => {
     setBusy(true);
     try {
       const base = await resolveApiBase();
       const text = await file.text();
-      const response = await fetch(`${base}/import/raw`, {
+      const response = await fetch(`${base}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
@@ -1431,20 +1433,27 @@ function App() {
       replaceGrid(imported, { filePath: null, fileName: file.name });
       select(null);
       const warnings = Array.isArray(payload.warnings) ? payload.warnings.length : 0;
-      log("success", `Imported ${file.name}: ${(imported.buses ?? []).length} buses, ${(imported.transformers ?? []).length} transformers, ${warnings} warning(s).`);
-      try {
-        const positions = await elkLayoutPositions(imported);
-        replaceGrid(applyElkLayout(imported, positions), { filePath: null, fileName: file.name });
-        log("success", "Auto-layout (ELK) applied.");
-      } catch (layoutError) {
-        log("error", `ELK layout failed: ${layoutError instanceof Error ? layoutError.message : String(layoutError)}`);
+      log("success", `Imported ${label} ${file.name}: ${(imported.buses ?? []).length} buses, ${(imported.transformers ?? []).length} transformers, ${warnings} warning(s).`);
+      if (useElk) {
+        try {
+          const positions = await elkLayoutPositions(imported);
+          replaceGrid(applyElkLayout(imported, positions), { filePath: null, fileName: file.name });
+          log("success", "Auto-layout (ELK) applied.");
+        } catch (layoutError) {
+          log("error", `ELK layout failed: ${layoutError instanceof Error ? layoutError.message : String(layoutError)}`);
+        }
       }
       } catch (error) {
-        log("error", `RAW import failed: ${error instanceof Error ? error.message : String(error)}`);
+        log("error", `${label} import failed: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
         setBusy(false);
       }
   }, [log, replaceGrid, resolveApiBase, select]);
+
+  const importRawFile = useCallback(
+    (file: File) => importTextFile(file, "/import/raw", "RAW", true),
+    [importTextFile],
+  );
 
   const autoLayout = useCallback(async () => {
     setBusy(true);
@@ -2156,11 +2165,23 @@ function App() {
             )}
             <div className="study-file-actions">
               <button disabled={busy} onClick={() => rawInput.current?.click()}>Import PSS/E RAW…</button>
+              <button disabled={busy} onClick={() => cgmesInput.current?.click()}>Import CGMES (CIM)…</button>
+              <button disabled={busy} onClick={() => dxfInput.current?.click()}>Import DXF…</button>
               <button disabled={busy} onClick={() => compareInput.current?.click()}>Compare with file…</button>
             </div>
             <input ref={rawInput} hidden type="file" accept=".raw,.txt" onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) void importRawFile(file);
+              event.currentTarget.value = "";
+            }} />
+            <input ref={cgmesInput} hidden type="file" accept=".xml,.cim,.txt" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importTextFile(file, "/import/cgmes", "CGMES", true);
+              event.currentTarget.value = "";
+            }} />
+            <input ref={dxfInput} hidden type="file" accept=".dxf" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importTextFile(file, "/import/dxf", "DXF", false);
               event.currentTarget.value = "";
             }} />
             <input ref={compareInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
@@ -2182,7 +2203,7 @@ function App() {
               <button disabled={busy} onClick={() => void exportReportPdf()}>Report (PDF)</button>
               <button disabled={busy} onClick={() => void downloadDocx()}>Report (DOCX)</button>
               <button disabled={busy} onClick={() => void exportRaw()}>PSS/E RAW</button>
-              <button disabled={busy} onClick={() => void exportDxf()} title="SLD layout as DXF (export only)">DXF</button>
+              <button disabled={busy} onClick={() => void exportDxf()} title="SLD layout as DXF">DXF</button>
               <button disabled={busy} onClick={() => void exportXlsx()}>Results (XLSX)</button>
             </div>
             <label className="study-field"><span>Pack dir</span><input value={ratePackDir} onChange={(event) => setRatePackDir(event.target.value)} placeholder="Pack directory path on this machine" /></label>

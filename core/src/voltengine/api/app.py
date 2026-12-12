@@ -1152,6 +1152,53 @@ def import_raw(payload: dict) -> dict:
     }
 
 
+@app.post("/import/cgmes")
+def import_cgmes(payload: dict) -> dict:
+    """Import a CGMES/CIM XML case (EQ subset) and auto-layout the diagram."""
+    text = payload.get("text")
+    if not text:
+        raise HTTPException(status_code=400, detail="text (CIM XML content) is required")
+    from voltengine.solvers.cgmes_import import parse_cgmes_text
+
+    try:
+        grid, report = parse_cgmes_text(text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    apply_layout(grid, auto_layout(grid))
+    return {
+        "grid": grid.model_dump(mode="json"),
+        "warnings": report.get("warnings", []),
+        "skipped_sections": report.get("skipped", {}),
+        "counts": report.get("counts", {}),
+    }
+
+
+@app.post("/import/dxf")
+def import_dxf(payload: dict) -> dict:
+    """Import a DXF schematic as a draft VoltGrid (positions preserved)."""
+    text = payload.get("text")
+    if not text:
+        raise HTTPException(status_code=400, detail="text (DXF content) is required")
+    from voltengine.reporting.dxf_import import parse_dxf_text
+
+    try:
+        grid, report = parse_dxf_text(
+            text,
+            default_vn_kv=float(payload.get("default_vn_kv", 11.0)),
+            units_per_km=float(payload.get("units_per_km", 1000.0)),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "grid": grid.model_dump(mode="json"),
+        "warnings": report.get("warnings", []),
+        "skipped_sections": report.get("skipped_sections", {}),
+        "counts": report.get("counts", {}),
+    }
+
+
 @app.post("/sld/export-pdf")
 def export_sld_pdf(payload: dict) -> Response:
     """Vector SLD export as PDF (theme-aware; optional load-flow overlays, C4)."""

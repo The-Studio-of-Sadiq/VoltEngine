@@ -1,0 +1,62 @@
+name: Release builds (unsigned)
+
+# H1: cross-platform sidecar + desktop builds on macOS/Linux runners.
+# Artifacts are UNSIGNED: code signing (H2) needs a certificate the repo
+# does not have — see HANDOFF.md. Trigger manually or via a version tag.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+          - os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Rust (Tauri)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Linux Tauri system deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Create venv + install build deps
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/pip install -e "./core[dev,dynamics,opendss,docx,dxf]" pyinstaller
+      - name: Build sidecar (PyInstaller onefile)
+        run: bash apps/desktop/scripts/build-sidecar.sh
+      - name: Build web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+      - name: Build Tauri bundle (unsigned)
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npx tauri build --no-sign
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: voltengine-${{ matrix.os }}
+          path: |
+            apps/desktop/src-tauri/binaries/voltengine-api-*
+            apps/desktop/src-tauri/target/release/bundle/**
+          if-no-files-found: error

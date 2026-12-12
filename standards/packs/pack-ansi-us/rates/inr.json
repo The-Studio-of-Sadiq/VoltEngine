@@ -235,6 +235,24 @@
       "material_cost": 1702800,
       "installation_cost": 331100,
       "source_note": "Indicative placeholder INR converted from pack USD rate at FX USD x 86 (86 INR = 1 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "preset-ieee-mi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-ieee-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-ieee-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
     }
   }
 }

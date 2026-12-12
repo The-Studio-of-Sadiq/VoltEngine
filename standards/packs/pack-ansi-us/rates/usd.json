@@ -235,6 +235,24 @@
       "material_cost": 19800.0,
       "installation_cost": 3850.0,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "preset-ieee-mi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-ieee-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-ieee-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
     }
   }
 }

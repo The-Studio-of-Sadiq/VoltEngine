@@ -42,7 +42,8 @@
       "catalog/transformers.json",
       "catalog/breakers.json",
       "catalog/inverters.json",
-      "catalog/relays_tcc.json"
+      "catalog/relays_tcc.json",
+      "catalog/protection_presets.json"
     ],
     "rates": {
       "USD": "rates/usd.json",

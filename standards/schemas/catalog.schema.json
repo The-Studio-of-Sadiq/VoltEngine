@@ -242,6 +242,70 @@
               }
             },
             "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
+              "curve_family",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "relay_curve_preset",
+                  "mccb_curve_preset"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "generic_typical",
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "curve_family": {
+                "type": "string"
+              },
+              "standard": {
+                "type": "string"
+              },
+              "pickup_multiple_default": {
+                "type": "number"
+              },
+              "time_dial_default": {
+                "type": "number"
+              },
+              "trip_class": {
+                "type": "string"
+              },
+              "magnetic_trip_multiple_range": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "notes": {
+                "type": "string"
+              },
+              "datasheet_url": {
+                "type": "string"
+              },
+              "datasheet_ref": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
           }
         ]
       }

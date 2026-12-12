@@ -1,0 +1,79 @@
+[
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-iec-si",
+    "name": "Generic IEC 60255 standard inverse (SI)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_standard_inverse",
+    "standard": "IEC_60255",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEC 60255 SI constants), not manufacturer data. Confirm pickup/TMS against the actual relay settings and manufacturer TCC before issuing settings."
+  },
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-iec-vi",
+    "name": "Generic IEC 60255 very inverse (VI)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_very_inverse",
+    "standard": "IEC_60255",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEC 60255 VI constants), not manufacturer data."
+  },
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-iec-ei",
+    "name": "Generic IEC 60255 extremely inverse (EI)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_extremely_inverse",
+    "standard": "IEC_60255",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEC 60255 EI constants), not manufacturer data."
+  },
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-iec-def",
+    "name": "Generic definitive-time overcurrent",
+    "data_quality": "generic_typical",
+    "curve_family": "definitive_time",
+    "standard": "IEC_60255",
+    "pickup_multiple_default": 1.5,
+    "time_dial_default": 0.3,
+    "notes": "Generic definitive-time preset; time_dial_default is the definite delay in seconds. Not manufacturer data."
+  },
+  {
+    "type": "mccb_curve_preset",
+    "id": "preset-mccb-b",
+    "name": "Generic MCCB/MCB trip curve B (IEC 60898-1 magnetic 3-5xIn)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_standard_inverse",
+    "standard": "IEC_60898-1",
+    "trip_class": "B",
+    "magnetic_trip_multiple_range": [3, 5],
+    "notes": "Standard-defined trip class band (IEC 60898-1), not a manufacturer curve. Map to a standard-inverse screening curve only; do not use for selectivity sign-off."
+  },
+  {
+    "type": "mccb_curve_preset",
+    "id": "preset-mccb-c",
+    "name": "Generic MCCB/MCB trip curve C (IEC 60898-1 magnetic 5-10xIn)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_very_inverse",
+    "standard": "IEC_60898-1",
+    "trip_class": "C",
+    "magnetic_trip_multiple_range": [5, 10],
+    "notes": "Standard-defined trip class band (IEC 60898-1), not a manufacturer curve."
+  },
+  {
+    "type": "mccb_curve_preset",
+    "id": "preset-mccb-d",
+    "name": "Generic MCCB/MCB trip curve D (IEC 60898-1 magnetic 10-20xIn)",
+    "data_quality": "generic_typical",
+    "curve_family": "iec_extremely_inverse",
+    "standard": "IEC_60898-1",
+    "trip_class": "D",
+    "magnetic_trip_multiple_range": [10, 20],
+    "notes": "Standard-defined trip class band (IEC 60898-1), not a manufacturer curve."
+  }
+]

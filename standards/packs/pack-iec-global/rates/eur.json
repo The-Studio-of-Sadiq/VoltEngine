@@ -523,6 +523,48 @@
       "material_cost": 16560.0,
       "installation_cost": 3220.0,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "preset-iec-si": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-def": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-b": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-c": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-d": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
     }
   }
 }

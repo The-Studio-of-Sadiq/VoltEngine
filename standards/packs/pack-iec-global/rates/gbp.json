@@ -523,6 +523,48 @@
       "material_cost": 14173.23,
       "installation_cost": 2755.91,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "preset-iec-si": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-def": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-b": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-c": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-d": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
     }
   }
 }

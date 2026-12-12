@@ -19,6 +19,17 @@ def validate_pack(path: str | Path, root: str | Path | None = None) -> None:
         records=value if isinstance(value,list) else value.get('items',[])
         for record in records:
             if 'id' in record: catalog[record['id']]=record
+    # F5: datasheet attachments — datasheet_url must be http(s);
+    # datasheet_ref must resolve to a file inside the pack (datasheets/<ref>).
+    for record in catalog.values():
+        url = record.get('datasheet_url')
+        if url is not None and not str(url).startswith(('http://', 'https://')):
+            raise ValueError(f"record {record.get('id')}: datasheet_url must start with http:// or https:// (got {url!r})")
+        ref = record.get('datasheet_ref')
+        if ref:
+            candidates = [pack / str(ref), pack / 'datasheets' / str(ref)]
+            if not any(c.is_file() for c in candidates):
+                raise ValueError(f"record {record.get('id')}: datasheet_ref {ref!r} not found under {pack} (or its datasheets/ folder)")
     for currency, rel in manifest['entry_points'].get('rates',{}).items():
         card=json.loads((pack/rel).read_text(encoding='utf-8-sig'))
         jsonschema.Draft202012Validator(json.loads((SCHEMA_ROOT/'rates.schema.json').read_text(encoding='utf-8-sig'))).validate(card)

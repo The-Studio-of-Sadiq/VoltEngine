@@ -14,7 +14,7 @@ def test_search_matches_id_and_name_case_insensitively():
     ids = {h["id"] for h in hits}
     assert "cb-mccb-100" in ids
     assert all(h["pack"] == "pack-iec-global" for h in hits)
-    assert all(h["kind"] == "breakers" for h in hits)
+    assert all(h["kind"] in ("breakers", "protection_presets") for h in hits)
 
 
 def test_search_kind_filter():

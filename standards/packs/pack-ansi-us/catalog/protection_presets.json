@@ -1,0 +1,35 @@
+[
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-ieee-mi",
+    "name": "Generic IEEE C37.112 moderately inverse",
+    "data_quality": "generic_typical",
+    "curve_family": "ieee_moderately_inverse",
+    "standard": "IEEE_C37_112",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEEE C37.112 constants), not manufacturer data. Confirm against the actual relay curves before issuing settings."
+  },
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-ieee-vi",
+    "name": "Generic IEEE C37.112 very inverse",
+    "data_quality": "generic_typical",
+    "curve_family": "ieee_very_inverse",
+    "standard": "IEEE_C37_112",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEEE C37.112 constants), not manufacturer data."
+  },
+  {
+    "type": "relay_curve_preset",
+    "id": "preset-ieee-ei",
+    "name": "Generic IEEE C37.112 extremely inverse",
+    "data_quality": "generic_typical",
+    "curve_family": "ieee_extremely_inverse",
+    "standard": "IEEE_C37_112",
+    "pickup_multiple_default": 1.25,
+    "time_dial_default": 0.5,
+    "notes": "Generic standard curve preset (IEEE C37.112 constants), not manufacturer data."
+  }
+]

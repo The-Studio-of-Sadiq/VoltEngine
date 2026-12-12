@@ -5,7 +5,7 @@ import { applyFlowNodeChanges, type FlowNode, type Grid } from "./model/flow";
 import type { StudyResults } from "./model/voltgrid";
 
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
-type FileMeta = { filePath?: string | null; fileName?: string | null };
+type FileMeta = { filePath?: string | null; fileName?: string | null; clean?: boolean };
 export type Theme = "light" | "dark";
 export type SymbolStyle = "iec" | "ieee";
 
@@ -147,6 +147,11 @@ export const useEditor = create<EditorState>((set) => ({
     set((state) => {
       const filePath = meta?.filePath ?? null;
       const fileName = meta?.fileName ?? null;
+      // A replacement grid is "clean" only when it was just loaded from disk
+      // (explicit clean flag, or a real filePath). Imports, layout runs,
+      // script results and generated grids are NOT on disk yet — reporting
+      // them "Saved" was issue #1's false-saved bug.
+      const clean = meta?.clean ?? filePath !== null;
       return {
         grid,
         past: [...state.past.slice(-49), state.grid],
@@ -155,11 +160,11 @@ export const useEditor = create<EditorState>((set) => ({
         resultKind: null,
         currentFilePath: filePath,
         currentFileName: fileName,
-        dirty: false,
+        dirty: !clean,
         tabs:
           state.tabs.length > 0
             ? state.tabs.map((tab) =>
-                tab.id === state.activeTabId ? { ...tab, grid, filePath, fileName, dirty: false } : tab,
+                tab.id === state.activeTabId ? { ...tab, grid, filePath, fileName, dirty: !clean } : tab,
               )
             : state.tabs,
       };

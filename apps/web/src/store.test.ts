@@ -268,4 +268,11 @@ describe("editor store workspace tabs", () => {
     expect(active?.fileName).toBe("loaded.volt.json");
     expect(active?.dirty).toBe(false);
   });
+
+  it("replaceGrid without a disk filePath reads dirty, not Saved (issue #1)", () => {
+    useEditor.getState().replaceGrid({ ...initialGrid, id: "grid-imported" }, { filePath: null, fileName: "import.raw" });
+    expect(useEditor.getState().dirty).toBe(true);
+    const active = useEditor.getState().tabs.find((tab) => tab.id === useEditor.getState().activeTabId);
+    expect(active?.dirty).toBe(true);
+  });
 });

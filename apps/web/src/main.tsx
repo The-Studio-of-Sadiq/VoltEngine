@@ -441,7 +441,11 @@ function App() {
   const selectedAnnotation = selectedId
     ? (grid.annotations ?? []).find((item) => item.id === selectedId) ?? null
     : null;
-  const elapsedLabel = results?.elapsed_ms != null ? `${Math.round(results.elapsed_ms)} ms` : "—";
+  const elapsedLabel = results?.elapsed_ms != null
+    ? results.elapsed_ms < 1000
+      ? `${Math.round(results.elapsed_ms)} ms`
+      : `${(results.elapsed_ms / 1000).toFixed(2)} s`
+    : "—";
   const tccDomains = tccReport ? curveDomains(tccReport) : null;
   const annotationsMode = modeTab === "annotations";
 
@@ -491,7 +495,7 @@ function App() {
     try {
       const opened = await openGridFile(browserFile);
       if (!opened) return;
-      replaceGrid(opened.grid, { filePath: opened.filePath, fileName: opened.fileName });
+      replaceGrid(opened.grid, { filePath: opened.filePath, fileName: opened.fileName, clean: true });
       select(null);
       log("success", `${opened.fileName} opened.`);
     } catch (error) {
@@ -2075,7 +2079,7 @@ function App() {
             <div className="pack-list">{packInfos.map((pack) => (
               <button key={pack.id} className={`pack-row ${pack.id === packId ? "active" : ""}`} onClick={() => applyPack(pack)}>
                 <span className="pack-row-title">{pack.title}</span>
-                <span className="pack-row-meta">{pack.id}{pack.version ? ` · v${pack.version}` : ""}{pack.frequency_hz ? ` · ${pack.frequency_hz} Hz` : ""}{pack.sha256 ? ` · #${pack.sha256.slice(0, 8)}` : ""}{pack.currencies?.length ? ` · ${pack.currencies.join("/")}` : ""}</span>
+                <span className="pack-row-meta">{pack.id}{pack.version ? ` · v${pack.version}` : ""}{pack.sha256 ? ` · #${pack.sha256.slice(0, 8)}` : ""}{pack.currencies?.length ? ` · ${pack.currencies.join("/")}` : ""}</span>
               </button>
             ))}</div>
             <div className="pack-manager-note">{packsFromSolver ? "Loaded from solver · click to activate" : "Solver offline — built-in list"}{activePack?.sha256 ? ` · active #${activePack.sha256.slice(0, 8)}` : ""}</div>
@@ -2539,7 +2543,7 @@ function App() {
             {annotationsMode && <div className="annotation-hint"><span>Annotation mode — double-click a note to edit it, drag to move. Notes save with the project file.</span><button onClick={addNote}>+ Add note</button></div>}
             <ReactFlowProvider><SldCanvas onDropElement={addElement} /></ReactFlowProvider>
             <div className="canvas-caption">
-              <span className="caption-counts">{grid.buses?.length ?? 0} buses · {(grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)} branches · {results ? `${violations.length} model violation${violations.length === 1 ? "" : "s"}` : "model check not run"} · {grid.frequency_hz ?? 50} Hz · {grid.annotations?.length ?? 0} note{(grid.annotations?.length ?? 0) === 1 ? "" : "s"}</span>
+              <span className="caption-counts">{grid.buses?.length ?? 0} buses · {(grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)} branches · {results ? `${violations.length} model violation${violations.length === 1 ? "" : "s"}` : "model check not run"} · {grid.annotations?.length ?? 0} note{(grid.annotations?.length ?? 0) === 1 ? "" : "s"}</span>
               <span className="canvas-legend"><span><i className="legend-dot normal-dot" />Normal</span><span><i className="legend-dot warning-dot" />Warning</span><span><i className="legend-dot critical-dot" />Critical</span></span>
             </div>
           </>}

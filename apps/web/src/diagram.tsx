@@ -298,7 +298,9 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
       >
         <Background variant={BackgroundVariant.Dots} gap={18} size={1} color={canvasTheme.dots} />
         <Controls position="bottom-left" showInteractive={false} />
-        <MiniMap position="bottom-right" nodeColor={(item) => item.type === "sld" ? canvasTheme.accent : canvasTheme.minimapOther} maskColor={canvasTheme.mask} />
+        {nodes.length > 0 && (
+          <MiniMap position="bottom-right" nodeColor={(item) => item.type === "sld" ? canvasTheme.accent : canvasTheme.minimapOther} maskColor={canvasTheme.mask} />
+        )}
       </ReactFlow>
     </div>
   );

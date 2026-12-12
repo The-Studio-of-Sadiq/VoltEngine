@@ -264,6 +264,8 @@ kbd {
 .pack-row.active { border-color: var(--accent); border-left: 2px solid var(--accent); background: var(--accent-tint); }
 .pack-row-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pack-row-meta { color: var(--muted); font-family: "JetBrains Mono", monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.script-editor { width: 100%; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--canvas); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+.script-output { margin-top: 8px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; max-height: 220px; overflow: auto; }
 .pack-manager-note { margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .git-status-line { color: var(--body); font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.6; margin-bottom: 9px; overflow-wrap: anywhere; }
 .git-actions { display: flex; gap: 6px; }

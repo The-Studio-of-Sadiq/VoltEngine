@@ -1352,6 +1352,26 @@ def grid_diff(payload: dict) -> dict:
     return diff_grids(old, new)
 
 
+@app.post("/project/run-script")
+def project_run_script(payload: dict) -> dict:
+    """Run a Python script against the grid in the B5 terminal (guarded exec)."""
+    from voltengine.project.script_runner import ScriptError, run_script
+
+    code = payload.get("code")
+    if not code:
+        raise HTTPException(status_code=400, detail="code is required")
+    grid = _parse_grid(payload)
+    try:
+        return run_script(
+            grid,
+            str(code),
+            max_steps=int(payload.get("max_steps", 200_000)),
+            timeout_s=float(payload.get("timeout_s", 30.0)),
+        )
+    except ScriptError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/project/git-diff")
 def project_git_diff(folder: str, ref: str = "HEAD") -> dict:
     try:

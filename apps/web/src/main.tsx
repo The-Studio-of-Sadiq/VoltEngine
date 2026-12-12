@@ -400,6 +400,8 @@ function App() {
   const [catalogKind, setCatalogKind] = useState("");
   const [catalogHits, setCatalogHits] = useState<Record<string, unknown>[]>([]);
   const [libraryPath, setLibraryPath] = useState("");
+  const [scriptCode, setScriptCode] = useState("lf = run_load_flow(grid)\nprint('converged:', lf['converged'])");
+  const [scriptOutput, setScriptOutput] = useState("");
   const [libraryKind, setLibraryKind] = useState("cables");
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
   const [tccBusy, setTccBusy] = useState(false);
@@ -1178,6 +1180,35 @@ function App() {
       setBusy(false);
     }
   }, [libraryKind, libraryPath, log, ratePackDir, resolveApiBase]);
+
+  const runScript = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/project/run-script`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, code: scriptCode }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const lines = [payload.output ?? ""];
+      if (payload.error) lines.push(`Error: ${payload.error}`);
+      lines.push(`(${payload.steps ?? 0} script steps)`);
+      setScriptOutput(lines.join("\n"));
+      if (payload.ok && payload.grid) {
+        replaceGrid(payload.grid as Grid);
+        log("success", "Script ran; canvas updated with the script's grid copy.");
+      } else {
+        log("error", `Script failed: ${payload.error ?? "unknown error"}`);
+      }
+    } catch (error) {
+      setScriptOutput(`Request failed: ${error instanceof Error ? error.message : String(error)}`);
+      log("error", `Script failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, replaceGrid, resolveApiBase, scriptCode]);
 
   const runDashboard = useCallback(async () => {
     setBusy(true);
@@ -2190,6 +2221,15 @@ function App() {
               event.currentTarget.value = "";
             }} />
             <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the Analysis toolbar group drives SC, duty and motor studies.</div>
+          </section>
+          <section className="pack-manager-section" id="sec-script">
+            <div className="section-heading"><span>Python script</span><span className="eyebrow">B5 terminal</span></div>
+            <p className="pack-manager-note">Runs on the solver machine against a copy of the active grid. Available: <code>grid</code>, <code>run_load_flow(grid)</code>, <code>run_short_circuit(grid)</code>, <code>explain_grid(grid)</code>; imports limited to <code>voltengine.*</code>, <code>math</code>, <code>json</code>, <code>statistics</code>. Mutations to <code>grid</code> are applied to the canvas afterwards.</p>
+            <textarea className="script-editor" value={scriptCode} onChange={(event) => setScriptCode(event.target.value)} rows={6} spellCheck={false} aria-label="Python script" />
+            <div className="study-file-actions">
+              <button disabled={busy || !scriptCode.trim()} onClick={() => void runScript()}>Run script</button>
+            </div>
+            {scriptOutput && <pre className="script-output">{scriptOutput}</pre>}
           </section>
           <section className="pack-manager-section" id="sec-outputs">
             <div className="section-heading"><span>Outputs</span><span className="eyebrow">from active pack</span></div>

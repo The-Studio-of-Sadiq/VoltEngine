@@ -17,11 +17,10 @@ Known conversions / losses (each reported in the returned notes list):
   their signed p_mw), preserving net injection but not device semantics.
 - ``parallel > 1`` lines/transformers collapse to one branch/record with
   scaled impedance and rating.
-- Transformer nominal-voltage mismatch vs bus BASKV and the tap position
-  are folded into a single off-nominal ratio (WINDV1, NOMV1=0). Through
-  our own importer this reproduces LV voltages to ~0.2% when the mismatch
-  is non-trivial; grids whose transformer nominals equal bus voltages
-  round-trip exactly.
+- Transformers export with ``CW=2, CZ=2`` using rated winding voltages
+  (``NOMV1=vn_hv_kv``, ``NOMV2=vn_lv_kv``) and tap-adjusted ``WINDV1``/
+  ``WINDV2`` in kV so both rated-voltage mismatches vs bus BASKV and
+  per-unit impedance bases round-trip cleanly and match PSS/E ``tpunty=0``.
 - Zero-sequence data, load models (motor/lighting kinds), switchgear and
   the external-grid short-circuit strength (beyond MBASE at a slack bus
   with a generator record) are not represented in this format.
@@ -84,8 +83,10 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     """Export ``grid`` as PSS(R)E RAW v36 text; returns (text, notes)."""
     notes: list[str] = []
     sbase = float(grid.sn_mva or 100.0)
+    freq = float(grid.frequency_hz or _FREQUENCY_HZ)
     numbers = _bus_numbers(grid)
     solved = _solved_voltages(grid)
+    bus_by_id = {b.id: b for b in grid.buses}
 
     ext_by_bus = {e.bus: e for e in grid.external_grids if e.in_service}
     gens_by_bus: dict[str, list] = {}
@@ -120,7 +121,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
 
     lines: list[str] = []
     lines.append("@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ")
-    lines.append(f"0,  {sbase:.2f}, 36,     0,     1, {_FREQUENCY_HZ:.2f}     / VoltEngine RAW export")
+    lines.append(f"0,  {sbase:.2f}, 36,     0,     1, {freq:.2f}     / VoltEngine RAW export")
     lines.append((_qname(grid.name or grid.id, 120)[1:-1].strip() or "VoltEngine grid"))
     lines.append("Exported from VoltEngine (VoltGrid) - PSS(R)E RAW v36 format")
 
@@ -186,8 +187,9 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             f"{shunt.p_mw:10.3f},{-shunt.q_mvar:10.3f},{_qname(shunt.name)}"
         )
 
-    # ---- generators --------------------------------------------------------
-    lines.append("0 / END OF FIXED SHUNT DATA, BEGIN GENERATOR DATA")
+    # ---- voltage droop control + generators ---------------------------------
+    lines.append("0 / END OF FIXED SHUNT DATA, BEGIN VOLTAGE DROOP CONTROL DATA")
+    lines.append("0 / END OF VOLTAGE DROOP CONTROL DATA, BEGIN GENERATOR DATA")
     gen_counters: dict[str, int] = {}
     for gen in grid.generators:
         if gen.bus in slack_buses and gen.bus in ext_by_bus:
@@ -199,18 +201,62 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         ident = _ckt(gen_counters[gen.bus])
         qt = float(gen.max_q_mvar) if gen.max_q_mvar is not None else 0.0
         qb = float(gen.min_q_mvar) if gen.min_q_mvar is not None else 0.0
+        vn_kv = float(gen.vn_kv) if gen.vn_kv is not None else float(bus_by_id[gen.bus].vn_kv)
+        sn_mva = float(gen.sn_mva)
+        if gen.xdss_pu is not None:
+            zx = float(gen.xdss_pu)
+            zr = (
+                float(gen.rdss_ohm) * sn_mva / (vn_kv * vn_kv)
+                if gen.rdss_ohm is not None
+                else 0.0
+            )
+        else:
+            zx = 0.0
+            zr = 0.0
         lines.append(
             f"{numbers[gen.bus]:>6},{ident},{gen.p_mw:10.3f},     0.000,"
             f"{qt:10.3f},{qb:10.3f},{gen.vm_pu:9.5f},{numbers[gen.bus]:>6},   0,"
-            f"{gen.sn_mva:10.3f},1.00000E-2,3.00000E-1,0.00000E+0,0.00000E+0,1.00000,"
-            f"{1 if gen.in_service else 0},  100.0,{gen.sn_mva * 0.9:10.3f},     0.000,0,"
+            f"{sn_mva:10.3f},{zr:11.5E},{zx:11.5E},0.00000E+0,0.00000E+0,1.00000,"
+            f"{1 if gen.in_service else 0},  100.0,{sn_mva * 0.9:10.3f},     0.000,0,"
+            f" 11,0.6667,   1,0.3333"
+        )
+    for ext in grid.external_grids:
+        if not ext.in_service:
+            continue
+        s_sc = ext.s_sc_max_mva if ext.s_sc_max_mva is not None else ext.s_sc_min_mva
+        rx = ext.rx_max if ext.rx_max is not None else ext.rx_min
+        if s_sc is not None and s_sc > 0:
+            if rx is None:
+                rx = 0.1
+                notes.append(
+                    f"external grid {ext.id}: rx_max missing; exported equivalent machine with rx=0.1"
+                )
+            mbase = float(s_sc)
+            zx = 1.0 / math.sqrt(1.0 + float(rx) * float(rx))
+            zr = float(rx) * zx
+        else:
+            mbase = 1000.0
+            zr = 0.0
+            zx = 0.0
+            notes.append(
+                f"external grid {ext.id}: s_sc_max_mva missing; "
+                "exported equivalent machine with MBASE=1000 MVA, ZR=ZX=0"
+            )
+        gen_counters[ext.bus] = gen_counters.get(ext.bus, 0) + 1
+        ident = _ckt(gen_counters[ext.bus])
+        pt = max(mbase * 0.9, 9999.0)
+        lines.append(
+            f"{numbers[ext.bus]:>6},{ident},     0.000,     0.000,"
+            f"  9999.000, -9999.000,{ext.vm_pu:9.5f},{numbers[ext.bus]:>6},   0,"
+            f"{mbase:10.3f},{zr:11.5E},{zx:11.5E},0.00000E+0,0.00000E+0,1.00000,"
+            f"1,  100.0,{pt:10.3f},     0.000,0,"
             f" 11,0.6667,   1,0.3333"
         )
 
-    # ---- branches ----------------------------------------------------------
-    lines.append("0 / END OF GENERATOR DATA, BEGIN BRANCH DATA")
+    # ---- switching device ratings + branches -------------------------------
+    lines.append("0 / END OF GENERATOR DATA, BEGIN SWITCHING DEVICE RATING SET DATA")
+    lines.append("0 / END OF SWITCHING DEVICE RATING SET DATA, BEGIN BRANCH DATA")
     branch_counters: dict[tuple[int, int], int] = {}
-    bus_by_id = {b.id: b for b in grid.buses}
     for line in grid.lines:
         i, j = numbers[line.from_bus], numbers[line.to_bus]
         key = (i, j)
@@ -220,20 +266,21 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         zbase = vn_from * vn_from / sbase
         r_pu = line.r_ohm_per_km * line.length_km / zbase / par
         x_pu = line.x_ohm_per_km * line.length_km / zbase / par
-        b_pu = 2.0 * math.pi * _FREQUENCY_HZ * line.c_nf_per_km * 1e-9 * line.length_km * zbase * par
+        b_pu = 2.0 * math.pi * freq * line.c_nf_per_km * 1e-9 * line.length_km * zbase * par
         rate1 = math.sqrt(3.0) * vn_from * line.max_i_ka * par
         lines.append(
             f"{i:>6},{j:>6},{_ckt(branch_counters[key])},"
             f"{r_pu:12.5E},{x_pu:12.5E},{b_pu:12.5E},{_qname(line.name)},"
             f"{rate1:9.2f},   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,"
-            f" 0.00000, 0.00000, 0.00000, 0.00000,{1 if line.in_service else 0}, 0,{line.length_km:g},"
-            f"  0.00,   1,1.0000"
+            f" 0.00000, 0.00000, 0.00000, 0.00000,{1 if line.in_service else 0}, 0,   1,{line.length_km:g},"
+            f"   1,1.0000"
         )
         if par > 1:
             notes.append(f"line {line.id}: parallel={par} collapsed into one branch")
 
-    # ---- transformers ------------------------------------------------------
-    lines.append("0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA")
+    # ---- system switching devices + transformers ---------------------------
+    lines.append("0 / END OF BRANCH DATA, BEGIN SYSTEM SWITCHING DEVICE DATA")
+    lines.append("0 / END OF SYSTEM SWITCHING DEVICE DATA, BEGIN TRANSFORMER DATA")
     trafo_counters: dict[tuple[int, int], int] = {}
     for trafo in grid.transformers:
         i, j = numbers[trafo.hv_bus], numbers[trafo.lv_bus]
@@ -243,43 +290,42 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         sn = float(trafo.sn_mva) * par
         r_pu = float(trafo.vkr_percent) / 100.0 / par
         x_pu = math.sqrt(max(float(trafo.vk_percent) ** 2 - float(trafo.vkr_percent) ** 2, 0.0)) / 100.0 / par
-        # Fold transformer-vs-bus nominal-voltage mismatch and the tap into
-        # one off-nominal ratio on winding 1 (NOMV1=0 => bus BASKV, the
-        # convention PSS/E itself uses in savnw). M is the LV voltage
-        # multiplier the mismatch impresses on the LV bus; the importer
-        # turns ratio r back into an hv tap whose LV multiplier is 1/r.
         bus_hv_vn = bus_by_id[trafo.hv_bus].vn_kv
         bus_lv_vn = bus_by_id[trafo.lv_bus].vn_kv
-        mismatch = (float(trafo.vn_lv_kv) / bus_lv_vn) / (float(trafo.vn_hv_kv) / bus_hv_vn)
-        tap_pos = int(trafo.tap_pos or 0)
+        vn_hv = float(trafo.vn_hv_kv)
+        vn_lv = float(trafo.vn_lv_kv)
+        tap_pos = int(trafo.tap_pos or 0) - int(trafo.tap_neutral or 0)
         tap_step = float(trafo.tap_step_percent or 0.0) / 100.0
+        tap_mult = 1.0 + tap_pos * tap_step
         if (trafo.tap_side or "hv") == "lv":
-            tap_lv_mult = 1.0 + tap_pos * tap_step
+            windv1 = vn_hv
+            windv2 = vn_lv * tap_mult
         else:
-            tap_lv_mult = 1.0 / (1.0 + tap_pos * tap_step)
-        windv1 = 1.0 / (mismatch * tap_lv_mult)
-        if abs(windv1 - 1.0) > 1e-12:
+            windv1 = vn_hv * tap_mult
+            windv2 = vn_lv
+        mismatch = (vn_lv / bus_lv_vn) / (vn_hv / bus_hv_vn)
+        if abs(mismatch - 1.0) > 1e-12 or tap_pos != 0:
             notes.append(
-                f"transformer {trafo.id}: nominal mismatch x{mismatch:.5f} and tap "
-                f"folded into WINDV1={windv1:.5f}"
+                f"transformer {trafo.id}: CW=2 rated nominals {vn_hv:g}/{vn_lv:g} kV "
+                f"(bus bases {bus_hv_vn:g}/{bus_lv_vn:g} kV), tap_mult={tap_mult:.5f}"
             )
         shift = float(trafo.shift_degree)
         ang1 = ((shift + 180.0) % 360.0) - 180.0
         lines.append(
-            f"{i:>6},{j:>6},     0,{_ckt(trafo_counters[key])}, 1, 1, 1,"
+            f"{i:>6},{j:>6},     0,{_ckt(trafo_counters[key])}, 2, 2, 1,"
             f" 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
             f"{1 if trafo.in_service else 0},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
         )
         lines.append(f"{r_pu:12.5E},{x_pu:12.5E},{sn:9.2f},0,0,0,0,0,0,0,0")
         lines.append(
-            f"{windv1:9.5f},  0.000,{ang1:9.3f},{sn:9.2f},   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,"
+            f"{windv1:10.5f},{vn_hv:9.5f},{ang1:9.3f},{sn:9.2f},   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,"
             f" 0,      0,   0,1.10000,0.90000,1.10000,0.90000,   5,  0,0.00000,0.00000, 0.000"
         )
-        lines.append("1.00000,  0.000,  0.000")
+        lines.append(f"{windv2:10.5f},{vn_lv:9.5f},  0.000")
         if par > 1:
             notes.append(f"transformer {trafo.id}: parallel={par} collapsed into one record")
 
-    lines.append("0 / END OF TRANSFORMER DATA, BEGIN INDUCTION MACHINE DATA")
+    lines.append("0 / END OF TRANSFORMER DATA, BEGIN AREA DATA")
     lines.append("Q")
     return "\n".join(lines) + "\n", notes
 

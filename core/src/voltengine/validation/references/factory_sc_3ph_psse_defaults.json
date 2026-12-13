@@ -1,0 +1,40 @@
+{
+  "case_id": "factory_sc_3ph_psse_defaults",
+  "study": "short_circuit_iec",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 IECS on RAW exported from examples/factory_substation.volt.json with default harness options (cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2)",
+    "input_kind": "raw",
+    "sbase_mva": 1.0,
+    "iecs_options": {
+      "flt3ph": 1,
+      "fltlg": 1,
+      "cfactor": 0,
+      "genxop": 0,
+      "tpunty": 1,
+      "lnchrg": 1,
+      "shntop": 1,
+      "loadop": 2,
+      "brktim": 0.1
+    },
+    "date": "2026-12-14"
+  },
+  "buses": {
+    "bus-04kv": {
+      "base_kv": 0.4000000059604645,
+      "ik3_ka": 28.688906148216528,
+      "ip3_ka": 62.251904372136615
+    },
+    "bus-11kv": {
+      "base_kv": 11.0,
+      "ik3_ka": 13.121599981443834,
+      "ip3_ka": 32.400110987384785
+    },
+    "bus-mcc": {
+      "base_kv": 0.4000000059604645,
+      "ik3_ka": 19.375884545207253,
+      "ip3_ka": 38.80669209899828
+    }
+  }
+}

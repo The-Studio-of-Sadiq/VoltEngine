@@ -1,21 +1,33 @@
-"""V1 PSS(R)E oracle runner: solve a .sav case in PSS(R)E, dump bus results + RAW.
+"""PSS(R)E oracle runner: solve a .sav or .raw case in PSS(R)E, dump LF/IECS JSON + RAW.
 
-Run with the PSS(R)E 36.7 Python interpreter (NOT the project venv), from a
-working directory containing (or able to reference) the .sav file:
+Run with the PSS(R)E 36.7 Python interpreter (NOT the project venv):
 
     C:\\Python314\\python.exe psse_run.py savnw.sav psse_buses.json savnw.raw
+    C:\\Python314\\python.exe psse_run.py case.raw lf.json --raw-in --iecs sc.json
 
 PSS(R)E prints its banner and solve report to stdout; redirect to a log file
 when calling this from scripts. Requires a PSS(R)E license (the local install
-is a 50-bus starter license, plenty for savnw's 23 buses).
+is a 50-bus starter license, plenty for <=50-bus corpus cases).
 """
 
 import argparse
 import json
+import math
 import os
 import sys
 
 PSSE_ROOT = r"C:\Program Files\PTI\PSSE36\36.7"
+_IECS_OPTIONS = {
+    "flt3ph": 1,
+    "fltlg": 1,
+    "cfactor": 0,
+    "genxop": 0,
+    "tpunty": 1,
+    "lnchrg": 1,
+    "shntop": 1,
+    "loadop": 2,
+    "brktim": 0.1,
+}
 
 
 def _init_psse_path() -> None:
@@ -33,31 +45,56 @@ def _init_psse_path() -> None:
     sys.path.insert(0, os.path.join(PSSE_ROOT, "PSSPY314"))
 
 
+def _current_mag_ka(value: complex, scfmt: str, scunit: str, sbase: float, base_kv: float) -> float:
+    mag = float(value.real) if str(scfmt).lower() == "polar" else abs(value)
+    if str(scunit).lower() == "physical":
+        return mag
+    if base_kv <= 0:
+        return 0.0
+    return mag * sbase / (math.sqrt(3.0) * base_kv)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sav", help="Path to the .sav case PSS(R)E should load and solve")
-    parser.add_argument("out_json", help="Where to write bus results JSON")
-    parser.add_argument("out_raw", help="Where PSS(R)E should write the RAW export")
+    parser.add_argument("sav", help="Path to the .sav (or .raw with --raw-in) case")
+    parser.add_argument("out_json", help="Where to write LF bus results JSON")
+    parser.add_argument("out_raw", nargs="?", default=None, help="Optional RAW export path")
+    parser.add_argument("--raw-in", action="store_true", help="Load input via psspy.read instead of psspy.case")
+    parser.add_argument("--seq", default=None, help="Optional .seq file to load via psspy.resq")
+    parser.add_argument("--iecs", default=None, help="Optional path to write IEC 60909 SC JSON")
+    parser.add_argument("--tpunty", type=int, choices=(0, 1), default=None, help="Override IECS tpunty option (0=keep taps, 1=ignore taps)")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
     args = parser.parse_args()
+
+    out_json = os.path.abspath(args.out_json)
+    out_raw = os.path.abspath(args.out_raw) if args.out_raw else None
+    seq_path = os.path.abspath(args.seq) if args.seq else None
+    iecs_out = os.path.abspath(args.iecs) if args.iecs else None
 
     _init_psse_path()
     import psspy
 
     workdir = os.path.dirname(os.path.abspath(args.sav)) or "."
     os.chdir(workdir)
-    sav_name = os.path.basename(args.sav)
+    case_name = os.path.basename(args.sav)
 
     checks = []
     ierr = psspy.psseinit(args.sid)
     checks.append(("psseinit", ierr))
-    ierr = psspy.case(sav_name)
-    checks.append(("case", ierr))
+    if args.raw_in:
+        ierr = psspy.read(0, case_name)
+        checks.append(("read", ierr))
+    else:
+        ierr = psspy.case(case_name)
+        checks.append(("case", ierr))
+
     ierr = psspy.fnsl([0, 0, 0, 1, 1, 1, 0])
     checks.append(("fnsl", ierr))
 
     ierr, numbers = psspy.abusint(-1, 1, "NUMBER")
     checks.append(("abusint NUMBER", ierr))
+    ierr, base_kvs = psspy.abusreal(-1, 1, "BASE")
+    checks.append(("abusreal BASE", ierr))
     ierr, volts_kv = psspy.abusreal(-1, 1, "KV")
     checks.append(("abusreal KV", ierr))
     ierr, angles = psspy.abusreal(-1, 1, "ANGLE")
@@ -65,35 +102,92 @@ def main() -> int:
     ierr, names = psspy.abuschar(-1, 1, "NAME")
     checks.append(("abuschar NAME", ierr))
 
-    raw_name = os.path.basename(args.out_raw)
-    ierr = psspy.rawd_2(0, 1, [0, 0, 0, 0, 0, 0, 0], 0, raw_name)
-    checks.append(("rawd_2", ierr))
+    if out_raw:
+        raw_name = os.path.basename(out_raw)
+        ierr = psspy.rawd_2(0, 1, [0, 0, 0, 0, 0, 0, 0], 0, out_raw if os.path.dirname(out_raw) != workdir else raw_name)
+        checks.append(("rawd_2", ierr))
+
+    seq_loaded = False
+    if seq_path:
+        ierr = psspy.resq(seq_path)
+        checks.append(("resq", ierr))
+        seq_loaded = ierr == 0
 
     failed = [(name, code) for name, code in checks if code != 0]
     if failed:
         print("PSS(R)E steps failed:", failed, file=sys.stderr)
         return 1
 
+    psse_version = [str(x).strip() for x in psspy.psseversion()[1:4]]
     buses = [
         {
             "number": int(num),
             "name": str(name).strip(),
+            "base_kv": float(bkv),
             "kv": float(kv),
-            "angle_deg": float(ang) * 180.0 / 3.141592653589793,
+            "angle_deg": float(ang) * 180.0 / math.pi,
         }
-        for num, name, kv, ang in zip(numbers[0], names[0], volts_kv[0], angles[0])
+        for num, name, bkv, kv, ang in zip(numbers[0], names[0], base_kvs[0], volts_kv[0], angles[0])
     ]
     payload = {
-        "source_sav": os.path.basename(args.sav),
-        "psse_version": [str(x).strip() for x in psspy.psseversion()[1:4]],
+        "source_case": case_name,
+        "source_sav": case_name,
+        "input_kind": "raw" if args.raw_in else "sav",
+        "psse_version": psse_version,
         "steps": {name: code for name, code in checks},
         "buses": buses,
     }
-    out_json = os.path.abspath(args.out_json)
     with open(out_json, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2)
-    print(f"Wrote {len(buses)} buses to {out_json}")
-    print(f"RAW export: {raw_name}")
+    print(f"Wrote {len(buses)} LF buses to {out_json}")
+    if out_raw:
+        print(f"RAW export: {out_raw}")
+
+    if iecs_out:
+        import arrbox.iecs
+
+        sbase = float(psspy.sysmva())
+        iecs_opts = dict(_IECS_OPTIONS)
+        if args.tpunty is not None:
+            iecs_opts["tpunty"] = int(args.tpunty)
+        robj = arrbox.iecs.iecs_currents(0, 1, **_IECS_OPTIONS if args.tpunty is None else iecs_opts)
+        if robj.ierr != 0:
+            print(f"PSS(R)E iecs_currents failed with ierr={robj.ierr}", file=sys.stderr)
+            return 1
+        base_kv_map = {int(num): float(bkv) for num, bkv in zip(numbers[0], base_kvs[0])}
+        scfmt = getattr(robj, "scfmt", "rectangular")
+        scunit = getattr(robj, "scunit", "pu")
+        sc_buses = []
+        for idx, bus_num in enumerate(robj.fltbus):
+            num = int(bus_num)
+            bkv = base_kv_map.get(num, 0.0)
+            f3 = robj.flt3ph[idx]
+            ik3 = _current_mag_ka(f3.ia, scfmt, scunit, sbase, bkv)
+            ip3 = _current_mag_ka(f3.ipb, scfmt, scunit, sbase, bkv)
+            entry = {
+                "number": num,
+                "base_kv": bkv,
+                "ik3_ka": ik3,
+                "ip3_ka": ip3,
+            }
+            if seq_loaded and getattr(robj, "fltlg", None):
+                f1 = robj.fltlg[idx]
+                entry["ik1_ka"] = _current_mag_ka(f1.ia, scfmt, scunit, sbase, bkv)
+            sc_buses.append(entry)
+        sc_payload = {
+            "source_case": case_name,
+            "input_kind": "raw" if args.raw_in else "sav",
+            "seq_file": os.path.basename(seq_path) if seq_path else None,
+            "psse_version": psse_version,
+            "sbase_mva": sbase,
+            "scunit": str(scunit),
+            "scfmt": str(scfmt),
+            "iecs_options": iecs_opts,
+            "buses": sc_buses,
+        }
+        with open(iecs_out, "w", encoding="utf-8") as fh:
+            json.dump(sc_payload, fh, indent=2)
+        print(f"Wrote {len(sc_buses)} IECS buses to {iecs_out}")
     return 0
 
 

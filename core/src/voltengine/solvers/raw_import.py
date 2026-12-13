@@ -49,7 +49,9 @@ from voltengine.cgm.models import (
 )
 
 _SYSTEM_BASE_MVA = 100.0
-_FREQUENCY_HZ = 50.0
+_DEFAULT_FREQUENCY_HZ = 50.0
+_DEFAULT_COS_PHI = 0.85
+_DEFAULT_RX = 0.1
 _KNOWN_VECTOR_GROUPS: dict[str, tuple[str, float]] = {
     "DYN11": ("Dyn11", 330.0),
     "DYN1": ("Dyn1", 30.0),
@@ -244,20 +246,27 @@ def _collect_blocks(
     return data, skipped, warnings, title, sequential
 
 
-def _system_base_from_header(lines: list[str]) -> float:
-    """SBASE (MVA) from the PSS(R)E IC record (line 2); default 100."""
+def _header_base_and_freq(lines: list[str]) -> tuple[float, int]:
+    """Return (SBASE MVA, frequency_hz) from the PSS(R)E IC record (line 2)."""
     for line in lines[:6]:
         stripped = line.strip()
         if stripped.startswith("@!"):
             continue
-        match = re.match(r"0\s*,\s*([0-9]*\.?[0-9]+)\s*,\s*\d+\s*,", stripped)
+        match = re.match(
+            r"0\s*,\s*([0-9]*\.?[0-9]+)\s*,\s*\d+(?:\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9]*\.?[0-9]+))?",
+            stripped,
+        )
         if match:
-            value = float(match.group(1))
-            if value > 0:
-                return value
+            sbase = float(match.group(1))
+            freq = _DEFAULT_FREQUENCY_HZ
+            if match.group(2):
+                parsed_freq = float(match.group(2))
+                if abs(parsed_freq - 60.0) < 1.0:
+                    freq = 60.0
+            return (sbase if sbase > 0 else _SYSTEM_BASE_MVA), int(freq)
         if stripped:
             break
-    return _SYSTEM_BASE_MVA
+    return _SYSTEM_BASE_MVA, int(_DEFAULT_FREQUENCY_HZ)
 
 
 def parse_raw_text(
@@ -266,7 +275,7 @@ def parse_raw_text(
     name: str | None = None,
 ) -> tuple[VoltGrid, dict]:
     data, skipped, warnings, title, psse_sequential = _collect_blocks(text.splitlines())
-    system_base_mva = _system_base_from_header(text.splitlines())
+    system_base_mva, frequency_hz = _header_base_and_freq(text.splitlines())
     used_ids: set[str] = set()
 
     buses: list[Bus] = []
@@ -413,7 +422,7 @@ def parse_raw_text(
 
     generators: list[Generator] = []
     gen_counter: dict[str, int] = {}
-    gen_mbase_by_bus: dict[str, float] = {}
+    swing_machines_by_bus: dict[str, list[tuple[float, float, float, bool]]] = {}
     for fields in data[3]:
         if not fields or not fields[0]:
             continue
@@ -423,6 +432,8 @@ def parse_raw_text(
         info = bus_info[bus_id]
         if psse_sequential:
             mbase = _f(fields, 9)
+            zr = _f(fields, 10)
+            zx = _f(fields, 11)
             p_mw = _f(fields, 2)
             q_mw = _f(fields, 3)
             vs = _f(fields, 6)
@@ -434,24 +445,27 @@ def parse_raw_text(
                 )
                 vs = info["vm"]
             stat = _i(fields, 15, 1)
-            cos_phi = None
             max_q = _f(fields, 4) or None
             min_q = _f(fields, 5) or None
         else:
             mbase = _f(fields, 10)
+            zr = _f(fields, 11)
+            zx = _f(fields, 12)
             p_mw = _f(fields, 4) / 100.0
             q_mw = _f(fields, 5) / 100.0
             vs = _f(fields, 8)
             stat = _i(fields, 2, 1)
-            apf = _f(fields, 19) if len(fields) > 19 else 0.0
-            cos_phi = apf if 0.0 < apf <= 1.0 else None
             min_q = _f(fields, 7) / 100.0 if len(fields) > 7 and _s(fields, 7) else None
             if min_q == 0.0:
                 min_q = None
             max_q = _f(fields, 6) / 100.0 if _f(fields, 6) > 0 else None
-        if mbase > 0 and bus_id not in gen_mbase_by_bus:
-            gen_mbase_by_bus[bus_id] = mbase
+        if zr < 0:
+            warnings.append(f"generator at {bus_id}: negative ZR clamped to 0")
+            zr = 0.0
         if info["ide"] == 1:
+            swing_machines_by_bus.setdefault(bus_id, []).append(
+                (mbase, zr, zx, stat != 0)
+            )
             continue
         if p_mw < 0:
             warnings.append(f"generator at {bus_id}: negative PGEN clamped to 0")
@@ -463,6 +477,18 @@ def parse_raw_text(
             warnings.append(
                 f"generator at {bus_id}: MBASE missing; sn_mva estimated as {sn_mva} MVA"
             )
+        vn_kv = info["vn_kv"]
+        if zx > 0:
+            xdss_pu: float | None = zx
+            rdss_ohm: float | None = zr * (vn_kv * vn_kv) / sn_mva
+        else:
+            xdss_pu = None
+            rdss_ohm = None
+            warnings.append(
+                f"generator at {bus_id}: ZX missing/non-positive; xdss_pu left unset"
+            )
+        cos_phi = _DEFAULT_COS_PHI
+        warnings.append(f"generator at {bus_id}: cos_phi not in RAW; using {_DEFAULT_COS_PHI}")
         vm_pu = vs if vs > 0 else (info["vm"] if info["vm"] > 0 else 1.0)
         gen_counter[bus_id] = gen_counter.get(bus_id, 0) + 1
         generators.append(
@@ -473,7 +499,9 @@ def parse_raw_text(
                 p_mw=p_mw,
                 vm_pu=vm_pu,
                 sn_mva=sn_mva,
-                vn_kv=info["vn_kv"],
+                vn_kv=vn_kv,
+                xdss_pu=xdss_pu,
+                rdss_ohm=rdss_ohm,
                 cos_phi=cos_phi,
                 min_q_mvar=min_q,
                 max_q_mvar=max_q,
@@ -487,16 +515,46 @@ def parse_raw_text(
         info = bus_info[bus.id]
         if info["ide"] != 1:
             continue
-        mbase = gen_mbase_by_bus.get(bus.id)
-        if mbase and mbase > 0:
-            s_sc_max = mbase
-            warnings.append(
-                f"external grid at {bus.id}: s_sc_max_mva estimated from generator MBASE ({mbase} MVA)"
-            )
+        active_machines = [
+            (mbase, zr, zx)
+            for mbase, zr, zx, in_service in swing_machines_by_bus.get(bus.id, [])
+            if in_service
+        ]
+        y_mva = 0j
+        z_count = 0
+        for mbase, zr, zx in active_machines:
+            if mbase > 0 and zx >= 0 and (zx > 0 or zr > 0):
+                y_mva += mbase / complex(zr, zx)
+                z_count += 1
+        if z_count > 0 and abs(y_mva) > 0:
+            s_sc_max = abs(y_mva)
+            z_eq = 1.0 / y_mva
+            if z_eq.imag > 0:
+                rx_val = max(z_eq.real, 0.0) / z_eq.imag
+                warnings.append(
+                    f"external grid at {bus.id}: s_sc_max_mva={s_sc_max:.2f} MVA, "
+                    f"rx_max={rx_val:.4f} derived from {z_count} machine ZSORCE(s)"
+                )
+            else:
+                rx_val = _DEFAULT_RX
+                warnings.append(
+                    f"external grid at {bus.id}: ZX missing in ZSORCE; rx_max default {_DEFAULT_RX}"
+                )
         else:
-            s_sc_max = 1000.0
+            total_mbase = sum(mbase for mbase, _, _ in active_machines if mbase > 0)
+            rx_val = _DEFAULT_RX
+            if total_mbase > 0:
+                s_sc_max = total_mbase
+                warnings.append(
+                    f"external grid at {bus.id}: s_sc_max_mva estimated from generator MBASE ({total_mbase} MVA)"
+                )
+            else:
+                s_sc_max = 1000.0
+                warnings.append(
+                    f"external grid at {bus.id}: no generator MBASE; s_sc_max_mva default 1000 MVA"
+                )
             warnings.append(
-                f"external grid at {bus.id}: no generator MBASE; s_sc_max_mva default 1000 MVA"
+                f"external grid at {bus.id}: ZSORCE missing; rx_max default {_DEFAULT_RX}"
             )
         external_grids.append(
             ExternalGrid(
@@ -506,6 +564,9 @@ def parse_raw_text(
                 vm_pu=info["vm"] if info["vm"] > 0 else 1.0,
                 va_degree=info["va"],
                 s_sc_max_mva=s_sc_max,
+                s_sc_min_mva=s_sc_max,
+                rx_max=rx_val,
+                rx_min=rx_val,
                 in_service=True,
             )
         )
@@ -532,7 +593,9 @@ def parse_raw_text(
         susceptance = _f(fields, 5)
         if psse_sequential:
             ratea = _f(fields, 7)
-            length_km = _f(fields, 25) if len(fields) > 25 else 0.0
+            len_26 = _f(fields, 26) if len(fields) > 26 else 0.0
+            len_25 = _f(fields, 25) if len(fields) > 25 else 0.0
+            length_km = len_26 if len_26 > 0 else len_25
         else:
             ratea = _f(fields, 6)
             length_km = _f(fields, 13) if len(fields) > 13 else 0.0
@@ -547,7 +610,7 @@ def parse_raw_text(
         x_ohm_per_km = max(reactance, 0.0) * zbase_ohm / length_km
         c_nf_per_km = 0.0
         if susceptance > 0 and zbase_ohm > 0:
-            c_nf_per_km = (susceptance / zbase_ohm) / (2.0 * math.pi * _FREQUENCY_HZ) * 1e9 / length_km
+            c_nf_per_km = (susceptance / zbase_ohm) / (2.0 * math.pi * float(frequency_hz)) * 1e9 / length_km
         if ratea > 0 and vn_from > 0:
             max_i_ka = ratea / (math.sqrt(3.0) * vn_from)
         else:
@@ -576,28 +639,38 @@ def parse_raw_text(
 
     transformers: list[Transformer2W] = []
     trafo_records = data[5]
-    for start in range(0, len(trafo_records), 4):
-        group = trafo_records[start : start + 4]
-        if len(group) < 4:
+    pos = 0
+    while pos < len(trafo_records):
+        winding1 = trafo_records[pos]
+        if not winding1 or not winding1[0]:
+            pos += 1
+            continue
+        is_three_winding = _i(winding1, 2) != 0
+        record_len = 5 if is_three_winding else 4
+        group = trafo_records[pos : pos + record_len]
+        if len(group) < record_len:
             warnings.append(
-                f"transformer record incomplete ({len(group)} of 4 lines); skipped"
+                f"transformer record incomplete ({len(group)} of {record_len} lines); skipped"
             )
             break
+        pos += record_len
+        raw_i = _bus_token(winding1[0])
+        raw_j = _bus_token(_s(winding1, 1))
+        if is_three_winding:
+            raw_k = _bus_token(_s(winding1, 2))
+            warnings.append(
+                f"transformer {raw_i}-{raw_j}-{raw_k}: K!=0 three-winding record skipped "
+                "(unsupported in VoltGrid v1.0)"
+            )
+            continue
         winding1, winding2, _winding3, impedance = group
         if psse_sequential:
             impedance = group[1]
             winding2 = group[3]
-        if not winding1 or not winding1[0]:
-            continue
-        raw_i = _bus_token(winding1[0])
-        raw_j = _bus_token(_s(winding1, 1))
         bus_i = f"bus-{raw_i}"
         bus_j = f"bus-{raw_j}"
         if bus_i not in bus_info or bus_j not in bus_info:
             warnings.append(f"transformer {raw_i}-{raw_j} skipped: unknown bus")
-            continue
-        if _i(winding1, 2) != 0:
-            warnings.append(f"transformer {raw_i}-{raw_j}: K!=0 three-winding record skipped")
             continue
         if bus_i == bus_j:
             warnings.append(f"transformer {raw_i}-{raw_j} skipped: connects a bus to itself")
@@ -635,19 +708,43 @@ def parse_raw_text(
             warnings.append(f"transformer {raw_i}-{raw_j}: negative R1_2 clamped to 0")
             vkr_percent = 0.0
 
+        hv_is_i = bus_info[bus_j]["vn_kv"] <= bus_info[bus_i]["vn_kv"]
+        if hv_is_i:
+            hv_bus, lv_bus = bus_i, bus_j
+        else:
+            hv_bus, lv_bus = bus_j, bus_i
+        vn_hv_kv = bus_info[hv_bus]["vn_kv"]
+        vn_lv_kv = bus_info[lv_bus]["vn_kv"]
+
         if psse_sequential:
+            cw = _i(winding1, 4, 1)
             windv1 = _f(group[2], 0, 1.0)
             nomv1 = _f(group[2], 1)
-            tap_ratio = windv1 / nomv1 if nomv1 > 0 else windv1
-            if tap_ratio > 1.0:
+            windv2 = _f(group[3], 0, 1.0)
+            nomv2 = _f(group[3], 1)
+            if cw == 2:
+                v1 = windv1 / (nomv1 if nomv1 > 0 else bus_info[bus_i]["vn_kv"])
+                v2 = windv2 / (nomv2 if nomv2 > 0 else bus_info[bus_j]["vn_kv"])
+            else:
+                v1 = windv1 / nomv1 if nomv1 > 0 else windv1
+                v2 = windv2 / nomv2 if nomv2 > 0 else windv2
+            tap_ratio = (v1 / v2 if v2 > 0 else v1) if hv_is_i else (v2 / v1 if v1 > 0 else v2)
+            if abs(tap_ratio - 1.0) > 1e-9 and tap_ratio > 1.0:
                 tap_pos = 1
                 tap_step_percent = (tap_ratio - 1.0) * 100.0
-            elif tap_ratio < 1.0:
+            elif abs(tap_ratio - 1.0) > 1e-9 and tap_ratio < 1.0:
                 tap_pos = -1
                 tap_step_percent = (1.0 - tap_ratio) * 100.0
             else:
                 tap_pos = 0
                 tap_step_percent = 0.0
+            if nomv1 > 0 or nomv2 > 0:
+                hv_nomv = nomv1 if hv_is_i else nomv2
+                lv_nomv = nomv2 if hv_is_i else nomv1
+                if hv_nomv > 0:
+                    vn_hv_kv = hv_nomv
+                if lv_nomv > 0:
+                    vn_lv_kv = lv_nomv
             vector_group = "Dyn11"
             shift_degree = _f(group[2], 2)
         else:
@@ -684,10 +781,6 @@ def parse_raw_text(
                     f"transformer {raw_i}-{raw_j}: vector group unknown ({vector_token!r}); using Dyn11"
                 )
 
-        if bus_info[bus_j]["vn_kv"] > bus_info[bus_i]["vn_kv"]:
-            hv_bus, lv_bus = bus_j, bus_i
-        else:
-            hv_bus, lv_bus = bus_i, bus_j
         ckt = _sanitize_id_part(_s(winding1, 3), "1")
         transformers.append(
             Transformer2W(
@@ -696,8 +789,8 @@ def parse_raw_text(
                 hv_bus=hv_bus,
                 lv_bus=lv_bus,
                 sn_mva=sn_mva,
-                vn_hv_kv=bus_info[hv_bus]["vn_kv"],
-                vn_lv_kv=bus_info[lv_bus]["vn_kv"],
+                vn_hv_kv=vn_hv_kv,
+                vn_lv_kv=vn_lv_kv,
                 vk_percent=vk_percent,
                 vkr_percent=vkr_percent,
                 vector_group=vector_group,
@@ -712,6 +805,7 @@ def parse_raw_text(
     grid = VoltGrid(
         id=_sanitize_id_part(grid_id, "imported-raw"),
         name=grid_name,
+        frequency_hz=frequency_hz,
         sn_mva=system_base_mva,
         buses=buses,
         external_grids=external_grids,

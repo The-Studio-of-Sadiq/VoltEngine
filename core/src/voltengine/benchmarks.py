@@ -8,7 +8,7 @@ from voltengine.solvers.import_pandapower import from_pandapower
 # The package-level directory is correct in both source and frozen builds.
 _cases.pp_dir = pandapower.pp_dir
 
-_NAMES={'ieee9':'case9','ieee14':'case14','ieee30':'case30','ieee33bw':'case33bw'}
+_NAMES={'ieee9':'case9','ieee14':'case14','ieee30':'case30','ieee33bw':'case33bw','ieee39':'case39'}
 def list_benchmarks():
     """Return supported benchmark identifiers in stable order."""
     return list(_NAMES)

@@ -167,6 +167,7 @@ def run_short_circuit(
     standard: str | None = None,
     contact_parting_cycles: float = 3.0,
     thermal_time_s: float = 1.0,
+    lv_tol_percent: int = 10,
 ) -> StudyResults:
     """Calculate fault duties at in-service buses.
 
@@ -221,7 +222,14 @@ def run_short_circuit(
             )
         else:
             try:
-                sc.calc_sc(net, fault=fault, case=case, ip=True, ith=True)
+                sc.calc_sc(
+                    net,
+                    fault=fault,
+                    case=case,
+                    lv_tol_percent=lv_tol_percent,
+                    ip=True,
+                    ith=True,
+                )
                 results.converged = True
                 for bus in grid.buses:
                     index = ids.pp_ref(bus.id)

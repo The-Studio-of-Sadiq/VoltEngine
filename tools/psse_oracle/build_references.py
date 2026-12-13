@@ -1,0 +1,241 @@
+"""Build VoltEngine validation reference JSONs from PSS(R)E oracle outputs.
+
+Runs in the project ``.venv`` (Python 3.12) in two phases orchestrated by
+``build_references.ps1``:
+
+1. ``prepare --workdir <dir>`` exports each VoltEngine corpus grid to RAW
+   plus bus-number metadata in ``<dir>``.
+2. ``assemble --workdir <dir>`` reads PSS(R)E LF/IECS JSON outputs from
+   ``<dir>``, maps bus numbers back to VoltGrid bus IDs, aligns LF angles
+   to the slack bus, and writes derived numbers + provenance to
+   ``core/src/voltengine/validation/references/<case>.json``.
+
+Only derived numerical JSONs are written into the repository; PSS(R)E input
+and intermediate files stay in the temporary workdir.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+
+from voltengine.solvers.raw_export import _bus_numbers, write_raw_file
+from voltengine.validation.cases import (
+    CASES,
+    FACTORY_PSSE_DEFAULTS_REFERENCE,
+    REFERENCES_DIR,
+    SAVNW_RAW_PATH,
+    load_factory_grid,
+)
+
+PSSE_SAVNW_SAV = Path(r"C:\Program Files\PTI\PSSE36\36.7\EXAMPLE\savnw.sav")
+
+_PSSE_CASE_IDS = (
+    "savnw_lf",
+    "savnw_sc_3ph",
+    "ieee14_lf",
+    "ieee14_sc_3ph",
+    "ieee30_lf",
+    "ieee30_sc_3ph",
+    "ieee39_lf",
+    "ieee39_sc_3ph",
+    "factory_sc_3ph",
+)
+
+
+def prepare(workdir: Path) -> int:
+    workdir.mkdir(parents=True, exist_ok=True)
+    case_by_id = {c.id: c for c in CASES}
+    tasks = []
+    for case_id in _PSSE_CASE_IDS:
+        case = case_by_id[case_id]
+        grid = case.grid_factory()
+        bus_numbers = _bus_numbers(grid)
+        bus_vn_kv = {bus.id: float(bus.vn_kv) for bus in grid.buses}
+        slack_bus = case.slack_bus
+        if slack_bus is None and grid.external_grids:
+            slack_bus = grid.external_grids[0].bus
+
+        raw_path = workdir / f"{case_id}.raw"
+        lf_json = workdir / f"{case_id}_lf.json"
+        iecs_json = workdir / f"{case_id}_iecs.json"
+        meta_path = workdir / f"{case_id}_meta.json"
+
+        if case.psse_source_kind == "savnw":
+            use_raw_in = not PSSE_SAVNW_SAV.is_file()
+            input_path = str(SAVNW_RAW_PATH if use_raw_in else PSSE_SAVNW_SAV)
+            export_notes = []
+        else:
+            use_raw_in = True
+            export_notes = write_raw_file(grid, raw_path)
+            input_path = str(raw_path)
+
+        meta = {
+            "case_id": case_id,
+            "out_filename": f"{case_id}.json",
+            "study": case.study,
+            "slack_bus": slack_bus,
+            "reference_source": case.reference_source,
+            "bus_numbers": bus_numbers,
+            "bus_vn_kv": bus_vn_kv,
+            "export_notes": export_notes,
+            "use_raw_in": use_raw_in,
+            "input_path": input_path,
+            "lf_json": str(lf_json),
+            "iecs_json": str(iecs_json) if case.study == "short_circuit_iec" else None,
+            "iecs_options": dict(case.extra.get("psse_iecs_options") or {}),
+        }
+        meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        tasks.append(meta)
+
+    # Extra informational reference: full factory grid solved with PSS(R)E default options
+    factory_grid = load_factory_grid()
+    factory_nums = _bus_numbers(factory_grid)
+    factory_raw = workdir / "factory_sc_3ph_psse_defaults.raw"
+    factory_notes = write_raw_file(factory_grid, factory_raw)
+    factory_meta = {
+        "case_id": "factory_sc_3ph_psse_defaults",
+        "out_filename": FACTORY_PSSE_DEFAULTS_REFERENCE.name,
+        "study": "short_circuit_iec",
+        "slack_bus": factory_grid.external_grids[0].bus if factory_grid.external_grids else None,
+        "reference_source": (
+            "PSS/E Xplore 36.7.1 IECS on RAW exported from examples/factory_substation.volt.json "
+            "with default harness options (cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2)"
+        ),
+        "bus_numbers": factory_nums,
+        "bus_vn_kv": {bus.id: float(bus.vn_kv) for bus in factory_grid.buses},
+        "export_notes": factory_notes,
+        "use_raw_in": True,
+        "input_path": str(factory_raw),
+        "lf_json": str(workdir / "factory_sc_3ph_psse_defaults_lf.json"),
+        "iecs_json": str(workdir / "factory_sc_3ph_psse_defaults_iecs.json"),
+        "iecs_options": {"tpunty": 1},
+    }
+    (workdir / "factory_sc_3ph_psse_defaults_meta.json").write_text(
+        json.dumps(factory_meta, indent=2), encoding="utf-8"
+    )
+    tasks.append(factory_meta)
+
+    manifest = workdir / "manifest.json"
+    manifest.write_text(json.dumps(tasks, indent=2), encoding="utf-8")
+    print(f"Prepared {len(tasks)} PSS(R)E oracle task(s) in {workdir}")
+    return 0
+
+
+def assemble(workdir: Path, out_dir: Path) -> int:
+    manifest_path = workdir / "manifest.json"
+    tasks = json.loads(manifest_path.read_text(encoding="utf-8"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    today = dt.date.today().isoformat()
+    written = 0
+
+    for meta in tasks:
+        case_id = meta["case_id"]
+        study = meta["study"]
+        num_to_id = {int(num): bus_id for bus_id, num in meta["bus_numbers"].items()}
+        bus_vn_kv = meta["bus_vn_kv"]
+        slack_bus = meta.get("slack_bus")
+
+        if study == "load_flow":
+            lf_path = Path(meta["lf_json"])
+            if not lf_path.is_file():
+                print(f"SKIP {case_id}: missing {lf_path}")
+                continue
+            psse = json.loads(lf_path.read_text(encoding="utf-8"))
+            raw_buses = {}
+            for entry in psse["buses"]:
+                bus_id = num_to_id.get(int(entry["number"]))
+                if bus_id is None:
+                    continue
+                vn = float(bus_vn_kv[bus_id])
+                raw_buses[bus_id] = {
+                    "vm_pu": float(entry["kv"]) / vn if vn > 0 else 0.0,
+                    "va_degree": float(entry["angle_deg"]),
+                }
+            slack_shift = raw_buses[slack_bus]["va_degree"] if slack_bus in raw_buses else 0.0
+            buses = {
+                bus_id: {
+                    "vm_pu": vals["vm_pu"],
+                    "va_degree": vals["va_degree"] - slack_shift,
+                }
+                for bus_id, vals in sorted(raw_buses.items())
+            }
+            ref = {
+                "case_id": case_id,
+                "study": "load_flow",
+                "slack_bus": slack_bus,
+                "provenance": {
+                    "tool": "PSS/E Xplore",
+                    "version": ".".join(psse.get("psse_version", [])),
+                    "source": meta["reference_source"],
+                    "input_kind": psse.get("input_kind"),
+                    "date": today,
+                },
+                "buses": buses,
+            }
+        elif study == "short_circuit_iec":
+            iecs_path = Path(meta["iecs_json"])
+            if not iecs_path.is_file():
+                print(f"SKIP {case_id}: missing {iecs_path}")
+                continue
+            psse = json.loads(iecs_path.read_text(encoding="utf-8"))
+            buses = {}
+            for entry in psse["buses"]:
+                bus_id = num_to_id.get(int(entry["number"]))
+                if bus_id is None:
+                    continue
+                item = {
+                    "base_kv": float(entry["base_kv"]),
+                    "ik3_ka": float(entry["ik3_ka"]),
+                    "ip3_ka": float(entry["ip3_ka"]),
+                }
+                if entry.get("ik1_ka") is not None:
+                    item["ik1_ka"] = float(entry["ik1_ka"])
+                buses[bus_id] = item
+            buses = dict(sorted(buses.items()))
+            ref = {
+                "case_id": case_id,
+                "study": "short_circuit_iec",
+                "provenance": {
+                    "tool": "PSS/E Xplore",
+                    "version": ".".join(psse.get("psse_version", [])),
+                    "source": meta["reference_source"],
+                    "input_kind": psse.get("input_kind"),
+                    "sbase_mva": psse.get("sbase_mva"),
+                    "iecs_options": psse.get("iecs_options"),
+                    "date": today,
+                },
+                "buses": buses,
+            }
+        else:
+            continue
+
+        dest = out_dir / meta.get("out_filename", f"{case_id}.json")
+        dest.write_text(json.dumps(ref, indent=2) + "\n", encoding="utf-8")
+        written += 1
+        print(f"Wrote {dest} ({len(ref['buses'])} buses)")
+
+    print(f"Assembled {written} reference JSON(s) into {out_dir}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p_prep = sub.add_parser("prepare", help="Export RAW files and metadata to workdir")
+    p_prep.add_argument("--workdir", type=Path, required=True)
+
+    p_asm = sub.add_parser("assemble", help="Assemble reference JSONs from PSS(R)E outputs")
+    p_asm.add_argument("--workdir", type=Path, required=True)
+    p_asm.add_argument("--out", type=Path, default=REFERENCES_DIR)
+
+    args = parser.parse_args()
+    if args.cmd == "prepare":
+        return prepare(args.workdir)
+    return assemble(args.workdir, args.out)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

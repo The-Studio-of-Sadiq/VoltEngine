@@ -22,6 +22,15 @@ jobs:
       - name: Core tests
         working-directory: core
         run: python -m pytest -q -p no:cacheprovider
+      - name: Validation suite report
+        working-directory: core
+        run: python -m voltengine.validation --out validation-report
+      - name: Upload validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-report
+          path: core/validation-report
 
   web:
     runs-on: ubuntu-latest

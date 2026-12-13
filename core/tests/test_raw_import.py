@@ -163,8 +163,92 @@ def test_parse_raw_text_psse_sequential_style():
     assert grid.transformers[0].sn_mva == pytest.approx(1.0)
     assert grid.transformers[0].vk_percent == pytest.approx(5.0990195)
     assert grid.transformers[0].vkr_percent == pytest.approx(1.0)
+    assert grid.frequency_hz == 60
     skipped = sum(info["skipped_sections"].values())
     assert skipped >= 2
+
+
+def test_raw_import_generator_zsorce_and_swing_parallel_sc():
+    snippet = """@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 50.00
+ZSORCE TEST
+SC DATA
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'SWING', 11.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'GENBUS',11.0,2,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN LOAD DATA
+Q
+0 / END OF FIXED SHUNT DATA, BEGIN GENERATOR DATA
+  1,'1 ', 10.0, 0.0, 50.0,-50.0,1.0,1,0, 100.0, 0.02, 0.20, 0,0,1.0,1
+  1,'2 ', 10.0, 0.0, 50.0,-50.0,1.0,1,0, 100.0, 0.02, 0.20, 0,0,1.0,1
+  2,'1 ', 15.0, 0.0, 50.0,-50.0,1.0,2,0,  50.0, 0.015,0.25, 0,0,1.0,1
+Q
+0 / END OF GENERATOR DATA, BEGIN BRANCH DATA
+  1, 2,'1 ',0.01,0.05,0.0,'L1',50.0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1.0
+Q
+0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA
+Q
+"""
+    grid, info = parse_raw_text(snippet)
+    assert len(grid.external_grids) == 1
+    ext = grid.external_grids[0]
+    # Two identical parallel 100 MVA machines with Z = 0.02 + j0.20 -> combined Ssc = 2 * 100 / |Z|, rx = 0.02/0.20 = 0.1
+    expected_ssc = 2.0 * 100.0 / math.hypot(0.02, 0.20)
+    assert ext.s_sc_max_mva == pytest.approx(expected_ssc)
+    assert ext.s_sc_min_mva == pytest.approx(expected_ssc)
+    assert ext.rx_max == pytest.approx(0.1)
+    assert ext.rx_min == pytest.approx(0.1)
+
+    assert len(grid.generators) == 1
+    gen = grid.generators[0]
+    assert gen.xdss_pu == pytest.approx(0.25)
+    assert gen.rdss_ohm == pytest.approx(0.015 * (11.0 ** 2) / 50.0)
+    assert gen.cos_phi == pytest.approx(0.85)
+    assert any("cos_phi not in RAW" in w for w in info["warnings"])
+
+    from voltengine.solvers.studies import run_short_circuit
+
+    sc = run_short_circuit(grid, fault="3ph", case="max")
+    assert sc.converged, sc.messages
+    assert sc.short_circuit["bus-1"].ikss_ka > 0
+    assert sc.short_circuit["bus-2"].ikss_ka > 0
+
+
+def test_raw_import_three_winding_consumes_five_lines_no_desync():
+    snippet = """@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 50.00
+3W SKIP TEST
+LINE SYNC CHECK
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'HV', 110.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'MV',  30.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  3,'LV',  10.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  4,'LV2', 10.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN GENERATOR DATA
+  1,'1 ', 0.0, 0.0, 50.0,-50.0,1.0,1,0, 100.0, 0.01, 0.20, 0,0,1.0,1
+Q
+0 / END OF GENERATOR DATA, BEGIN TRANSFORMER DATA
+  1, 2, 3,'T3', 1, 2, 1, 0, 0, 2,'THREEW',1,1,1.0,0,1.0,0,1.0,0,''
+  0.002, 0.10, 100.0, 0.002, 0.05, 50.0, 0.002, 0.08, 50.0, 1.0, 0.0
+  1.0, 0.0, 0.0, 100.0
+  1.0, 0.0, 0.0,  50.0
+  1.0, 0.0,-150.0, 50.0
+  2, 4, 0,'T2', 1, 2, 1, 0, 0, 2,'TWOW',1,1,1.0,0,1.0,0,1.0,0,''
+  0.005, 0.08, 50.0
+  1.0, 0.0, 0.0, 50.0
+  1.0, 0.0
+Q
+"""
+    grid, info = parse_raw_text(snippet)
+    assert len(grid.transformers) == 1
+    trafo = grid.transformers[0]
+    assert trafo.hv_bus == "bus-2"
+    assert trafo.lv_bus == "bus-4"
+    assert trafo.sn_mva == pytest.approx(50.0)
+    assert any("three-winding record skipped" in w for w in info["warnings"])
+    assert not any("unknown bus" in w for w in info["warnings"])
 
 
 def test_load_raw_file(tmp_path):

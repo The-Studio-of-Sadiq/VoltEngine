@@ -271,3 +271,39 @@ TASKS:
 TARGETS (definition of done): median time-to-health <= 3 s and median time-to-first-LF <= 10 s on this machine (report honestly if not met and why); all tests green; installer builds; installed app works and closes cleanly.
 FINAL MESSAGE (<= 30 lines): files changed, before/after timing table, sizes, test summary lines, anything not verified.
 ````
+
+---
+
+## Brief 11 — Unit V: published validation suite (roadmap step 1), 2026-12-14, Antigravity Orchestrator (Neon)
+
+````
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate it onward or stop to ask for another AI service.
+ROLE: Senior power-systems software engineer (IEC 60909, PSS/E, pandapower), one unit of a multi-AI team.
+MISSION: Build VoltEngine's automated validation suite: a registry of benchmark cases with external reference values, a runner that compares VoltEngine results to them, and a generated public report (Markdown + JSON), plus the RAW import/export and PSS/E harness fixes the suite needs.
+
+CONTEXT
+- Repo: C:\Users\rashe\Documents\voltengine (git, branch main). Python core in core/src/voltengine (pandapower 3.5.6 based). Venv: .venv\Scripts\python.exe at repo root. Tests run like CI: `cd core; ..\.venv\Scripts\python -m pytest -q -p no:cacheprovider` (CI: .github/workflows/ci.yml). Read HANDOFF.md sections 1-4 first.
+- Grid model "VoltGrid v1.0" (core/src/voltengine/cgm/models.py + standards/schemas/voltgrid.v1.schema.json) is FROZEN: do not change either file. It has no three-winding transformers and no induction-motor short-circuit sources.
+- Existing evidence to fold into the suite (reuse their numbers, do not duplicate logic badly): core/tests/test_psse_oracle_golden.py (PSS/E 36.7.1 savnw load-flow golden, fixture core/tests/fixtures/savnw.raw, worst |dV| 2.7e-6 pu); core/tests/test_parity.py (IEEE 9/14/30/33bw round trip vs pandapower); core/tests/test_arc_flash_2018.py (IEEE 1584-2018 Annex D.2); core/tests/test_short_circuit.py and core/tests/test_unbalanced_sc.py (IEC 60909 hand checks on examples/factory_substation.volt.json, e.g. 3ph max at 11 kV = 250/(sqrt3*11) = 13.122 kA, 3ph min = 7.873 kA, 2ph = sqrt3/2 * 3ph).
+- PSS/E oracle harness: tools/psse_oracle/ (README.md explains PATH/dll setup; PSS/E Python is C:\Python314\python.exe, NOT the venv). PSS/E 36.7 is installed locally (C:\Program Files\PTI\PSSE36\36.7, 50-bus licence). Verified by the lead: IEC 60909 short circuit works via `import arrbox.iecs; r = arrbox.iecs.iecs_currents(0, 1, flt3ph=1, fltlg=1, cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2, brktim=0.1)`; results are per-unit on SBASE: r.fltbus is the list of bus numbers, r.flt3ph[i] / r.fltlg[i] (i = position in fltbus) have complex .ia (Ik''), .ipb (peak ip), .idc, .ibsym. kA = |I_pu| * SBASE / (sqrt3 * BASEKV). 1ph needs a .seq file loaded with psspy.resq(file). Load a case with psspy.case(bare_filename) from its own directory, or a RAW with psspy.read(0, bare_filename).
+- Lead's findings that block short-circuit validation today (fix these):
+  1. raw_import.py ignores generator ZSORCE (ZR, ZX on MBASE, columns after MBASE in the generator record) -> Generator.xdss_pu stays None and IEC SC fails on every imported case.
+  2. The swing machine becomes an ExternalGrid with s_sc_max_mva = MBASE and no rx_max -> pandapower raises "rx_max needs to be specified".
+  3. Three-winding transformer records (K != 0, 5 lines in the record) desync the parser: following records come out as "transformer 30-0 skipped: unknown bus" (reproduce with C:\Program Files\PTI\PSSE36\36.7\EXAMPLE\iec60909_testnetwork_50Hz.raw; read it, never copy it into the repo).
+
+WORK
+1. raw_import.py: map ZX -> xdss_pu (pu on MBASE) and ZR -> rdss_ohm (check the bridge's units: core/src/voltengine/solvers/pandapower_bridge.py ~line 178); cos_phi is not in RAW: use 0.85 with a warning. Swing bus ExternalGrid: s_sc_max_mva = MBASE/|ZSORCE| (combine parallel machines at the bus), rx_max = ZR/ZX, and also set s_sc_min_mva/rx_min (and x0x/r0x0 only if known); always set an rx so SC never crashes (0.1 + warning if unknown). Three-winding records: consume the correct number of lines, keep skipping them with a clear warning. Unit tests with small synthetic RAW snippets.
+2. raw_export.py: write ZR/ZX for generators (from xdss_pu/rdss_ohm) and for the external grid's equivalent swing machine (consistent with item 1), so export -> import round trips SC results within 0.1%. Test it.
+3. tools/psse_oracle/psse_run.py: add `--raw-in` (load RAW instead of .sav), `--seq <file>`, `--iecs <out.json>` (per-bus number, base_kv, ik3_ka, ip3_ka, ik1_ka when seq loaded, with the IECS options above recorded in the JSON). Add tools/psse_oracle/build_references.py (venv side) + a PowerShell driver that, for each corpus case, exports RAW from VoltEngine, runs PSS/E (py314) for LF + IECS, and writes core/src/voltengine/validation/references/<case>.json (numbers + provenance: PSS/E version, options, date). You may run PSS/E locally to test; only derived numbers go in the repo, never PSS/E files or manual text.
+4. New package core/src/voltengine/validation/: cases.py (ValidationCase: id, title, study [load_flow | short_circuit_iec | arc_flash | hand_check | consistency], grid factory, reference file, reference source citation, compared quantities, tolerances), runner.py (per-quantity rows: element, VoltEngine value, reference, abs/rel delta, pass), report.py (REPORT.md: summary table case | study | reference source | n compared | worst delta | tolerance | PASS/FAIL/NO REFERENCE, then per-case detail; plus report.json; header with VoltEngine git sha, pandapower version, date), __main__.py (`python -m voltengine.validation --out <dir>`, exit 1 on any FAIL). Cases whose reference file is missing report NO REFERENCE (not fail).
+   Corpus v1: savnw LF vs PSS/E (move GOLDEN into references/savnw_lf.json; keep the old test working); savnw IEC 3ph vs PSS/E; IEEE 14, 30, 39 (add ieee39 = pn.case39 to benchmarks.py) LF and IEC 3ph vs PSS/E, with typical SC data added where missing (generators xdss_pu 0.2, cos_phi 0.85, rdss from X/R 20; external grid 1000 MVA, rx 0.1) applied identically for both tools and stated in the case citation; factory example IEC 3ph vs PSS/E; factory IEC hand checks; IEEE 1584-2018 Annex D.2; IEEE round-trip consistency.
+   Tolerances: LF |dV| <= 1e-3 pu and |dAngle| <= 0.05 deg; IEC SC vs PSS/E |rel dIk''| <= 2%; hand checks and arc flash as in their existing tests. NEVER loosen a tolerance to make a case pass: report the discrepancy and your diagnosis.
+5. core/tests/test_validation_suite.py: parametrized over cases that have references; asserts PASS.
+6. CI: after "Core tests" add a step running `python -m voltengine.validation --out validation-report` (working-directory core) and actions/upload-artifact of that folder.
+7. docs/validation/README.md: method, corpus, tolerances and why, how to regenerate references with PSS/E. Generate docs/validation/REPORT.md with whatever references you produced.
+
+CONSTRAINTS: Python 3.12 core; no new heavy dependencies; do NOT git commit or push (the lead commits); do not edit the frozen schema files; no PSS/E files, manuals or manual text in the repo; keep the API/desktop untouched.
+DEFINITION OF DONE: all core tests pass (currently 344 passed, 1 skipped) plus new tests; `python -m voltengine.validation --out ..\docs\validation` writes REPORT.md + report.json; every discrepancy found is listed with a diagnosis.
+FINAL MESSAGE (<= 40 lines): files changed, test summary line, the REPORT.md summary table, discrepancies + diagnosis, which references you generated with PSS/E and which are missing, anything not verified.
+If anything is ambiguous, state your assumption and continue.
+````

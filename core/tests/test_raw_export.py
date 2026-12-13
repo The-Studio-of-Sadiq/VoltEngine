@@ -6,7 +6,7 @@ from pathlib import Path
 
 from voltengine.solvers.raw_export import grid_to_raw_text
 from voltengine.solvers.raw_import import load_raw_file, parse_raw_text
-from voltengine.solvers.studies import run_load_flow
+from voltengine.solvers.studies import run_load_flow, run_short_circuit
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -55,10 +55,9 @@ def test_export_roundtrip_factory_converges():
     from voltengine.solvers.raw_export import _bus_numbers
 
     numbers = _bus_numbers(grid)
-    # 3e-3 (not 1e-3): the factory transformer's vn_lv (0.415) differs from
-    # its bus voltage (0.4); folding that nominal mismatch into WINDV1/tap
-    # reproduces the ratio only approximately in the pandapower bridge
-    # (~0.2% on the LV bus). savnw has no such mismatch and stays exact.
+    # Transformer nominal mismatch (0.415 kV vs 0.400 kV bus) exports via CW=2/NOMV2
+    # so rated voltages and impedance bases round-trip cleanly.
+    assert roundtripped.transformers[0].vn_lv_kv == 0.415
     for bus_id, (vm, _va) in before.items():
         assert abs(after[f"bus-{numbers[bus_id]}"][0] - vm) < 3e-3, bus_id
     # Advisory notes must not be errors; just ensure the channel works.
@@ -93,3 +92,119 @@ def test_bus_numbers_fallback_for_non_numeric_ids():
     # Fallback numbers start at 1000; ids recover the bus-<n> convention.
     assert numbers == {"bus-1000", "bus-1001"}
     assert _lf_voltages(roundtripped)
+
+
+def test_export_roundtrip_preserves_short_circuit_savnw():
+    grid, _info = load_raw_file(FIXTURES / "savnw.raw")
+    before = run_short_circuit(grid, fault="3ph", case="max")
+    assert before.converged, before.messages
+
+    text, _notes = grid_to_raw_text(grid)
+    roundtripped, _info2 = parse_raw_text(text, grid_id="savnw-sc-rt")
+    after = run_short_circuit(roundtripped, fault="3ph", case="max")
+    assert after.converged, after.messages
+
+    for bus_id, res in before.short_circuit.items():
+        got = after.short_circuit[bus_id]
+        rel_diff = abs(got.ikss_ka - res.ikss_ka) / res.ikss_ka
+        assert rel_diff <= 1e-3, (bus_id, res.ikss_ka, got.ikss_ka)
+
+
+def test_export_roundtrip_preserves_short_circuit_ext_and_gen():
+    from voltengine.cgm.models import Bus, ExternalGrid, Generator, Line, Transformer2W, VoltGrid
+
+    grid = VoltGrid(
+        id="sc-rt",
+        name="SC roundtrip",
+        sn_mva=100.0,
+        frequency_hz=50,
+        buses=[
+            Bus(id="bus-1", vn_kv=110.0),
+            Bus(id="bus-2", vn_kv=20.0),
+            Bus(id="bus-3", vn_kv=20.0),
+        ],
+        external_grids=[
+            ExternalGrid(
+                id="ext-1",
+                bus="bus-1",
+                vm_pu=1.0,
+                s_sc_max_mva=500.0,
+                s_sc_min_mva=500.0,
+                rx_max=0.1,
+                rx_min=0.1,
+            )
+        ],
+        transformers=[
+            Transformer2W(
+                id="tr-1",
+                hv_bus="bus-1",
+                lv_bus="bus-2",
+                sn_mva=40.0,
+                vn_hv_kv=110.0,
+                vn_lv_kv=20.0,
+                vk_percent=10.0,
+                vkr_percent=0.5,
+            )
+        ],
+        lines=[
+            Line(
+                id="ln-1",
+                from_bus="bus-2",
+                to_bus="bus-3",
+                length_km=5.0,
+                r_ohm_per_km=0.12,
+                x_ohm_per_km=0.35,
+                c_nf_per_km=10.0,
+                max_i_ka=0.5,
+            )
+        ],
+        generators=[
+            Generator(
+                id="gen-1",
+                bus="bus-3",
+                p_mw=10.0,
+                vm_pu=1.0,
+                sn_mva=25.0,
+                vn_kv=20.0,
+                xdss_pu=0.18,
+                rdss_ohm=0.18 * (20.0 ** 2) / 25.0 / 20.0,
+                cos_phi=0.85,
+            )
+        ],
+    )
+    before = run_short_circuit(grid, fault="3ph", case="max")
+    assert before.converged, before.messages
+
+    text, _notes = grid_to_raw_text(grid)
+    roundtripped, _info = parse_raw_text(text, grid_id="sc-rt-2")
+    after = run_short_circuit(roundtripped, fault="3ph", case="max")
+    assert after.converged, after.messages
+
+    for bus_id, res in before.short_circuit.items():
+        got = after.short_circuit[bus_id]
+        rel_diff = abs(got.ikss_ka - res.ikss_ka) / res.ikss_ka
+        assert rel_diff <= 1e-3, (bus_id, res.ikss_ka, got.ikss_ka)
+
+
+def test_export_roundtrip_preserves_short_circuit_factory_nominal_mismatch():
+    import json
+    from voltengine.cgm.models import VoltGrid
+    from voltengine.solvers.raw_export import _bus_numbers
+
+    example = Path(__file__).parents[2] / "examples" / "factory_substation.volt.json"
+    grid = VoltGrid.model_validate(json.loads(example.read_text(encoding="utf-8")))
+    for sg in grid.static_generators:
+        sg.in_service = False
+    before = run_short_circuit(grid, fault="3ph", case="max", lv_tol_percent=6)
+    assert before.converged, before.messages
+
+    text, _notes = grid_to_raw_text(grid)
+    roundtripped, _info = parse_raw_text(text, grid_id="factory-sc-rt")
+    after = run_short_circuit(roundtripped, fault="3ph", case="max", lv_tol_percent=6)
+    assert after.converged, after.messages
+
+    numbers = _bus_numbers(grid)
+    for bus_id, res in before.short_circuit.items():
+        got = after.short_circuit[f"bus-{numbers[bus_id]}"]
+        rel_diff = abs(got.ikss_ka - res.ikss_ka) / res.ikss_ka
+        assert rel_diff <= 1e-3, (bus_id, res.ikss_ka, got.ikss_ka)

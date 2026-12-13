@@ -43,10 +43,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": ["binaries/voltengine-api"],
     "resources": {
       "../../../standards/packs/": "standards/packs/",
-      "../../../standards/registry.json": "standards/registry.json"
+      "../../../standards/registry.json": "standards/registry.json",
+      "sidecar-dist/voltengine-api/": "sidecar/"
     }
   }
 }

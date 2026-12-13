@@ -10,7 +10,8 @@ $PyInstaller = Join-Path $RepoRoot ".venv\Scripts\pyinstaller.exe"
 $EntryScript = Join-Path $DesktopDir "sidecar\entry.py"
 $WorkDir = Join-Path $DesktopDir "sidecar\build"
 $DistDir = Join-Path $DesktopDir "sidecar\dist"
-$BinariesDir = Join-Path $DesktopDir "src-tauri\binaries"
+$SidecarDistDir = Join-Path $DesktopDir "src-tauri\sidecar-dist"
+$OutputFolder = Join-Path $SidecarDistDir "voltengine-api"
 
 if (-not (Test-Path $PyInstaller)) {
     throw "PyInstaller not found at $PyInstaller. Install it with: .\.venv\Scripts\pip install pyinstaller"
@@ -26,20 +27,24 @@ if (-not $hostLine) {
 }
 $TargetTriple = ($hostLine -replace "^host:\s*", "").Trim()
 $ExeExtension = if ($TargetTriple -like "*windows*") { ".exe" } else { "" }
-$OutputBinary = Join-Path $BinariesDir "voltengine-api-$TargetTriple$ExeExtension"
+$OutputBinary = Join-Path $OutputFolder "voltengine-api$ExeExtension"
 
-New-Item -ItemType Directory -Force -Path $WorkDir, $DistDir, $BinariesDir | Out-Null
+New-Item -ItemType Directory -Force -Path $WorkDir, $DistDir, $SidecarDistDir | Out-Null
+if (Test-Path $OutputFolder) {
+    Remove-Item -Recurse -Force -Path $OutputFolder
+}
 
 $CoreSrc = Join-Path $RepoRoot "core\src"
 $PyArgs = @(
     "--noconfirm"
     "--clean"
-    "--onefile"
+    "--onedir"
     "--name", "voltengine-api"
-    "--distpath", $DistDir
+    "--distpath", $SidecarDistDir
     "--workpath", $WorkDir
     "--specpath", $WorkDir
     "--paths", $CoreSrc
+    "--copy-metadata", "pandapower"
     "--collect-data", "pandapower"
     "--collect-submodules", "voltengine"
     "--collect-submodules", "jinja2"
@@ -72,24 +77,35 @@ $PyArgs = @(
     "--exclude-module", "plotly"
     "--exclude-module", "pydeck"
     "--exclude-module", "seaborn"
+    "--exclude-module", "polars"
+    "--exclude-module", "_polars_runtime_32"
+    "--exclude-module", "pyarrow"
+    "--exclude-module", "netCDF4"
+    "--exclude-module", "cftime"
+    "--exclude-module", "xarray"
+    "--exclude-module", "dask"
+    "--exclude-module", "pyproj"
+    "--exclude-module", "shapely"
+    "--exclude-module", "ipywidgets"
+    "--exclude-module", "narwhals"
+    "--exclude-module", "pyogrio"
     "--collect-binaries", "opendssdirect"
     $EntryScript
 )
 
-Write-Host "Building sidecar with PyInstaller for $TargetTriple..."
+Write-Host "Building onedir sidecar with PyInstaller for $TargetTriple..."
 & $PyInstaller @PyArgs
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed with exit code $LASTEXITCODE."
 }
 
-$BuiltBinary = Join-Path $DistDir "voltengine-api$ExeExtension"
-if (-not (Test-Path $BuiltBinary)) {
-    throw "Expected PyInstaller output not found: $BuiltBinary"
+if (-not (Test-Path $OutputBinary)) {
+    throw "Expected PyInstaller output not found: $OutputBinary"
 }
 
-Copy-Item -Path $BuiltBinary -Destination $OutputBinary -Force
-$SizeMB = [Math]::Round((Get-Item $OutputBinary).Length / 1MB, 2)
-Write-Host "Sidecar binary written to $OutputBinary ($SizeMB MB)"
+$files = Get-ChildItem -Path $OutputFolder -Recurse -File
+$SizeMB = [Math]::Round((($files | Measure-Object -Property Length -Sum).Sum) / 1MB, 2)
+Write-Host "Sidecar folder written to $OutputFolder ($SizeMB MB, $($files.Count) files)"
 
 if ($SkipSmokeTest) {
     exit 0
@@ -123,7 +139,7 @@ try {
             $health = Invoke-RestMethod -Uri $healthUrl -Method Get -TimeoutSec 2
             if ($health.status -eq "ok") {
                 $healthy = $true
-                Write-Host "Health check OK: version=$($health.version), pandapower=$($health.pandapower)"
+                Write-Host "Health check OK: version=$($health.version), pandapower=$($health.pandapower), warm=$($health.warm)"
                 break
             }
         } catch {

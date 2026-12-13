@@ -364,7 +364,7 @@ function App() {
   const switchTab = useEditor((state) => state.switchTab);
   const closeTab = useEditor((state) => state.closeTab);
   const [apiBase, setApiBase] = useState<string | null>(null);
-  const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
+  const [solverStatus, setSolverStatus] = useState<"starting" | "warming" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console" | "Studies" | "TCC" | "Data">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
@@ -1710,40 +1710,43 @@ function App() {
       if (cancelled) return;
       setApiBase(base);
 
-      const check = async (): Promise<boolean> => {
+      const check = async (): Promise<{ ok: boolean; warm: boolean }> => {
         try {
           const response = await fetch(`${base}/health`);
-          if (cancelled) return false;
+          if (cancelled) return { ok: false, warm: false };
           if (response.ok) {
-            setSolverStatus("ready");
-            return true;
+            const data = await response.json().catch(() => ({})) as { warm?: boolean };
+            if (cancelled) return { ok: false, warm: false };
+            const warm = data.warm !== false;
+            setSolverStatus(warm ? "ready" : "warming");
+            return { ok: true, warm };
           }
         } catch {
           // handled below
         }
-        return false;
+        return { ok: false, warm: false };
       };
 
       const tauriMode = isTauri();
       const startedAt = Date.now();
       const pollStartup = async () => {
         if (cancelled || terminatedRef.current) return;
-        const ok = await check();
+        const { ok, warm } = await check();
         if (cancelled || terminatedRef.current) return;
-        if (ok) {
+        if (ok && warm) {
           intervalTimer = window.setInterval(() => {
-            void check().then((healthy) => {
+            void check().then(({ ok: healthy }) => {
               if (!healthy && !cancelled) setSolverStatus("offline");
             });
           }, 15000);
           return;
         }
-        if (tauriMode && Date.now() - startedAt < 60000) {
-          pollTimer = window.setTimeout(() => { void pollStartup(); }, 500);
+        if ((ok || tauriMode) && Date.now() - startedAt < 60000) {
+          pollTimer = window.setTimeout(() => { void pollStartup(); }, 250);
         } else {
-          setSolverStatus("offline");
+          if (!ok) setSolverStatus("offline");
           intervalTimer = window.setInterval(() => {
-            void check().then((healthy) => {
+            void check().then(({ ok: healthy }) => {
               if (!healthy && !cancelled) setSolverStatus("offline");
             });
           }, 15000);
@@ -1963,7 +1966,7 @@ function App() {
           </button>
         </div>
         <div className="titlebar-actions">
-          <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`} role="status"><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
+          <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`} role="status"><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "warming" ? "Solver warming up…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>Run Load Flow <kbd>F5</kbd></button>
           <details className="gear-menu">
             <summary aria-label="Settings">⚙</summary>
@@ -2490,7 +2493,7 @@ function App() {
                 </section>
                 <section className="home-card">
                   <h2>Solver &amp; standards pack</h2>
-                  <div className="home-status-line"><span className={`pill ${solverStatus === "ready" ? "good" : solverStatus === "starting" ? "neutral" : "bad"}`}>{solverStatus === "ready" ? "Solver ready" : solverStatus === "starting" ? "Solver starting…" : "Solver offline"}</span></div>
+                  <div className="home-status-line"><span className={`pill ${solverStatus === "ready" ? "good" : solverStatus === "starting" || solverStatus === "warming" ? "neutral" : "bad"}`}>{solverStatus === "ready" ? "Solver ready" : solverStatus === "warming" ? "Solver warming up…" : solverStatus === "starting" ? "Solver starting…" : "Solver offline"}</span></div>
                   <div className="home-row"><span>Active pack</span><span className="mono">{activePack?.title ?? packId}</span></div>
                   <div className="home-row"><span>Pack version</span><span className="mono">{activePack?.version ?? "—"}</span></div>
                   <div className="home-row"><span>Frequency</span><span className="mono">{activePack?.frequency_hz ?? grid.frequency_hz ?? 50} Hz</span></div>
@@ -2704,8 +2707,8 @@ function App() {
       </section>
       <footer className="statusbar">
         <div className="status-left">
-          <span className={`status-dot ${solverStatus === "ready" ? "online" : solverStatus === "starting" ? "starting" : ""}`} />
-          <span>{solverStatus === "starting" ? "Solver starting…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
+          <span className={`status-dot ${solverStatus === "ready" ? "online" : solverStatus === "starting" || solverStatus === "warming" ? "starting" : ""}`} />
+          <span>{solverStatus === "starting" ? "Solver starting…" : solverStatus === "warming" ? "Solver warming up…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <span className="status-sep">|</span>
           <span>{activePack?.title ?? packId}{activePack && !/\(\d+\s*Hz\)\s*$/.test(activePack.title) ? ` (${activePack.frequency_hz ?? grid.frequency_hz ?? 50} Hz)` : ""}</span>
         </div>

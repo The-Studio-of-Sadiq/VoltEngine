@@ -20,7 +20,7 @@ Run from `apps/desktop/`:
    ```powershell
    npm run sidecar
    ```
-   Builds `apps/desktop/sidecar/entry.py` into a single-file binary at `src-tauri/binaries/voltengine-api-x86_64-pc-windows-msvc.exe` and runs an automated `/health` + `/studies/load-flow` smoke test on port `8799`.
+   Builds `apps/desktop/sidecar/entry.py` into a PyInstaller `--onedir` bundle at `src-tauri/sidecar-dist/voltengine-api/` (`voltengine-api.exe` + `_internal/`) and runs an automated `/health` + `/studies/load-flow` smoke test on port `8799`.
 
 2. **Run in development mode** (`tauri dev`):
    ```powershell
@@ -32,12 +32,12 @@ Run from `apps/desktop/`:
    ```powershell
    npm run build
    ```
-   Builds `apps/web`, compiles the Tauri release binary (`src-tauri/target/release/voltengine.exe`), bundles the sidecar and read-only `standards/` packs, and produces the NSIS installer under:
+   Builds `apps/web`, compiles the Tauri release binary (`src-tauri/target/release/voltengine.exe`), bundles the `--onedir` sidecar under `sidecar/` and read-only `standards/` packs as Tauri resources, and produces the NSIS installer under:
    `apps/desktop/src-tauri/target/release/bundle/nsis/VoltEngine_0.1.0_x64-setup.exe`
 
 ## Troubleshooting
 
-- **Missing sidecar binary during `npm run build`:** Run `npm run sidecar` first so `src-tauri/binaries/voltengine-api-x86_64-pc-windows-msvc.exe` exists.
+- **Missing sidecar bundle during `npm run build`:** Run `npm run sidecar` first so `src-tauri/sidecar-dist/voltengine-api/` exists.
 - **Port conflicts in dev:** `tauri dev` uses Vite port `5173`; ensure no previous Vite server is bound to `5173`. The Python sidecar itself binds an ephemeral `127.0.0.1:0` port picked at startup.
-- **Slow first study / startup:** The PyInstaller `--onefile` sidecar unpacks NumPy/SciPy/pandapower to `%TEMP%` on launch (several seconds on first run); the status pill displays `Starting solver…` until `/health` responds with `Solver ready`.
+- **Fast startup & background warm-up:** The `--onedir` sidecar starts uvicorn immediately without `%TEMP%` unpacking and warms up `pandapower` + solvers in a background thread. The status pill displays `Starting solver…` until `/health` responds, `Solver warming up…` while `warm=false`, and `Solver ready` once warm-up completes (studies issued during warm-up wait automatically).
 - **Logs:** Sidecar stdout/stderr and Tauri lifecycle events are written to the OS Tauri log directory (`%LOCALAPPDATA%\org.voltengine.app\logs`).

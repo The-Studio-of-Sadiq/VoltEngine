@@ -175,8 +175,8 @@ kbd {
 .solver-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
 .solver-pill.online { color: var(--accent-ink); background: var(--accent-tint); border-color: var(--accent); }
 .solver-pill.online i { background: var(--accent); }
-.solver-pill.starting { color: var(--warn); }
-.solver-pill.starting i { background: var(--warn); }
+.solver-pill.starting, .solver-pill.warming { color: var(--warn); }
+.solver-pill.starting i, .solver-pill.warming i { background: var(--warn); }
 .window-controls { display: flex; align-items: stretch; align-self: stretch; margin-left: 2px; }
 .win-btn { display: grid; place-items: center; width: 44px; border: 0; background: transparent; color: var(--muted); font-size: 13px; }
 .win-btn:hover { background: var(--panel-raised); color: var(--text); }

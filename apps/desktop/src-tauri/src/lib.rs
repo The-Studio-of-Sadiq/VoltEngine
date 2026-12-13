@@ -65,7 +65,11 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
             .nth(3)
             .ok_or_else(|| "Failed to locate repository root from CARGO_MANIFEST_DIR".to_string())?
             .to_path_buf();
-        let python_exe = repo_root.join(".venv").join("Scripts").join("python.exe");
+        let python_exe = if cfg!(windows) {
+            repo_root.join(".venv").join("Scripts").join("python.exe")
+        } else {
+            repo_root.join(".venv").join("bin").join("python")
+        };
         let standards = repo_root.join("standards");
         let cmd = app
             .shell()
@@ -83,10 +87,22 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
             .resource_dir()
             .map_err(|err| format!("Failed to resolve Tauri resource_dir: {err}"))?;
         let standards = normalize_path(resource_dir.join("standards"));
+        let sidecar_name = if cfg!(windows) {
+            "voltengine-api.exe"
+        } else {
+            "voltengine-api"
+        };
+        let sidecar_exe = normalize_path(resource_dir.join("sidecar").join(sidecar_name));
+        if !sidecar_exe.is_file() {
+            return Err(format!(
+                "Bundled solver sidecar not found at {}",
+                sidecar_exe.display()
+            ));
+        }
+        log::info!("Using bundled sidecar executable: {}", sidecar_exe.display());
         let cmd = app
             .shell()
-            .sidecar("voltengine-api")
-            .map_err(|err| format!("Failed to configure voltengine-api sidecar: {err}"))?
+            .command(&sidecar_exe)
             .env("VOLTENGINE_PORT", &port_str)
             .env("VOLTENGINE_STANDARDS", standards.to_string_lossy().as_ref());
         (cmd, standards)

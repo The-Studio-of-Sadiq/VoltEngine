@@ -14,7 +14,8 @@ PYINSTALLER="$REPO_ROOT/.venv/bin/pyinstaller"
 ENTRY="$DESKTOP_DIR/sidecar/entry.py"
 WORK_DIR="$DESKTOP_DIR/sidecar/build"
 DIST_DIR="$DESKTOP_DIR/sidecar/dist"
-BINARIES_DIR="$DESKTOP_DIR/src-tauri/binaries"
+SIDECAR_DIST_DIR="$DESKTOP_DIR/src-tauri/sidecar-dist"
+OUTPUT_FOLDER="$SIDECAR_DIST_DIR/voltengine-api"
 
 if [ ! -x "$PYINSTALLER" ]; then
   echo "PyInstaller not found at $PYINSTALLER. Install it with: $VENV_PY -m pip install pyinstaller" >&2
@@ -25,15 +26,17 @@ TARGET_TRIPLE="$(rustc -vV | sed -n 's/^host: //p' | head -n1)"
 [ -n "$TARGET_TRIPLE" ] || { echo "Could not parse host target triple from rustc -vV." >&2; exit 1; }
 EXT=""
 case "$TARGET_TRIPLE" in *windows*) EXT=".exe" ;; esac
-OUTPUT_BINARY="$BINARIES_DIR/voltengine-api-$TARGET_TRIPLE$EXT"
+OUTPUT_BINARY="$OUTPUT_FOLDER/voltengine-api$EXT"
 
-mkdir -p "$WORK_DIR" "$DIST_DIR" "$BINARIES_DIR"
+mkdir -p "$WORK_DIR" "$DIST_DIR" "$SIDECAR_DIST_DIR"
+rm -rf "$OUTPUT_FOLDER"
 
-echo "Building sidecar with PyInstaller for $TARGET_TRIPLE..."
+echo "Building onedir sidecar with PyInstaller for $TARGET_TRIPLE..."
 "$PYINSTALLER" \
-  --noconfirm --clean --onefile --name voltengine-api \
-  --distpath "$DIST_DIR" --workpath "$WORK_DIR" --specpath "$WORK_DIR" \
+  --noconfirm --clean --onedir --name voltengine-api \
+  --distpath "$SIDECAR_DIST_DIR" --workpath "$WORK_DIR" --specpath "$WORK_DIR" \
   --paths "$REPO_ROOT/core/src" \
+  --copy-metadata pandapower \
   --collect-data pandapower \
   --collect-submodules voltengine \
   --collect-submodules jinja2 \
@@ -53,13 +56,18 @@ echo "Building sidecar with PyInstaller for $TARGET_TRIPLE..."
   --exclude-module pypsa --exclude-module linopy \
   --exclude-module geopandas --exclude-module plotly \
   --exclude-module pydeck --exclude-module seaborn \
+  --exclude-module polars --exclude-module _polars_runtime_32 \
+  --exclude-module pyarrow --exclude-module netCDF4 \
+  --exclude-module cftime --exclude-module xarray \
+  --exclude-module dask --exclude-module pyproj \
+  --exclude-module shapely --exclude-module ipywidgets \
+  --exclude-module narwhals --exclude-module pyogrio \
   --collect-binaries opendssdirect \
   "$ENTRY"
 
-BUILT="$DIST_DIR/voltengine-api$EXT"
-[ -f "$BUILT" ] || { echo "Expected PyInstaller output not found: $BUILT" >&2; exit 1; }
-cp -f "$BUILT" "$OUTPUT_BINARY"
-echo "Sidecar binary written to $OUTPUT_BINARY"
+[ -f "$OUTPUT_BINARY" ] || { echo "Expected PyInstaller output not found: $OUTPUT_BINARY" >&2; exit 1; }
+chmod +x "$OUTPUT_BINARY"
+echo "Sidecar folder written to $OUTPUT_FOLDER ($OUTPUT_BINARY)"
 
 if [ "$SKIP_SMOKE" = "1" ]; then exit 0; fi
 

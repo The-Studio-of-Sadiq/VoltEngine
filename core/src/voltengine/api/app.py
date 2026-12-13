@@ -2,74 +2,108 @@
 
 from __future__ import annotations
 
-import os
-import json
-import hmac
+import ast
+from contextlib import asynccontextmanager
 from functools import lru_cache
+import hmac
+import importlib.metadata
+import importlib.util
+import json
+import os
 from pathlib import Path
+import sys
+import threading
 from typing import Any
 
-import pandapower as pp
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
-from pydantic import ValidationError
 
 from voltengine import __version__
-from voltengine.benchmarks import list_benchmarks, load_benchmark
 from voltengine.cgm.models import VoltGrid, json_schema
-from voltengine.packs.loader import list_packs as _list_packs, load_pack
-from voltengine.packs.loader import DEFAULT_STANDARDS
-from voltengine.solvers.studies import run_load_flow, run_short_circuit
-from voltengine.reporting import generate_bom, render_compliance_report, render_compliance_pdf
-from voltengine.checks.model_check import check_model
-from voltengine.checks.arc_flash import arc_flash_at_buses
-from voltengine.checks.tcc import coordination_report
-from voltengine.checks.cable_sizing import size_cables
-from voltengine.checks.harmonics import harmonic_scan
-from voltengine.checks.motor_start import motor_starting_at_bus
-from voltengine.reporting.duty import breaker_duty_table
-from voltengine.reporting.compare import compare_grids
-from voltengine.reporting.results_export import export_results_xlsx
-from voltengine.solvers.contingency import run_contingencies
-from voltengine.solvers.scaling import scale_grid
-from voltengine.solvers.areas import area_summary
-from voltengine.solvers.timeseries import run_time_series
-from voltengine.solvers.opf import run_opf
-from voltengine.solvers.curves import pv_curve, qv_curve
-from voltengine.solvers.dynamics import simulate_transient_stability
-from voltengine.solvers.dc_load_flow import run_dc_load_flow
-from voltengine.solvers.sensitivities import flow_sensitivities, voltage_sensitivities
-from voltengine.solvers.line_constants import CableRequest, OverheadRequest, line_constants
-from voltengine.solvers.raw_import import parse_raw_text
-from voltengine.solvers.layout import apply_layout, auto_layout
-from voltengine.project.diff import diff_against_ref, diff_grids
-from voltengine.project.gitversion import (
-    GitUnavailableError,
-    NotARepoError,
-    checkout_branch,
-    commit_snapshot,
-    create_branch,
-    init_repo,
-    list_branches,
-    log_entries,
-    repo_status,
-)
-from voltengine.project.project import (
-    ProjectError,
-    delete_scenario,
-    init_project,
-    load_scenario,
-    pin_pack,
-    project_summary,
-    save_scenario,
-    search_project,
-    set_active_scenario,
-)
-from voltengine.packs.installer import PackInstallError, install_pack, list_backups, rollback_pack
+from voltengine.packs.loader import DEFAULT_STANDARDS, list_packs as _list_packs, load_pack
 
-app = FastAPI(title="VoltEngine Solver API")
+_WARMUP_LOCK = threading.Lock()
+_WARM_EVENT = threading.Event()
+_WARMUP_STARTED_LOCK = threading.Lock()
+_WARMUP_STARTED = False
+_WARM_OK = False
+
+
+def _pandapower_version() -> str:
+    """Read the installed pandapower version without importing pandapower."""
+    try:
+        return importlib.metadata.version("pandapower")
+    except importlib.metadata.PackageNotFoundError:
+        pp_mod = sys.modules.get("pandapower")
+        if pp_mod is not None and hasattr(pp_mod, "__version__"):
+            return str(pp_mod.__version__)
+        spec = importlib.util.find_spec("pandapower")
+        if spec and spec.submodule_search_locations:
+            version_file = Path(next(iter(spec.submodule_search_locations))) / "_version.py"
+            if version_file.is_file():
+                try:
+                    tree = ast.parse(version_file.read_text(encoding="utf-8"))
+                    for node in tree.body:
+                        if isinstance(node, ast.Assign):
+                            for target in node.targets:
+                                if isinstance(target, ast.Name) and target.id == "__version__":
+                                    return str(ast.literal_eval(node.value))
+                except (OSError, SyntaxError, ValueError):
+                    pass
+        return "unknown"
+
+
+def _warmup_solver() -> None:
+    """Import the core pandapower load-flow/short-circuit solver path once."""
+    global _WARM_OK
+    if _WARM_EVENT.is_set():
+        return
+    with _WARMUP_LOCK:
+        if _WARM_EVENT.is_set():
+            return
+        try:
+            import pandapower  # noqa: F401
+            import pandapower.shortcircuit  # noqa: F401
+            import voltengine.checks.model_check  # noqa: F401
+            import voltengine.checks.rules  # noqa: F401
+            import voltengine.solvers.pandapower_bridge  # noqa: F401
+            import voltengine.solvers.studies  # noqa: F401
+
+            _WARM_OK = True
+        finally:
+            _WARM_EVENT.set()
+
+
+def _ensure_warm() -> None:
+    """Wait for background warm-up or import the solver path inline."""
+    if not _WARM_EVENT.is_set():
+        _warmup_solver()
+
+
+def start_warmup() -> None:
+    """Start the background daemon warm-up thread once per process."""
+    global _WARMUP_STARTED
+    with _WARMUP_STARTED_LOCK:
+        if _WARMUP_STARTED or _WARM_EVENT.is_set():
+            return
+        _WARMUP_STARTED = True
+        threading.Thread(
+            target=_warmup_solver,
+            name="voltengine-warmup",
+            daemon=True,
+        ).start()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    start_warmup()
+    yield
+
+
+app = FastAPI(title="VoltEngine Solver API", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -167,7 +201,12 @@ def _default_currency(pack) -> str:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "version": __version__, "pandapower": pp.__version__}
+    return {
+        "status": "ok",
+        "version": __version__,
+        "pandapower": _pandapower_version(),
+        "warm": _WARM_OK,
+    }
 
 
 @app.get("/schema/voltgrid")
@@ -189,6 +228,9 @@ def validate(payload: dict) -> dict:
 
 @app.post("/studies/load-flow")
 def load_flow(payload: dict) -> dict:
+    _ensure_warm()
+    from voltengine.solvers.studies import run_load_flow
+
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
@@ -209,6 +251,9 @@ def load_flow(payload: dict) -> dict:
 
 @app.post("/studies/short-circuit")
 def short_circuit(payload: dict) -> dict:
+    _ensure_warm()
+    from voltengine.solvers.studies import run_short_circuit
+
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
@@ -231,6 +276,9 @@ def short_circuit(payload: dict) -> dict:
 
 @app.get("/benchmarks")
 def benchmarks() -> list[str]:
+    _ensure_warm()
+    from voltengine.benchmarks import list_benchmarks
+
     return list_benchmarks()
 
 
@@ -271,6 +319,8 @@ def packs() -> list[dict[str, Any]]:
 @app.post("/bom")
 def bom(payload: dict) -> dict:
     """Generate a Bill of Materials for the given grid and pack."""
+    from voltengine.reporting.bom import generate_bom
+
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
@@ -292,6 +342,7 @@ def bom(payload: dict) -> dict:
 @app.post("/bom/export")
 def bom_export(payload: dict) -> Response:
     """BOM as .xlsx (grouped cable schedule + switchgear quantities) or .csv."""
+    from voltengine.reporting.bom import generate_bom
     from voltengine.reporting.bom_export import bom_csv_text, bom_workbook_bytes
 
     try:
@@ -327,6 +378,9 @@ def bom_export(payload: dict) -> Response:
 @app.post("/report/compliance")
 def compliance_report(payload: dict) -> Response:
     """Generate an HTML compliance report for the given grid and pack."""
+    _ensure_warm()
+    from voltengine.reporting.compliance import render_compliance_report
+
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
@@ -353,6 +407,7 @@ def compliance_dashboard(payload: dict) -> dict:
     pack rules and aggregates model, voltage, thermal, breaker-duty and
     conditional-trigger checks. Body: {grid, pack_id?, run_sc?}.
     """
+    _ensure_warm()
     from voltengine.reporting.dashboard import build_dashboard
 
     grid = _parse_grid(payload)
@@ -373,6 +428,7 @@ def explain_grid_endpoint(payload: dict) -> dict:
     check server-side; breaker-duty explanations appear only when a
     short-circuit result is embedded in the payload grid results.
     """
+    _ensure_warm()
     from voltengine.checks.explainer import explain_grid
 
     grid = _parse_grid(payload)
@@ -459,6 +515,9 @@ def packs_catalog_search(payload: dict) -> dict:
 @app.post("/report/compliance-pdf")
 def compliance_report_pdf(payload: dict) -> Response:
     """Generate a PDF compliance report for the given grid and pack."""
+    _ensure_warm()
+    from voltengine.reporting.pdf import render_compliance_pdf
+
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
@@ -495,6 +554,8 @@ def _parse_grid(payload: dict) -> VoltGrid:
 @app.post("/checks/model")
 def model_check(payload: dict) -> dict:
     """PSS/E-style data checking: islands, dangling refs, bad parameters."""
+    from voltengine.checks.model_check import check_model
+
     grid = _parse_grid(payload)
     violations = check_model(grid)
     return {"violations": [v.model_dump(mode="json") for v in violations]}
@@ -503,6 +564,9 @@ def model_check(payload: dict) -> dict:
 @app.post("/studies/contingency")
 def contingency(payload: dict) -> dict:
     """N-1 contingency analysis (element outages vs base case)."""
+    _ensure_warm()
+    from voltengine.solvers.contingency import run_contingencies
+
     grid = _parse_grid(payload)
     try:
         return run_contingencies(
@@ -519,6 +583,9 @@ def contingency(payload: dict) -> dict:
 @app.post("/studies/time-series")
 def time_series(payload: dict) -> dict:
     """Load flow over a list of scaling snapshots (profiles)."""
+    _ensure_warm()
+    from voltengine.solvers.timeseries import run_time_series
+
     grid = _parse_grid(payload)
     snapshots = payload.get("snapshots")
     if not snapshots:
@@ -532,6 +599,9 @@ def time_series(payload: dict) -> dict:
 @app.post("/studies/opf")
 def opf(payload: dict) -> dict:
     """Optimal power flow (cost-minimised dispatch)."""
+    _ensure_warm()
+    from voltengine.solvers.opf import run_opf
+
     grid = _parse_grid(payload)
     result = run_opf(grid, costs=payload.get("costs"))
     load_flow = result.get("load_flow")
@@ -543,6 +613,9 @@ def opf(payload: dict) -> dict:
 @app.post("/studies/pv-curve")
 def pv_curve_endpoint(payload: dict) -> dict:
     """PV curve: load scaling to voltage collapse (nose factor)."""
+    _ensure_warm()
+    from voltengine.solvers.curves import pv_curve
+
     grid = _parse_grid(payload)
     return pv_curve(
         grid,
@@ -556,6 +629,9 @@ def pv_curve_endpoint(payload: dict) -> dict:
 @app.post("/studies/qv-curve")
 def qv_curve_endpoint(payload: dict) -> dict:
     """QV curve: bus voltage vs capacitive injection (Mvar)."""
+    _ensure_warm()
+    from voltengine.solvers.curves import qv_curve
+
     grid = _parse_grid(payload)
     try:
         return qv_curve(grid, payload["bus_id"], payload["q_mvar_points"])
@@ -565,6 +641,9 @@ def qv_curve_endpoint(payload: dict) -> dict:
 
 @app.post("/studies/dynamics")
 def dynamics(payload: dict) -> dict:
+    _ensure_warm()
+    from voltengine.solvers.dynamics import simulate_transient_stability
+
     grid = _parse_grid(payload)
     return simulate_transient_stability(
         grid,
@@ -715,6 +794,8 @@ def export_dxf(payload: dict) -> Response:
 @app.post("/report/docx")
 def report_docx(payload: dict) -> Response:
     """DOCX engineering report (SLD schematic, LF, SC, cables, arc flash, violations)."""
+    _ensure_warm()
+    from voltengine.reporting.bom import generate_bom
     from voltengine.reporting.docx_report import build_docx_report
 
     grid = _parse_grid(payload)
@@ -763,6 +844,7 @@ def packs_rates_update(payload: dict) -> dict:
 @app.post("/studies/scop-f")
 def scopf_endpoint(payload: dict) -> dict:
     """Security-constrained OPF: base OPF + N-1 screening + corrective redispatch (D6)."""
+    _ensure_warm()
     from voltengine.solvers.scopf import run_scopf
 
     grid = _parse_grid(payload)
@@ -797,6 +879,8 @@ def scopf_endpoint(payload: dict) -> dict:
 @app.post("/studies/dc-load-flow")
 def dc_load_flow_endpoint(payload: dict) -> dict:
     """DC (linearised) load flow: bus angles and branch MW flows."""
+    from voltengine.solvers.dc_load_flow import run_dc_load_flow
+
     grid = _parse_grid(payload)
     try:
         return run_dc_load_flow(grid)
@@ -807,6 +891,8 @@ def dc_load_flow_endpoint(payload: dict) -> dict:
 @app.post("/studies/sensitivities/flow")
 def flow_sensitivities_endpoint(payload: dict) -> dict:
     """PTDF branch-flow sensitivities from the DC model."""
+    from voltengine.solvers.sensitivities import flow_sensitivities
+
     grid = _parse_grid(payload)
     try:
         return flow_sensitivities(grid)
@@ -817,6 +903,9 @@ def flow_sensitivities_endpoint(payload: dict) -> dict:
 @app.post("/studies/sensitivities/voltage")
 def voltage_sensitivities_endpoint(payload: dict) -> dict:
     """Finite-difference dV/dP and dV/dQ around the AC load flow."""
+    _ensure_warm()
+    from voltengine.solvers.sensitivities import voltage_sensitivities
+
     grid = _parse_grid(payload)
     try:
         return voltage_sensitivities(
@@ -831,6 +920,8 @@ def voltage_sensitivities_endpoint(payload: dict) -> dict:
 @app.post("/studies/line-constants")
 def line_constants_endpoint(payload: dict) -> dict:
     """Line constants from conductor geometry (overhead or cable)."""
+    from voltengine.solvers.line_constants import CableRequest, OverheadRequest, line_constants
+
     try:
         if payload.get("kind") == "cable":
             request = CableRequest.model_validate(payload)
@@ -844,6 +935,8 @@ def line_constants_endpoint(payload: dict) -> dict:
 @app.post("/checks/harmonics")
 def harmonics(payload: dict) -> dict:
     """Harmonic frequency scan: {bus: {order: current_A}} injections -> THD."""
+    from voltengine.checks.harmonics import harmonic_scan
+
     grid = _parse_grid(payload)
     raw = payload.get("injections") or {}
     injections = {
@@ -859,6 +952,10 @@ def harmonics(payload: dict) -> dict:
 @app.post("/checks/motor-start")
 def motor_start(payload: dict) -> dict:
     """Motor starting voltage dip at a bus (short-circuit duty computed here)."""
+    _ensure_warm()
+    from voltengine.checks.motor_start import motor_starting_at_bus
+    from voltengine.solvers.studies import run_short_circuit
+
     grid = _parse_grid(payload)
     sc = run_short_circuit(
         grid,
@@ -892,6 +989,10 @@ def arc_flash(payload: dict) -> dict:
     ``clearing_times_min`` ({bus_id: seconds}; reduced case reuses the average
     clearing time when not given).
     """
+    _ensure_warm()
+    from voltengine.checks.arc_flash import arc_flash_at_buses
+    from voltengine.solvers.studies import run_short_circuit
+
     grid = _parse_grid(payload)
     sc = run_short_circuit(
         grid,
@@ -997,6 +1098,10 @@ def tcc_coordination(payload: dict) -> dict:
     Fault currents come from `fault_currents_a` ({bus_id: amps}) when supplied;
     otherwise a 3-phase short-circuit run provides Ik'' per bus.
     """
+    _ensure_warm()
+    from voltengine.checks.tcc import coordination_report
+    from voltengine.solvers.studies import run_short_circuit
+
     grid = _parse_grid(payload)
     fault_currents_a = payload.get("fault_currents_a")
     if not fault_currents_a:
@@ -1032,6 +1137,10 @@ def cable_sizing(payload: dict) -> dict:
     """Auto-size cables: next catalogue size satisfying ampacity, voltage drop
     and adiabatic SC withstand, per line (load flow + short circuit run here).
     """
+    _ensure_warm()
+    from voltengine.checks.cable_sizing import size_cables
+    from voltengine.solvers.studies import run_load_flow, run_short_circuit
+
     grid = _parse_grid(payload)
     pack = _resolve_pack_for_bom(payload, grid)
     lf = run_load_flow(grid, rules=_rules_for(payload, grid))
@@ -1074,6 +1183,10 @@ def cable_sizing(payload: dict) -> dict:
 @app.post("/report/duty")
 def duty_table(payload: dict) -> dict:
     """Breaker duty table from a short-circuit run."""
+    _ensure_warm()
+    from voltengine.reporting.duty import breaker_duty_table
+    from voltengine.solvers.studies import run_short_circuit
+
     grid = _parse_grid(payload)
     sc = run_short_circuit(
         grid,
@@ -1092,6 +1205,8 @@ def duty_table(payload: dict) -> dict:
 @app.post("/grid/scale")
 def scale(payload: dict) -> dict:
     """Return a scaled copy of the grid (load/generation factors)."""
+    from voltengine.solvers.scaling import scale_grid
+
     grid = _parse_grid(payload)
     try:
         scaled = scale_grid(
@@ -1112,6 +1227,10 @@ def scale(payload: dict) -> dict:
 @app.post("/grid/areas")
 def areas(payload: dict) -> dict:
     """Per-area load/generation/element totals (area = explicit bus list)."""
+    _ensure_warm()
+    from voltengine.solvers.areas import area_summary
+    from voltengine.solvers.studies import run_load_flow
+
     grid = _parse_grid(payload)
     lf = run_load_flow(grid, rules=_rules_for(payload, grid))
     try:
@@ -1123,6 +1242,8 @@ def areas(payload: dict) -> dict:
 @app.post("/grid/compare")
 def compare(payload: dict) -> dict:
     """Element-by-element diff of two grids (layout excluded by default)."""
+    from voltengine.reporting.compare import compare_grids
+
     grid_a = _parse_grid(payload)
     other = payload.get("other_grid")
     if other is None:
@@ -1140,6 +1261,9 @@ def compare(payload: dict) -> dict:
 @app.post("/import/raw")
 def import_raw(payload: dict) -> dict:
     """Import a PSS/E RAW case (subset) and auto-layout the diagram."""
+    from voltengine.solvers.layout import apply_layout, auto_layout
+    from voltengine.solvers.raw_import import parse_raw_text
+
     text = payload.get("text")
     if not text:
         raise HTTPException(status_code=400, detail="text (RAW content) is required")
@@ -1155,6 +1279,8 @@ def import_raw(payload: dict) -> dict:
 @app.post("/import/cgmes")
 def import_cgmes(payload: dict) -> dict:
     """Import a CGMES/CIM XML case (EQ subset) and auto-layout the diagram."""
+    from voltengine.solvers.layout import apply_layout, auto_layout
+
     text = payload.get("text")
     if not text:
         raise HTTPException(status_code=400, detail="text (CIM XML content) is required")
@@ -1223,8 +1349,11 @@ def export_sld_pdf(payload: dict) -> Response:
 @app.post("/results/export-xlsx")
 def export_xlsx(payload: dict) -> Response:
     """Run studies and return results as an .xlsx workbook download."""
+    _ensure_warm()
     import tempfile
     from pathlib import Path as _Path
+    from voltengine.reporting.results_export import export_results_xlsx
+    from voltengine.solvers.studies import run_load_flow, run_short_circuit
 
     grid = _parse_grid(payload)
     rules = _rules_for(payload, grid)
@@ -1255,6 +1384,9 @@ def export_xlsx(payload: dict) -> Response:
 
 @app.get("/benchmarks/{name}")
 def benchmark(name: str) -> dict:
+    _ensure_warm()
+    from voltengine.benchmarks import load_benchmark
+
     return load_benchmark(name).model_dump(mode="json")
 
 
@@ -1266,6 +1398,8 @@ def benchmark(name: str) -> dict:
 
 
 def _git_error(exc: Exception) -> HTTPException:
+    from voltengine.project.gitversion import GitUnavailableError, NotARepoError
+
     if isinstance(exc, (GitUnavailableError, NotARepoError)):
         status = 409
     elif isinstance(exc, NotADirectoryError):
@@ -1277,6 +1411,8 @@ def _git_error(exc: Exception) -> HTTPException:
 
 @app.post("/project/git-init")
 def git_init(payload: dict) -> dict:
+    from voltengine.project.gitversion import init_repo
+
     folder = payload.get("folder")
     if not folder:
         raise HTTPException(status_code=400, detail="folder is required")
@@ -1288,6 +1424,8 @@ def git_init(payload: dict) -> dict:
 
 @app.get("/project/git-status")
 def git_status(folder: str) -> dict:
+    from voltengine.project.gitversion import repo_status
+
     try:
         return repo_status(folder)
     except (RuntimeError, NotADirectoryError) as exc:
@@ -1296,6 +1434,8 @@ def git_status(folder: str) -> dict:
 
 @app.post("/project/git-commit")
 def git_commit(payload: dict) -> dict:
+    from voltengine.project.gitversion import commit_snapshot
+
     folder = payload.get("folder")
     if not folder:
         raise HTTPException(status_code=400, detail="folder is required")
@@ -1307,6 +1447,8 @@ def git_commit(payload: dict) -> dict:
 
 @app.get("/project/git-log")
 def git_log(folder: str, limit: int = 20) -> list[dict]:
+    from voltengine.project.gitversion import log_entries
+
     try:
         return log_entries(folder, limit)
     except (RuntimeError, NotADirectoryError) as exc:
@@ -1315,6 +1457,8 @@ def git_log(folder: str, limit: int = 20) -> list[dict]:
 
 @app.get("/project/git-branches")
 def git_branches(folder: str) -> dict:
+    from voltengine.project.gitversion import list_branches
+
     try:
         return list_branches(folder)
     except (RuntimeError, NotADirectoryError) as exc:
@@ -1323,6 +1467,8 @@ def git_branches(folder: str) -> dict:
 
 @app.post("/project/git-branch/create")
 def git_branch_create(payload: dict) -> dict:
+    from voltengine.project.gitversion import create_branch
+
     folder = payload.get("folder")
     if not folder or not payload.get("name"):
         raise HTTPException(status_code=400, detail="folder and name are required")
@@ -1334,6 +1480,8 @@ def git_branch_create(payload: dict) -> dict:
 
 @app.post("/project/git-branch/checkout")
 def git_branch_checkout(payload: dict) -> dict:
+    from voltengine.project.gitversion import checkout_branch
+
     folder = payload.get("folder")
     if not folder or not payload.get("branch"):
         raise HTTPException(status_code=400, detail="folder and branch are required")
@@ -1345,6 +1493,8 @@ def git_branch_checkout(payload: dict) -> dict:
 
 @app.post("/project/grid-diff")
 def grid_diff(payload: dict) -> dict:
+    from voltengine.project.diff import diff_grids
+
     old = payload.get("old")
     new = payload.get("new")
     if not isinstance(old, dict) or not isinstance(new, dict):
@@ -1490,6 +1640,8 @@ def project_run_script(payload: dict) -> dict:
 
 @app.get("/project/git-diff")
 def project_git_diff(folder: str, ref: str = "HEAD") -> dict:
+    from voltengine.project.diff import diff_against_ref
+
     try:
         return diff_against_ref(folder, ref)
     except (RuntimeError, NotADirectoryError, ValueError) as exc:
@@ -1500,6 +1652,9 @@ def project_git_diff(folder: str, ref: str = "HEAD") -> dict:
 
 
 def _project_error(exc: Exception) -> HTTPException:
+    from voltengine.packs.installer import PackInstallError
+    from voltengine.project.project import ProjectError
+
     if isinstance(exc, ProjectError):
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, PackInstallError):
@@ -1513,6 +1668,8 @@ def _project_error(exc: Exception) -> HTTPException:
 
 @app.post("/project/init")
 def project_init(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, init_project
+
     folder = payload.get("folder")
     if not folder:
         raise HTTPException(status_code=400, detail="folder is required")
@@ -1524,6 +1681,8 @@ def project_init(payload: dict) -> dict:
 
 @app.get("/project/summary")
 def project_summary_endpoint(folder: str) -> dict:
+    from voltengine.project.project import ProjectError, project_summary
+
     try:
         return project_summary(folder)
     except (ProjectError, OSError, ValidationError) as exc:
@@ -1532,6 +1691,8 @@ def project_summary_endpoint(folder: str) -> dict:
 
 @app.get("/project/search")
 def project_search_endpoint(folder: str, query: str, limit: int = 50) -> dict:
+    from voltengine.project.project import ProjectError, search_project
+
     try:
         return search_project(folder, query, limit)
     except (ProjectError, OSError, ValidationError) as exc:
@@ -1540,6 +1701,8 @@ def project_search_endpoint(folder: str, query: str, limit: int = 50) -> dict:
 
 @app.post("/project/scenario/save")
 def project_scenario_save(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, save_scenario
+
     folder = payload.get("folder")
     scenario_id = payload.get("scenario_id")
     grid = payload.get("grid")
@@ -1553,6 +1716,8 @@ def project_scenario_save(payload: dict) -> dict:
 
 @app.get("/project/scenario")
 def project_scenario_get(folder: str, scenario_id: str) -> dict:
+    from voltengine.project.project import ProjectError, load_scenario
+
     try:
         return load_scenario(folder, scenario_id)
     except (ProjectError, OSError, ValidationError) as exc:
@@ -1561,6 +1726,8 @@ def project_scenario_get(folder: str, scenario_id: str) -> dict:
 
 @app.post("/project/scenario/active")
 def project_scenario_active(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, set_active_scenario
+
     folder = payload.get("folder")
     scenario_id = payload.get("scenario_id")
     if not folder or not scenario_id:
@@ -1573,6 +1740,8 @@ def project_scenario_active(payload: dict) -> dict:
 
 @app.post("/project/scenario/delete")
 def project_scenario_delete(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, delete_scenario
+
     folder = payload.get("folder")
     scenario_id = payload.get("scenario_id")
     if not folder or not scenario_id:
@@ -1585,6 +1754,8 @@ def project_scenario_delete(payload: dict) -> dict:
 
 @app.post("/project/pack/pin")
 def project_pack_pin(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, pin_pack
+
     folder = payload.get("folder")
     pack_id = payload.get("pack_id")
     if not folder or not pack_id:
@@ -1597,6 +1768,8 @@ def project_pack_pin(payload: dict) -> dict:
 
 @app.post("/packs/install")
 def packs_install(payload: dict) -> list[dict]:
+    from voltengine.packs.installer import PackInstallError, install_pack
+
     source = payload.get("source")
     if not source:
         raise HTTPException(status_code=400, detail="source is required")
@@ -1608,6 +1781,8 @@ def packs_install(payload: dict) -> list[dict]:
 
 @app.post("/packs/rollback")
 def packs_rollback(payload: dict) -> dict:
+    from voltengine.packs.installer import PackInstallError, rollback_pack
+
     pack_id = payload.get("pack_id")
     if not pack_id:
         raise HTTPException(status_code=400, detail="pack_id is required")
@@ -1619,6 +1794,8 @@ def packs_rollback(payload: dict) -> dict:
 
 @app.get("/packs/backups")
 def packs_backups(pack_id: str, root: str | None = None) -> list[dict]:
+    from voltengine.packs.installer import PackInstallError, list_backups
+
     try:
         return list_backups(pack_id, root=root)
     except (PackInstallError, OSError) as exc:

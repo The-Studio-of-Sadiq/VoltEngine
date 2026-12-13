@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from copy import deepcopy
 from pathlib import Path
 
@@ -7,10 +9,53 @@ from fastapi.testclient import TestClient
 from voltengine.api.app import app
 
 
+def test_api_import_is_lazy_and_health_warms_in_background():
+    script = """
+import sys, time
+from fastapi.testclient import TestClient
+import voltengine.api.app as api_app
+
+heavy = {
+    "pandapower", "pandas", "numpy", "scipy",
+    "andes", "opendssdirect", "pypsa",
+    "xhtml2pdf", "reportlab", "docx", "openpyxl", "ezdxf",
+}
+loaded_heavy = sorted(m for m in heavy if m in sys.modules)
+assert not loaded_heavy, f"unexpected heavy modules on import: {loaded_heavy}"
+
+cold = TestClient(api_app.app)
+r0 = cold.get("/health")
+assert r0.status_code == 200
+d0 = r0.json()
+assert d0["status"] == "ok"
+assert d0["version"]
+assert d0["pandapower"] and d0["pandapower"] != "unknown"
+assert d0["warm"] is False
+assert "pandapower" not in sys.modules
+
+with TestClient(api_app.app) as client:
+    deadline = time.monotonic() + 30.0
+    warm = False
+    while time.monotonic() < deadline:
+        r = client.get("/health")
+        assert r.status_code == 200
+        if r.json()["warm"] is True:
+            warm = True
+            break
+        time.sleep(0.05)
+    assert warm, "background warmup did not complete within 30s"
+    assert "pandapower" in sys.modules
+"""
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
 def test_api_endpoints():
     client = TestClient(app)
     grid = json.loads((Path(__file__).parents[2] / "examples" / "factory_substation.volt.json").read_text(encoding="utf-8"))
-    assert client.get("/health").status_code == 200
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert {"status", "version", "pandapower", "warm"} <= health.json().keys()
     assert client.get("/schema/voltgrid").status_code == 200
     names = client.get("/benchmarks").json()
     assert "ieee9" in names

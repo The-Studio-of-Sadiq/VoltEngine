@@ -139,7 +139,9 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 ### Known gaps / tech debt
 - `pack-ansi-us` ANSI path is an approximation (symmetrical duty only; no C37.010 decrement/interrupting duty, motor contribution, taps/phase shift). IEC 60909 remains the validated path.
 - BNBC values verified against public BNBC 2020 text (Unit K) — remaining owner check: confirm the currently-notified substation threshold (50 kW in BNBC text vs reported 80 kW notification) with the DISCO.
-- Desktop: PyInstaller `--onefile` sidecar now 132.92 MB (openpyxl added for XLSX export), ~5–6 s cold start. Consider `--onedir` as a Tauri resource for faster start.
+- Desktop: sidecar is a PyInstaller **`--onedir`** bundle (466 MB, 1,737 files) shipped as the Tauri resource `sidecar/` (NOT externalBin); Rust spawns `<resources>/sidecar/voltengine-api(.exe)`. API imports are lazy; a background thread warms pandapower; `/health` has `warm`. Startup: /health ≈1.1 s, warm ≈2–4 s, first LF ≈5 s. Installer 127 MB. Rule: never add heavy top-level imports to `api/app.py` (a test enforces pandapower stays unimported).
+- Desktop: UI polls /health every 250 ms during warm-up and every poll is logged by uvicorn — consider silencing /health access logs.
+- Example grid `factory_substation.volt.json` has no zero-sequence data, so 1ph/2ph SC on it returns converged=false with a clear message — add typical r0/x0/vk0 values to the example.
 - Desktop: silent install/uninstall verified (session 4 build; session 6 rebuild verified too); still needs a human pass over the NSIS wizard screens, native Open/Save dialogs and the pack-manager/Git/MCP-panel/PDF controls **plus the session-5 Studies/Data tabs, spreadsheet cells, RAW/compare file pickers, and session-6 frameless title bar interactions (drag, double-click maximise, edge resize, min/max/close), light/dark toggle persistence, Home view and Annotations edit/drag** in the running app. Windows-only build so far (no macOS/Linux sidecar).
 - Feature-gap closure status (session 5): Batch 1/2 landed model check, contingency, scaling/areas, arc flash (IEEE 1584-**2002** estimate, labelled — not 2018), breaker duty, RAW import, unbalanced SC (zero-seq defaults), time series, OPF, PV/QV, classical dynamics (swing equations only — no full RMS/EMT models), harmonics scan, motor starting, SDK, compare, XLSX. Remaining vs ETAP/PowerFactory/PSS®E: PSS/E oracle validation harness not built (owner has PSS/E 36.7 locally), chat-style AI copilot needs an LLM backend.
 - Compliance PDF via xhtml2pdf (CSS subset; `border-collapse` ignored — tables render acceptably). MCP server minimal stdio (no auth/transport config); in-app panel runs tools locally — a chat-style AI copilot would need a configured LLM backend.
@@ -153,7 +155,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 1. Human desktop pass: NSIS wizard, native Open/Save dialogs, pack manager / Git snapshot / MCP panel / PDF download / **Studies + Data (spreadsheet) tabs, RAW import, compare-with-file** in the running app; **frameless title bar (drag/resize/maximise-restore/close), theme toggle + persistence across restarts, Home view, Annotations (add/double-click edit/drag/delete, saved to file)**; sidecar-crash message.
 2. Confirm current DISCO substation threshold notification (BNBC text 50 kW vs reported 80 kW).
 3. ANSI C37.010 decrement + interrupting duty if ANSI compliance use is required (currently symmetrical-duty estimate only); validate against a worked C37.010 example.
-4. **🚧 IN PROGRESS (2026-12-14, Claude lead → Antigravity, `docs/handoff/unit-briefs.md` Brief 10): fast sidecar startup.** Measured baseline: onefile exe 306 MB, 15–30 s to /health, ~18 s to first load flow; `import voltengine.api.app` = 8.9 s (pandapower 8.2 s via plotting → seaborn/scipy.stats/plotly). Plan: `--onedir` as Tauri resource + lazy imports + background warm-up. Check `git status apps/desktop core/src/voltengine/api` before redoing. macOS/Linux sidecar builds via CI.
+4. macOS/Linux sidecar builds: CI `release-builds.yml` is updated for `--onedir` but not yet run on macOS/Linux runners — trigger it and fix. (Fast startup itself ✅ done 2026-12-14, see log.)
 5. Chat-style AI copilot panel (needs LLM backend choice/config); PSS/E benchmark priorities in `docs/research/psse-feature-benchmark.md` (validation-oracle harness).
 
 ## 8. Log  ← APPEND HERE (newest last)
@@ -185,6 +187,8 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 
 - **2026-12-12 (session 8, Kilo)** V1 PSS/E oracle harness closed for bus V/angle: `tools/psse_oracle/psse_run.py` under system Python 3.14 (psspy) solves savnw and exports RAW v36; `compare.py` in the venv imports the RAW, solves, compares — **PASS** (worst |dV| 2.7e-6 p.u., worst |dAngle| 4.8e-5°, 23 buses). Gotchas: PSS/E dirs on process PATH + `os.add_dll_directory`; load `.sav` by bare filename from its directory; `abusreal ANGLE` is radians. RAW importer fixed to the real PSS/E sequential dialect (section comments, IDE 3 slack, IREG remote regulation, transformer 4-line groups w/ SBASE1-2 + ANG1, shunt q=-BL); `test_raw_import.py` 6 passed. Golden regression test + savnw fixture = V4 corpus start. H5 perf baseline `test_perf_scale.py` 4 passed (LF 15/100/1000, IEC+ANSI SC 100 buses). Full core **236 passed**. D7 line-constants web form landed (`3ed1309`, web 87 passed); H4 E2E delegate returned no spec changes, lead added save/open + SC-study + SLD-PDF tests directly — Playwright **15 passed**. Sidecar/installer rebuild still pending (rows U–AG).
 
+- **2026-12-14 (Unit S, Claude lead → Antigravity)** Fast sidecar startup. Baseline (onefile 306 MB): /health 15.1/15.6/29.6 s, first LF 18.4/19.0/33.9 s; import api.app 8.9 s. After (`--onedir` resource + lazy imports + background warm-up): /health 1.13–1.25 s, first LF 5.1–5.2 s (lead re-measured); desktop app launch→health 2.8 s, warm 4.3 s; installer 294→127 MB. Verified: core 343 passed/1 skipped, web 97, Playwright e2e 23 passed, installed-app silent install/LF/close/uninstall (Antigravity), graceful close leaves 0 processes (lead). 1ph SC 'empty' on example = missing zero-seq data, same before the change.
+
 ## 9. How to resume (for a new agent)
 
 1. Read this file, then `docs/handoff/unit-briefs.md` for the unit you're taking.
@@ -192,4 +196,3 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 3. Run the test commands in §3 to confirm the current state before changing anything.
 4. Past Claude transcripts: `C:\Users\rashe\.claude\projects\C--Users-rashe-Documents-voltengine\*.jsonl` (session 1 = `71709eb2…`), archives in `~/.claude/session-archives/`.
 5. Before stopping: update §6 and §8.
-

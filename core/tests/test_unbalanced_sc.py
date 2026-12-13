@@ -160,10 +160,17 @@ def test_three_one_two_phase_converge_with_plausible_duties():
 
 
 def test_factory_1ph_missing_zero_sequence_no_exception():
-    # The factory example carries no zero-sequence data at all: a 1ph request
-    # must degrade gracefully (converged=False + message naming the missing
-    # fields) instead of raising a raw pandapower traceback.
+    # A grid without zero-sequence data: a 1ph request must degrade gracefully
+    # (converged=False + message naming the missing fields) instead of raising
+    # a raw pandapower traceback. The factory example now carries zero-sequence
+    # data, so strip it here.
     grid = _load_factory()
+    for source in grid.external_grids:
+        source.x0x_max = source.r0x0_max = None
+    for line in grid.lines:
+        line.r0_ohm_per_km = line.x0_ohm_per_km = line.c0_nf_per_km = None
+    for trafo in grid.transformers:
+        trafo.vk0_percent = trafo.vkr0_percent = None
     result = run_short_circuit(grid, fault="1ph")
     assert not result.converged
     assert result.messages
@@ -221,3 +228,34 @@ def test_duty_table_synthetic_statuses():
     assert by_id["cb-spare"]["status"] == "no-duty"
     # normally loaded breaker -> ok
     assert by_id["cb-tr1-lv"]["status"] == "ok"
+
+
+def test_factory_example_unbalanced_faults_hand_checked():
+    # The example grid carries typical zero-sequence data (Dyn11 TR-1: Z0 = Z1;
+    # grid X0/X1 = 1, R0/X0 = 0.1; 4-core cable R0 = 4*R1, X0 = 4*X1) and an
+    # XLPE end temperature, so every IEC 60909 fault type and case must solve.
+    grid = _load_factory()
+    results = {
+        (fault, case): run_short_circuit(grid, fault=fault, case=case)
+        for fault in ("3ph", "1ph", "2ph")
+        for case in ("max", "min")
+    }
+    for key, result in results.items():
+        assert result.converged, (key, result.messages)
+    three = results[("3ph", "max")].short_circuit
+    one = results[("1ph", "max")].short_circuit
+    two = results[("2ph", "max")].short_circuit
+    # 2ph = sqrt(3)/2 * 3ph (Z2 = Z1). Exact at 11 kV; on the LV side the PV
+    # inverter is a current source that does not scale by sqrt(3)/2 (~0.15 %).
+    assert abs(two["bus-11kv"].ikss_ka - 0.8660254 * three["bus-11kv"].ikss_ka) < 0.01
+    for bus in ("bus-04kv", "bus-mcc"):
+        expected = 0.8660254 * three[bus].ikss_ka
+        assert abs(two[bus].ikss_ka - expected) / expected < 0.005
+    # Grid Z0 = Z1 at 11 kV -> 1ph equals 3ph there.
+    assert abs(one["bus-11kv"].ikss_ka - three["bus-11kv"].ikss_ka) < 0.01
+    # Dyn11 LV terminals: 1ph slightly above 3ph (hand calc ~28 kA).
+    assert three["bus-04kv"].ikss_ka < one["bus-04kv"].ikss_ka < 30.0
+    # Cable zero-sequence impedance pulls the MCC earth fault below 3ph.
+    assert one["bus-mcc"].ikss_ka < three["bus-mcc"].ikss_ka
+    # Minimum case at 11 kV: S''k min / (sqrt(3) * Un) = 150 / (sqrt(3) * 11).
+    assert abs(results[("3ph", "min")].short_circuit["bus-11kv"].ikss_ka - 7.873) < 0.01

@@ -57,6 +57,12 @@ def to_pandapower(grid: VoltGrid):
             rx_min=source.rx_min,
             x0x_max=source.x0x_max,
             r0x0_max=source.r0x0_max,
+            # VoltGrid v1.0 stores one zero-sequence ratio pair. pandapower's
+            # IEC 60909 minimum case also needs x0x_min/r0x0_min; reuse the
+            # max-case ratios (standard practice when the utility gives a
+            # single X0/X1, R0/X0), while S''k min still sets the magnitude.
+            x0x_min=source.x0x_max,
+            r0x0_min=source.r0x0_max,
         )
         record(source.id, "ext_grid", index)
 

@@ -153,7 +153,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 1. Human desktop pass: NSIS wizard, native Open/Save dialogs, pack manager / Git snapshot / MCP panel / PDF download / **Studies + Data (spreadsheet) tabs, RAW import, compare-with-file** in the running app; **frameless title bar (drag/resize/maximise-restore/close), theme toggle + persistence across restarts, Home view, Annotations (add/double-click edit/drag/delete, saved to file)**; sidecar-crash message.
 2. Confirm current DISCO substation threshold notification (BNBC text 50 kW vs reported 80 kW).
 3. ANSI C37.010 decrement + interrupting duty if ANSI compliance use is required (currently symmetrical-duty estimate only); validate against a worked C37.010 example.
-4. `--onedir` sidecar packaging to cut the ~6 s cold start; macOS/Linux sidecar builds.
+4. **🚧 IN PROGRESS (2026-12-14, Claude lead → Antigravity, `docs/handoff/unit-briefs.md` Brief 10): fast sidecar startup.** Measured baseline: onefile exe 306 MB, 15–30 s to /health, ~18 s to first load flow; `import voltengine.api.app` = 8.9 s (pandapower 8.2 s via plotting → seaborn/scipy.stats/plotly). Plan: `--onedir` as Tauri resource + lazy imports + background warm-up. Check `git status apps/desktop core/src/voltengine/api` before redoing. macOS/Linux sidecar builds via CI.
 5. Chat-style AI copilot panel (needs LLM backend choice/config); PSS/E benchmark priorities in `docs/research/psse-feature-benchmark.md` (validation-oracle harness).
 
 ## 8. Log  ← APPEND HERE (newest last)

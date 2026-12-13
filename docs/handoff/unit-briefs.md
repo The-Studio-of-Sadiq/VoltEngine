@@ -241,3 +241,33 @@ DEFINITION OF DONE (paste the final lines of each):
 - apps/web: lint, test, build pass. `.venv\Scripts\python -m pytest core -q -p no:cacheprovider` still passes.
 FINAL MESSAGE (<= 30 lines): files created, the commands and their results, sizes, anything not verified, known limitations.
 ````
+
+---
+
+## Brief 10: ask_antigravity — Unit S, fast sidecar startup (2026-12-14)
+
+````text
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate onward. Keep working until the definition of done is met. Do NOT git commit.
+
+ROLE: Senior desktop/packaging engineer (Tauri v2, Rust, PyInstaller, Python import-time optimisation), Windows 11.
+
+CONTEXT: VoltEngine (repo C:\Users\rashe\Documents\voltengine; read HANDOFF.md first) is an offline desktop app: Tauri v2 shell (apps/desktop/src-tauri) + React UI (apps/web) + Python FastAPI solver (core/src/voltengine/api/app.py) frozen with PyInstaller and started by Rust (src/lib.rs spawn_sidecar: release uses `.sidecar("voltengine-api")` from tauri.conf.json externalBin; debug uses .venv python). Build scripts: apps/desktop/scripts/build-sidecar.ps1 and build-sidecar.sh; CI: .github/workflows/release-builds.yml (step "Build sidecar (PyInstaller onefile)", uploads binaries/voltengine-api-*).
+
+MEASURED BASELINE (lead, 2026-12-14, current --onefile exe = 306 MB):
+- time from process start to GET /health 200: 15.1 s, 15.6 s, 29.6 s (3 runs); first POST /studies/load-flow (examples/factory_substation.volt.json, pack_id pack-iec-global) finished at 18.4 / 19.0 / 33.9 s.
+- `python -X importtime -c "import voltengine.api.app"` in .venv: 8.9 s cumulative; pandapower alone 8.2 s, mostly pandapower.plotting -> seaborn / scipy.stats / plotly pulled in via pandapower.create._utils -> plotting.geo.
+So two causes: (a) onefile unpacks ~300 MB to %TEMP% on every launch (plus antivirus scanning), (b) eager heavy imports before uvicorn starts.
+
+TASKS:
+1. PyInstaller --onedir. Change build-sidecar.ps1 and build-sidecar.sh to build a one-folder bundle (keep every existing --collect/--hidden-import/--exclude option unless you prove it's unneeded). Output to apps/desktop/src-tauri/sidecar-dist/voltengine-api/ (gitignored). Remove the externalBin entry; bundle the folder as a Tauri resource (e.g. "sidecar-dist/voltengine-api/": "sidecar/"). In lib.rs release path, spawn <resource_dir>/sidecar/voltengine-api(.exe) with tauri-plugin-shell `.command(path)` (or std::process with CREATE_NO_WINDOW) — keep the same env vars (VOLTENGINE_PORT, VOLTENGINE_STANDARDS), stdout/stderr logging, sidecar-terminated event, and process-tree kill on exit. Make sure no console window flashes. Update CI release-builds.yml to build/upload the onedir bundle for Windows/macOS/Linux (macOS/Linux: executable bit, no .exe). Smoke test in the scripts must still run against the built folder exe.
+2. Lazy imports + background warm-up in the API. Importing voltengine.api.app must NOT import pandapower, pandas-heavy solvers, andes, opendssdirect, pypsa, xhtml2pdf/reportlab, docx, openpyxl, ezdxf, etc. Move those imports into the endpoint functions or behind small lazy helpers. uvicorn must be serving /health within ~1 s of interpreter start. Add a FastAPI startup hook that starts a daemon thread importing pandapower + voltengine.solvers.studies + checks (the load-flow/short-circuit path) so the first study is fast; /health returns {"status":"ok", ..., "warm": true|false}. Keep the existing /health keys. pandapower version in /health may be read via importlib.metadata.version("pandapower") (no import).
+   Also try to cut pandapower's own import cost in the frozen app: seaborn/plotly are already excluded there — verify pandapower imports cleanly without them (it must, since they're optional) and measure the frozen import time; if pandapower.plotting is still heavy, find a safe way (e.g. exclude geopandas/shapely-heavy paths) without breaking any test.
+3. Web: while /health answers but warm=false, the status pill shows "Solver warming up…"; studies still work (they just wait). Keep `npm run lint`, `npm test`, `npm run build` green.
+4. Tests: core test that `import voltengine.api.app` leaves "pandapower" not in sys.modules (run in a subprocess for isolation), and that /health works before warm-up and reports warm. Full core suite must still pass: .venv\Scripts\python -m pytest core -q -p no:cacheprovider (currently 342 passed, 1 skipped).
+5. Measure AFTER with exactly the baseline method: start the built onedir exe with VOLTENGINE_PORT and VOLTENGINE_STANDARDS=<repo>/standards, poll /health every 100 ms, then POST the example load flow; 3 runs; report time-to-health and time-to-first-LF-done for each run. Also report: onedir folder size + file count, installer size, and run `npm run build` in apps/desktop to produce the NSIS installer.
+6. Install-level check: run the NSIS installer silently (/S) to a temp dir if supported or default location, launch the installed VoltEngine.exe, confirm the solver starts from the installed resources and a load flow works (use the api_base_url port from the log or netstat), close it normally (CloseMainWindow) and confirm no voltengine-api/python processes remain; then uninstall silently.
+7. Docs: update apps/desktop/README.md (onedir layout, how to rebuild) and the root README if it mentions onefile.
+
+TARGETS (definition of done): median time-to-health <= 3 s and median time-to-first-LF <= 10 s on this machine (report honestly if not met and why); all tests green; installer builds; installed app works and closes cleanly.
+FINAL MESSAGE (<= 30 lines): files changed, before/after timing table, sizes, test summary lines, anything not verified.
+````

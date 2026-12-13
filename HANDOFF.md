@@ -14,6 +14,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 - Pack spec: `docs/03_Tech_Stack_and_Components/04_Standards_Pack_Repository_Schema_Spec.md`
 - Roadmap: `docs/05_Business_and_Roadmap/`
 - **Competitor benchmark — PSS®E 36.7** (owner has it installed + licensed at `C:\Program Files\PTI\PSSE36\36.7`, manuals in `DOCS\`, Python API `PSSPY313/314`, example cases in `EXAMPLE\`): `docs/research/psse-feature-benchmark.md` — capability map, priority list, and a plan to use PSS/E as a validation oracle. Never commit PSS/E files/manuals into the repo.
+- **Readiness audit vs ETAP/PowerFactory (2026-12-14, owner's private doc):** https://claude.ai/artifact/XYt7x2AhT3LvgzWzwhdhot — verdict, evidence, gaps, capability table, roadmap to replacement status. Update it when a gap closes.
 - UI mockups: `docs/ui-mockups/*.jpg`
 - Source of the docs: owner's Google Drive folder `1SSymtWJpKLxSdv3kXTIsBDbsnWWt4u3s` (already downloaded; no need to refetch).
 

@@ -122,6 +122,36 @@ def _ieee_sc_factory(name: str) -> Callable[[], Any]:
     return factory
 
 
+def _ieee_unbalanced_factory(name: str) -> Callable[[], Any]:
+    """IEEE case with aligned typical positive/zero sequence data."""
+    def factory():
+        grid = _ieee_sc_factory(name)()
+        for line in grid.lines:
+            line.r0_ohm_per_km = 3.0 * line.r_ohm_per_km
+            line.x0_ohm_per_km = 3.0 * line.x_ohm_per_km
+            line.c0_nf_per_km = line.c_nf_per_km
+        for trafo in grid.transformers:
+            trafo.vk0_percent = trafo.vk_percent
+            trafo.vkr0_percent = trafo.vkr_percent
+            trafo.vector_group = "YNd11"
+        for ext in grid.external_grids:
+            ext.x0x_max = 1.0
+            ext.r0x0_max = 0.1
+        return grid
+    return factory
+
+
+def _savnw_2ph_factory():
+    grid = load_savnw_sc_grid()
+    # RAW fixture's positive sequence gives pandapower's negative sequence (Z2=Z1).
+    return grid
+
+
+def _factory_unbalanced_factory():
+    grid = load_factory_sc_grid()
+    return grid
+
+
 _LF_TOLERANCES = {"vm_pu": {"abs": 1e-3}, "va_degree": {"abs": 0.05}}
 _SC_TOLERANCES = {"ikss_ka": {"rel": 0.02}}
 
@@ -246,6 +276,33 @@ CASES: tuple[ValidationCase, ...] = (
         compared_quantities=("ikss_ka",),
         tolerances=_SC_TOLERANCES,
         extra={"lv_tol_percent": 6, "psse_iecs_options": {"tpunty": 0}},
+    ),
+    *tuple(
+        ValidationCase(
+            id=f"{net}_sc_2ph", title=f"{title} IEC 60909 2ph SC (max)", study="short_circuit_iec",
+            grid_factory=factory, reference_file=REFERENCES_DIR / f"{net}_sc_2ph.json",
+            reference_source=source, compared_quantities=("ikss_ka",), tolerances=_SC_TOLERANCES,
+            extra={"fault": "2ph", "lv_tol_percent": lv_tol, "psse_iecs_options": {"tpunty": tpunty}},
+        ) for net, title, factory, source, lv_tol, tpunty in (
+            ("savnw", "PSS/E savnw 23-bus", _savnw_2ph_factory, "PSS/E IECS fltll on matching savnw case; VoltEngine RAW fixture, cos_phi=1.0; Z2=Z1.", 10, 1),
+            ("ieee14", "IEEE 14-bus", _ieee_unbalanced_factory("ieee14"), "PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+            ("ieee30", "IEEE 30-bus", _ieee_unbalanced_factory("ieee30"), "PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+            ("ieee39", "IEEE 39-bus", _ieee_unbalanced_factory("ieee39"), "PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+            ("factory", "Factory substation", load_factory_sc_grid, "PSS/E IECS fltll; factory example, PV out of service in both tools, transformer tpunty=0.", 6, 0),
+        )
+    ),
+    *tuple(
+        ValidationCase(
+            id=f"{net}_sc_1ph", title=f"{title} IEC 60909 1ph SC (max)", study="short_circuit_iec",
+            grid_factory=factory, reference_file=REFERENCES_DIR / f"{net}_sc_1ph.json",
+            reference_source=source, compared_quantities=("ikss_ka",), tolerances=_SC_TOLERANCES,
+            extra={"fault": "1ph", "lv_tol_percent": lv_tol, "psse_iecs_options": {"tpunty": tpunty}},
+        ) for net, title, factory, source, lv_tol, tpunty in (
+            ("factory", "Factory substation", _factory_unbalanced_factory, "PSS/E IECS fltlg with factory data, PV out of service in both tools; transformer tpunty=0.", 6, 0),
+            ("ieee14", "IEEE 14-bus", _ieee_unbalanced_factory("ieee14"), "PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+            ("ieee30", "IEEE 30-bus", _ieee_unbalanced_factory("ieee30"), "PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+            ("ieee39", "IEEE 39-bus", _ieee_unbalanced_factory("ieee39"), "PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.", 6, 1),
+        )
     ),
     ValidationCase(
         id="factory_sc_hand",

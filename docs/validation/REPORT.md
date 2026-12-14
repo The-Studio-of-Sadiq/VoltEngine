@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `83f0b68`)
+- **VoltEngine:** `0.1.0` (git `98c4a34`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-13T22:03:42+00:00`
-- **Summary:** 12 PASS, 0 FAIL, 0 NO REFERENCE (12 total)
+- **Generated (UTC):** `2026-12-14T04:03:35+00:00`
+- **Summary:** 21 PASS, 0 FAIL, 0 NO REFERENCE (21 total)
 
 ## Summary
 
@@ -18,6 +18,15 @@
 | `ieee39_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported from pandapower case39 | 78 | |dV| 5.25e-04 pu, |dA| 8.94e-03 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `ieee39_sc_3ph` | `short_circuit_iec` | PSS/E Xplore 36.7.1 IECS on RAW from case39 with typical SC data (gens xdss_pu=0.2, cos_phi=0.85, X/R=20; ext_grid 1000 MVA, rx=0.1; cfactor=0, tpunty=1); VoltEngine uses lv_tol_percent=6 (LV c_max=1.05 for Un < 1 kV) matching PSS/E | 39 | |rel| 0.575% (bus-15) | |rel dIk''|<=2.0% | **PASS** |
 | `factory_sc_3ph` | `short_circuit_iec` | PSS/E Xplore 36.7.1 IECS on RAW exported from examples/factory_substation.volt.json (cfactor=0, tpunty=0 keeping rated 11/0.415 kV winding ratio, loadop=2); PV (pv-1) out of service in both tools; VoltEngine uses lv_tol_percent=6 (LV c_max=1.05) | 3 | |rel| 0.000% (bus-11kv) | |rel dIk''|<=2.0% | **PASS** |
+| `savnw_sc_2ph` | `short_circuit_iec` | PSS/E IECS fltll on matching savnw case; VoltEngine RAW fixture, cos_phi=1.0; Z2=Z1. | 23 | |rel| 0.000% (bus-3001) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee14_sc_2ph` | `short_circuit_iec` | PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 14 | |rel| 0.299% (bus-3) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee30_sc_2ph` | `short_circuit_iec` | PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 30 | |rel| 0.468% (bus-22) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee39_sc_2ph` | `short_circuit_iec` | PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 39 | |rel| 0.575% (bus-15) | |rel dIk''|<=2.0% | **PASS** |
+| `factory_sc_2ph` | `short_circuit_iec` | PSS/E IECS fltll; factory example, PV out of service in both tools, transformer tpunty=0. | 3 | |rel| 0.000% (bus-04kv) | |rel dIk''|<=2.0% | **PASS** |
+| `factory_sc_1ph` | `short_circuit_iec` | PSS/E IECS fltlg with factory data, PV out of service in both tools; transformer tpunty=0. | 3 | |rel| 0.000% (bus-04kv) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee14_sc_1ph` | `short_circuit_iec` | PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 14 | |rel| 0.294% (bus-3); 8 bus(es) with no zero-seq path: max |d| 6.2 A (floor 10 A) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee30_sc_1ph` | `short_circuit_iec` | PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 30 | |rel| 0.202% (bus-21) | |rel dIk''|<=2.0% | **PASS** |
+| `ieee39_sc_1ph` | `short_circuit_iec` | PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E. | 39 | |rel| 0.536% (bus-15); 7 bus(es) with no zero-seq path: max |d| 0.0 A (floor 10 A) | |rel dIk''|<=2.0% | **PASS** |
 | `factory_sc_hand` | `hand_check` | IEC 60909-0 hand calculations (250/150 MVA @ 11 kV; Z2=Z1; Z0=Z1) | 6 | max rel 0.149% | abs <= 1e-3..1e-2 kA / rel <= 0.5% | **PASS** |
 | `ieee1584_2018_annex_d2` | `arc_flash` | IEEE Std 1584-2018 Annex D.2 worked example (480 V, 45 kA, VCB) | 8 | max rel 0.078% | rel <= 0.2% (I/CF), <= 1.0% (E/AFB) | **PASS** |
 | `ieee_roundtrip_consistency` | `consistency` | pandapower 3.5.6 native networks (ieee9, ieee14, ieee30, ieee33bw, ieee39) | 17 | max |d| 0.00e+00 | |dV|<=1e-05, |dA|<=0.0001, |dL%|<=0.0001 | **PASS** |
@@ -93,7 +102,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 
 - **Study:** `short_circuit_iec`
 - **Reference:** PSS/E Xplore 36.7.1 IECS on savnw.sav (cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2); VoltEngine uses cos_phi=1.0 for all generators (matching PSS/E without .iec machine data)
-- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=sav, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1}, date=2026-12-14
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=sav, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -162,7 +171,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 
 - **Study:** `short_circuit_iec`
 - **Reference:** PSS/E Xplore 36.7.1 IECS on RAW from case14 with typical SC data (gens xdss_pu=0.2, cos_phi=0.85, X/R=20; ext_grid 1000 MVA, rx=0.1; cfactor=0, tpunty=1); VoltEngine uses lv_tol_percent=6 (LV c_max=1.05 for Un < 1 kV) matching PSS/E
-- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1}, date=2026-12-14
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -254,7 +263,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 
 - **Study:** `short_circuit_iec`
 - **Reference:** PSS/E Xplore 36.7.1 IECS on RAW from case30 with typical SC data (gens xdss_pu=0.2, cos_phi=0.85, X/R=20; ext_grid 1000 MVA, rx=0.1; cfactor=0, tpunty=1); VoltEngine uses lv_tol_percent=6 (LV c_max=1.05 for Un < 1 kV) matching PSS/E
-- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1}, date=2026-12-14
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -380,7 +389,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 
 - **Study:** `short_circuit_iec`
 - **Reference:** PSS/E Xplore 36.7.1 IECS on RAW from case39 with typical SC data (gens xdss_pu=0.2, cos_phi=0.85, X/R=20; ext_grid 1000 MVA, rx=0.1; cfactor=0, tpunty=1); VoltEngine uses lv_tol_percent=6 (LV c_max=1.05 for Un < 1 kV) matching PSS/E
-- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1}, date=2026-12-14
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -428,13 +437,289 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 
 - **Study:** `short_circuit_iec`
 - **Reference:** PSS/E Xplore 36.7.1 IECS on RAW exported from examples/factory_substation.volt.json (cfactor=0, tpunty=0 keeping rated 11/0.415 kV winding ratio, loadop=2); PV (pv-1) out of service in both tools; VoltEngine uses lv_tol_percent=6 (LV c_max=1.05)
-- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=1.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 0, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1}, date=2026-12-14
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=1.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 0, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
 | `bus-04kv` | `ikss_ka` | 26.65249 | 26.652493 | 3.456e-06 | 0.000% | 2% rel | PASS |
 | `bus-11kv` | `ikss_ka` | 13.121597 | 13.1216 | 2.954e-06 | 0.000% | 2% rel | PASS |
 | `bus-mcc` | `ikss_ka` | 18.454243 | 18.454244 | 1.673e-06 | 0.000% | 2% rel | PASS |
+
+### `savnw_sc_2ph` — PSS/E savnw 23-bus IEC 60909 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltll on matching savnw case; VoltEngine RAW fixture, cos_phi=1.0; Z2=Z1.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 1}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-101` | `ikss_ka` | 146.104325 | 146.104327 | 2.193e-06 | 0.000% | 2% rel | PASS |
+| `bus-102` | `ikss_ka` | 146.104325 | 146.104327 | 2.193e-06 | 0.000% | 2% rel | PASS |
+| `bus-151` | `ikss_ka` | 7.924965 | 7.924965 | 2.339e-07 | 0.000% | 2% rel | PASS |
+| `bus-152` | `ikss_ka` | 6.412731 | 6.412731 | 3.515e-08 | 0.000% | 2% rel | PASS |
+| `bus-153` | `ikss_ka` | 12.625304 | 12.625304 | 1.270e-08 | 0.000% | 2% rel | PASS |
+| `bus-154` | `ikss_ka` | 13.788872 | 13.788872 | 2.572e-07 | 0.000% | 2% rel | PASS |
+| `bus-201` | `ikss_ka` | 6.906089 | 6.906089 | 1.185e-07 | 0.000% | 2% rel | PASS |
+| `bus-202` | `ikss_ka` | 5.821768 | 5.821768 | 1.184e-07 | 0.000% | 2% rel | PASS |
+| `bus-203` | `ikss_ka` | 10.770731 | 10.77073 | 3.055e-07 | 0.000% | 2% rel | PASS |
+| `bus-204` | `ikss_ka` | 4.724977 | 4.724977 | 3.496e-08 | 0.000% | 2% rel | PASS |
+| `bus-205` | `ikss_ka` | 14.49371 | 14.49371 | 8.632e-08 | 0.000% | 2% rel | PASS |
+| `bus-206` | `ikss_ka` | 185.062833 | 185.062826 | 7.169e-06 | 0.000% | 2% rel | PASS |
+| `bus-211` | `ikss_ka` | 132.96272 | 132.962724 | 3.799e-06 | 0.000% | 2% rel | PASS |
+| `bus-3001` | `ikss_ka` | 9.349739 | 9.349738 | 8.172e-07 | 0.000% | 2% rel | PASS |
+| `bus-3002` | `ikss_ka` | 3.261353 | 3.261353 | 1.189e-07 | 0.000% | 2% rel | PASS |
+| `bus-3003` | `ikss_ka` | 8.617626 | 8.617625 | 5.131e-07 | 0.000% | 2% rel | PASS |
+| `bus-3004` | `ikss_ka` | 4.280429 | 4.280429 | 2.707e-08 | 0.000% | 2% rel | PASS |
+| `bus-3005` | `ikss_ka` | 10.411774 | 10.411773 | 5.527e-07 | 0.000% | 2% rel | PASS |
+| `bus-3006` | `ikss_ka` | 9.368061 | 9.368061 | 1.359e-07 | 0.000% | 2% rel | PASS |
+| `bus-3007` | `ikss_ka` | 7.250553 | 7.250553 | 2.461e-07 | 0.000% | 2% rel | PASS |
+| `bus-3008` | `ikss_ka` | 9.166176 | 9.166176 | 6.139e-07 | 0.000% | 2% rel | PASS |
+| `bus-3011` | `ikss_ka` | 165.764065 | 165.764055 | 1.033e-05 | 0.000% | 2% rel | PASS |
+| `bus-3018` | `ikss_ka` | 48.891497 | 48.891498 | 5.584e-07 | 0.000% | 2% rel | PASS |
+
+### `ieee14_sc_2ph` — IEEE 14-bus IEC 60909 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 1}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 3.785248 | 3.77757 | 0.007678 | 0.203% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 2.600698 | 2.593646 | 0.007052 | 0.272% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 788.806936 | 787.323194 | 1.483742 | 0.188% | 2% rel | PASS |
+| `bus-11` | `ikss_ka` | 688.898139 | 687.77908 | 1.11906 | 0.163% | 2% rel | PASS |
+| `bus-12` | `ikss_ka` | 849.878801 | 848.169034 | 1.709766 | 0.202% | 2% rel | PASS |
+| `bus-13` | `ikss_ka` | 662.983551 | 661.928647 | 1.054904 | 0.159% | 2% rel | PASS |
+| `bus-2` | `ikss_ka` | 1.582219 | 1.577939 | 0.00428 | 0.271% | 2% rel | PASS |
+| `bus-3` | `ikss_ka` | 2.022616 | 2.016583 | 0.006033 | 0.299% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 2.106358 | 2.100245 | 0.006112 | 0.291% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 1219.856993 | 1216.366795 | 3.490198 | 0.287% | 2% rel | PASS |
+| `bus-6` | `ikss_ka` | 18.62397 | 18.569219 | 0.054751 | 0.295% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 20.243876 | 20.185598 | 0.058279 | 0.289% | 2% rel | PASS |
+| `bus-8` | `ikss_ka` | 1200.396822 | 1196.913681 | 3.483141 | 0.291% | 2% rel | PASS |
+| `bus-9` | `ikss_ka` | 915.449216 | 913.427431 | 2.021785 | 0.221% | 2% rel | PASS |
+
+### `ieee30_sc_2ph` — IEEE 30-bus IEC 60909 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 1}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 3.802199 | 3.79311 | 0.009089 | 0.240% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 2.60072 | 2.592541 | 0.008179 | 0.315% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 0.770688 | 0.768987 | 0.001701 | 0.221% | 2% rel | PASS |
+| `bus-11` | `ikss_ka` | 1.205386 | 1.199949 | 0.005437 | 0.453% | 2% rel | PASS |
+| `bus-12` | `ikss_ka` | 0.864597 | 0.860867 | 0.003731 | 0.433% | 2% rel | PASS |
+| `bus-13` | `ikss_ka` | 0.860051 | 0.857157 | 0.002894 | 0.338% | 2% rel | PASS |
+| `bus-14` | `ikss_ka` | 1.071045 | 1.066358 | 0.004686 | 0.439% | 2% rel | PASS |
+| `bus-15` | `ikss_ka` | 0.991511 | 0.987966 | 0.003544 | 0.359% | 2% rel | PASS |
+| `bus-16` | `ikss_ka` | 1.105167 | 1.100872 | 0.004294 | 0.390% | 2% rel | PASS |
+| `bus-17` | `ikss_ka` | 0.863337 | 0.860467 | 0.00287 | 0.334% | 2% rel | PASS |
+| `bus-18` | `ikss_ka` | 0.870232 | 0.867411 | 0.002822 | 0.325% | 2% rel | PASS |
+| `bus-19` | `ikss_ka` | 0.907899 | 0.904879 | 0.00302 | 0.334% | 2% rel | PASS |
+| `bus-2` | `ikss_ka` | 2.044201 | 2.037837 | 0.006364 | 0.312% | 2% rel | PASS |
+| `bus-20` | `ikss_ka` | 1.150036 | 1.144896 | 0.00514 | 0.449% | 2% rel | PASS |
+| `bus-21` | `ikss_ka` | 1.146754 | 1.141487 | 0.005267 | 0.461% | 2% rel | PASS |
+| `bus-22` | `ikss_ka` | 0.889862 | 0.88572 | 0.004141 | 0.468% | 2% rel | PASS |
+| `bus-23` | `ikss_ka` | 0.985153 | 0.980915 | 0.004238 | 0.432% | 2% rel | PASS |
+| `bus-24` | `ikss_ka` | 0.78096 | 0.778176 | 0.002784 | 0.358% | 2% rel | PASS |
+| `bus-25` | `ikss_ka` | 0.422346 | 0.421541 | 8.052e-04 | 0.191% | 2% rel | PASS |
+| `bus-26` | `ikss_ka` | 0.83164 | 0.828236 | 0.003404 | 0.411% | 2% rel | PASS |
+| `bus-27` | `ikss_ka` | 1.641817 | 1.636026 | 0.005791 | 0.354% | 2% rel | PASS |
+| `bus-28` | `ikss_ka` | 0.497134 | 0.495913 | 0.001221 | 0.246% | 2% rel | PASS |
+| `bus-29` | `ikss_ka` | 0.46224 | 0.461185 | 0.001055 | 0.229% | 2% rel | PASS |
+| `bus-3` | `ikss_ka` | 2.107929 | 2.100103 | 0.007826 | 0.373% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 1.530536 | 1.526925 | 0.003611 | 0.236% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 2.022168 | 2.014303 | 0.007865 | 0.390% | 2% rel | PASS |
+| `bus-6` | `ikss_ka` | 1.638684 | 1.633934 | 0.004751 | 0.291% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 1.719679 | 1.713879 | 0.0058 | 0.338% | 2% rel | PASS |
+| `bus-8` | `ikss_ka` | 1.274307 | 1.269633 | 0.004674 | 0.368% | 2% rel | PASS |
+| `bus-9` | `ikss_ka` | 1.276649 | 1.270965 | 0.005684 | 0.447% | 2% rel | PASS |
+
+### `ieee39_sc_2ph` — IEEE 39-bus IEC 60909 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltll; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 1}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 0.969711 | 0.965001 | 0.00471 | 0.488% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 1.061116 | 1.055257 | 0.005859 | 0.555% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 1.227784 | 1.22142 | 0.006364 | 0.521% | 2% rel | PASS |
+| `bus-11` | `ikss_ka` | 1.061455 | 1.056608 | 0.004847 | 0.459% | 2% rel | PASS |
+| `bus-12` | `ikss_ka` | 1.192954 | 1.186722 | 0.006232 | 0.525% | 2% rel | PASS |
+| `bus-13` | `ikss_ka` | 1.180568 | 1.174227 | 0.006341 | 0.540% | 2% rel | PASS |
+| `bus-14` | `ikss_ka` | 1.088075 | 1.082073 | 0.006002 | 0.555% | 2% rel | PASS |
+| `bus-15` | `ikss_ka` | 1.077295 | 1.071137 | 0.006158 | 0.575% | 2% rel | PASS |
+| `bus-16` | `ikss_ka` | 1.077574 | 1.071489 | 0.006085 | 0.568% | 2% rel | PASS |
+| `bus-17` | `ikss_ka` | 1.076638 | 1.070676 | 0.005962 | 0.557% | 2% rel | PASS |
+| `bus-18` | `ikss_ka` | 0.955008 | 0.949852 | 0.005157 | 0.543% | 2% rel | PASS |
+| `bus-19` | `ikss_ka` | 0.885033 | 0.880499 | 0.004533 | 0.515% | 2% rel | PASS |
+| `bus-2` | `ikss_ka` | 1.110565 | 1.104411 | 0.006154 | 0.557% | 2% rel | PASS |
+| `bus-20` | `ikss_ka` | 1.003137 | 0.997661 | 0.005476 | 0.549% | 2% rel | PASS |
+| `bus-21` | `ikss_ka` | 0.964373 | 0.959173 | 0.005199 | 0.542% | 2% rel | PASS |
+| `bus-22` | `ikss_ka` | 0.954982 | 0.949869 | 0.005113 | 0.538% | 2% rel | PASS |
+| `bus-23` | `ikss_ka` | 1.039465 | 1.033687 | 0.005778 | 0.559% | 2% rel | PASS |
+| `bus-24` | `ikss_ka` | 1.023711 | 1.018144 | 0.005567 | 0.547% | 2% rel | PASS |
+| `bus-25` | `ikss_ka` | 0.986108 | 0.980845 | 0.005263 | 0.537% | 2% rel | PASS |
+| `bus-26` | `ikss_ka` | 1.009977 | 1.004541 | 0.005437 | 0.541% | 2% rel | PASS |
+| `bus-27` | `ikss_ka` | 0.835533 | 0.83159 | 0.003944 | 0.474% | 2% rel | PASS |
+| `bus-28` | `ikss_ka` | 0.828203 | 0.824272 | 0.00393 | 0.477% | 2% rel | PASS |
+| `bus-29` | `ikss_ka` | 0.953791 | 0.948916 | 0.004875 | 0.514% | 2% rel | PASS |
+| `bus-3` | `ikss_ka` | 1.200278 | 1.193832 | 0.006447 | 0.540% | 2% rel | PASS |
+| `bus-30` | `ikss_ka` | 1.519868 | 1.513251 | 0.006617 | 0.437% | 2% rel | PASS |
+| `bus-31` | `ikss_ka` | 1.057444 | 1.052448 | 0.004996 | 0.475% | 2% rel | PASS |
+| `bus-32` | `ikss_ka` | 0.8833 | 0.878781 | 0.004518 | 0.514% | 2% rel | PASS |
+| `bus-33` | `ikss_ka` | 0.809392 | 0.805479 | 0.003913 | 0.486% | 2% rel | PASS |
+| `bus-34` | `ikss_ka` | 0.891099 | 0.886553 | 0.004547 | 0.513% | 2% rel | PASS |
+| `bus-35` | `ikss_ka` | 0.823428 | 0.819438 | 0.00399 | 0.487% | 2% rel | PASS |
+| `bus-36` | `ikss_ka` | 0.901368 | 0.896886 | 0.004482 | 0.500% | 2% rel | PASS |
+| `bus-37` | `ikss_ka` | 0.770664 | 0.767161 | 0.003503 | 0.457% | 2% rel | PASS |
+| `bus-38` | `ikss_ka` | 0.977034 | 0.972353 | 0.004682 | 0.481% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 1.271265 | 1.264623 | 0.006642 | 0.525% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 1.293042 | 1.286304 | 0.006738 | 0.524% | 2% rel | PASS |
+| `bus-6` | `ikss_ka` | 1.233976 | 1.227723 | 0.006253 | 0.509% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 1.228615 | 1.222358 | 0.006257 | 0.512% | 2% rel | PASS |
+| `bus-8` | `ikss_ka` | 1.028887 | 1.024036 | 0.004851 | 0.474% | 2% rel | PASS |
+| `bus-9` | `ikss_ka` | 1.205716 | 1.199442 | 0.006275 | 0.523% | 2% rel | PASS |
+
+### `factory_sc_2ph` — Factory substation IEC 60909 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltll; factory example, PV out of service in both tools, transformer tpunty=0.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=1.0, iecs_options={'flt3ph': 1, 'fltlg': 0, 'cfactor': 0, 'genxop': 0, 'tpunty': 0, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 1}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-04kv` | `ikss_ka` | 23.081733 | 23.081736 | 3.288e-06 | 0.000% | 2% rel | PASS |
+| `bus-11kv` | `ikss_ka` | 11.363636 | 11.363636 | 8.844e-08 | 0.000% | 2% rel | PASS |
+| `bus-mcc` | `ikss_ka` | 15.981843 | 15.981844 | 7.323e-07 | 0.000% | 2% rel | PASS |
+
+### `factory_sc_1ph` — Factory substation IEC 60909 1ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltlg with factory data, PV out of service in both tools; transformer tpunty=0.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=1.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 0, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-04kv` | `ikss_ka` | 27.408546 | 27.408552 | 5.586e-06 | 0.000% | 2% rel | PASS |
+| `bus-11kv` | `ikss_ka` | 13.121597 | 13.121597 | 2.631e-07 | 0.000% | 2% rel | PASS |
+| `bus-mcc` | `ikss_ka` | 13.952008 | 13.952009 | 1.184e-06 | 0.000% | 2% rel | PASS |
+
+### `ieee14_sc_1ph` — IEEE 14-bus IEC 60909 1ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 4.807699 | 4.80054 | 0.00716 | 0.149% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 3.203864 | 3.197663 | 0.006201 | 0.194% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-11` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-12` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-13` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-2` | `ikss_ka` | 1.682277 | 1.67947 | 0.002807 | 0.167% | 2% rel | PASS |
+| `bus-3` | `ikss_ka` | 3.438967 | 3.4289 | 0.010067 | 0.294% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 3.524217 | 3.514343 | 0.009875 | 0.281% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-6` | `ikss_ka` | 31.693052 | 31.60154 | 0.091513 | 0.290% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 1.123e-04 | 0 | 1.123e-04 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-8` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-9` | `ikss_ka` | 0.006183 | 0 | 0.006183 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+
+### `ieee30_sc_1ph` — IEEE 30-bus IEC 60909 1ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 4.325142 | 4.318341 | 0.006801 | 0.157% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 2.396275 | 2.392244 | 0.004031 | 0.169% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 0.569807 | 0.569267 | 5.395e-04 | 0.095% | 2% rel | PASS |
+| `bus-11` | `ikss_ka` | 0.91918 | 0.917343 | 0.001837 | 0.200% | 2% rel | PASS |
+| `bus-12` | `ikss_ka` | 0.636368 | 0.635194 | 0.001175 | 0.185% | 2% rel | PASS |
+| `bus-13` | `ikss_ka` | 0.63544 | 0.634525 | 9.152e-04 | 0.144% | 2% rel | PASS |
+| `bus-14` | `ikss_ka` | 0.804694 | 0.803157 | 0.001537 | 0.191% | 2% rel | PASS |
+| `bus-15` | `ikss_ka` | 0.742842 | 0.741687 | 0.001154 | 0.156% | 2% rel | PASS |
+| `bus-16` | `ikss_ka` | 0.836583 | 0.835155 | 0.001428 | 0.171% | 2% rel | PASS |
+| `bus-17` | `ikss_ka` | 0.638615 | 0.637704 | 9.108e-04 | 0.143% | 2% rel | PASS |
+| `bus-18` | `ikss_ka` | 0.644631 | 0.643733 | 8.979e-04 | 0.139% | 2% rel | PASS |
+| `bus-19` | `ikss_ka` | 0.674937 | 0.673969 | 9.680e-04 | 0.144% | 2% rel | PASS |
+| `bus-2` | `ikss_ka` | 1.743823 | 1.741132 | 0.002691 | 0.155% | 2% rel | PASS |
+| `bus-20` | `ikss_ka` | 0.870972 | 0.869259 | 0.001713 | 0.197% | 2% rel | PASS |
+| `bus-21` | `ikss_ka` | 0.867323 | 0.865572 | 0.001751 | 0.202% | 2% rel | PASS |
+| `bus-22` | `ikss_ka` | 0.653691 | 0.652391 | 0.0013 | 0.199% | 2% rel | PASS |
+| `bus-23` | `ikss_ka` | 0.732718 | 0.731356 | 0.001361 | 0.186% | 2% rel | PASS |
+| `bus-24` | `ikss_ka` | 0.571296 | 0.570431 | 8.645e-04 | 0.152% | 2% rel | PASS |
+| `bus-25` | `ikss_ka` | 0.300758 | 0.300522 | 2.362e-04 | 0.079% | 2% rel | PASS |
+| `bus-26` | `ikss_ka` | 0.610004 | 0.608939 | 0.001065 | 0.175% | 2% rel | PASS |
+| `bus-27` | `ikss_ka` | 1.319287 | 1.31711 | 0.002176 | 0.165% | 2% rel | PASS |
+| `bus-28` | `ikss_ka` | 0.355814 | 0.355451 | 3.626e-04 | 0.102% | 2% rel | PASS |
+| `bus-29` | `ikss_ka` | 0.330021 | 0.32971 | 3.117e-04 | 0.095% | 2% rel | PASS |
+| `bus-3` | `ikss_ka` | 1.798921 | 1.795604 | 0.003316 | 0.185% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 1.226663 | 1.225318 | 0.001345 | 0.110% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 1.699465 | 1.696232 | 0.003234 | 0.191% | 2% rel | PASS |
+| `bus-6` | `ikss_ka` | 1.323402 | 1.321603 | 0.0018 | 0.136% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 1.397835 | 1.395605 | 0.002229 | 0.160% | 2% rel | PASS |
+| `bus-8` | `ikss_ka` | 0.984917 | 0.983295 | 0.001622 | 0.165% | 2% rel | PASS |
+| `bus-9` | `ikss_ka` | 0.981117 | 0.979167 | 0.001951 | 0.199% | 2% rel | PASS |
+
+### `ieee39_sc_1ph` — IEEE 39-bus IEC 60909 1ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** PSS/E IECS fltlg; typical SC data: gen xdss=.2, cos_phi=.85, X/R=20; ext 1000 MVA rx=.1; line r0=3r1, x0=3x1, c0=c1; transformer vk0=vk, vkr0=vkr, YNd11; ext x0/x1=1, r0/x0=.1. VoltEngine lv_tol_percent=6 (LV c_max=1.05) matching PSS/E.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, iecs_options={'flt3ph': 1, 'fltlg': 1, 'cfactor': 0, 'genxop': 0, 'tpunty': 1, 'lnchrg': 1, 'shntop': 1, 'loadop': 2, 'brktim': 0.1, 'fltll': 0}, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `ikss_ka` | 1.263573 | 1.25895 | 0.004623 | 0.367% | 2% rel | PASS |
+| `bus-1` | `ikss_ka` | 1.769836 | 1.760424 | 0.009412 | 0.535% | 2% rel | PASS |
+| `bus-10` | `ikss_ka` | 1.991383 | 1.981714 | 0.009669 | 0.488% | 2% rel | PASS |
+| `bus-11` | `ikss_ka` | 1.723164 | 1.715788 | 0.007376 | 0.430% | 2% rel | PASS |
+| `bus-12` | `ikss_ka` | 1.915598 | 1.906318 | 0.00928 | 0.487% | 2% rel | PASS |
+| `bus-13` | `ikss_ka` | 1.854937 | 1.845894 | 0.009043 | 0.490% | 2% rel | PASS |
+| `bus-14` | `ikss_ka` | 1.679153 | 1.670895 | 0.008258 | 0.494% | 2% rel | PASS |
+| `bus-15` | `ikss_ka` | 1.740345 | 1.731063 | 0.009281 | 0.536% | 2% rel | PASS |
+| `bus-16` | `ikss_ka` | 1.694318 | 1.685628 | 0.008689 | 0.516% | 2% rel | PASS |
+| `bus-17` | `ikss_ka` | 1.65901 | 1.650832 | 0.008178 | 0.495% | 2% rel | PASS |
+| `bus-18` | `ikss_ka` | 1.623322 | 1.614719 | 0.008603 | 0.533% | 2% rel | PASS |
+| `bus-19` | `ikss_ka` | 1.463232 | 1.456077 | 0.007155 | 0.491% | 2% rel | PASS |
+| `bus-2` | `ikss_ka` | 1.749578 | 1.740755 | 0.008823 | 0.507% | 2% rel | PASS |
+| `bus-20` | `ikss_ka` | 1.580751 | 1.572896 | 0.007854 | 0.499% | 2% rel | PASS |
+| `bus-21` | `ikss_ka` | 1.611954 | 1.603567 | 0.008388 | 0.523% | 2% rel | PASS |
+| `bus-22` | `ikss_ka` | 1.502605 | 1.495294 | 0.007311 | 0.489% | 2% rel | PASS |
+| `bus-23` | `ikss_ka` | 1.622758 | 1.614624 | 0.008134 | 0.504% | 2% rel | PASS |
+| `bus-24` | `ikss_ka` | 1.697602 | 1.688761 | 0.008841 | 0.524% | 2% rel | PASS |
+| `bus-25` | `ikss_ka` | 1.512647 | 1.505493 | 0.007154 | 0.475% | 2% rel | PASS |
+| `bus-26` | `ikss_ka` | 1.514687 | 1.507622 | 0.007065 | 0.469% | 2% rel | PASS |
+| `bus-27` | `ikss_ka` | 1.285613 | 1.280219 | 0.005393 | 0.421% | 2% rel | PASS |
+| `bus-28` | `ikss_ka` | 1.385421 | 1.379071 | 0.006351 | 0.461% | 2% rel | PASS |
+| `bus-29` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-3` | `ikss_ka` | 1.884856 | 1.875673 | 0.009182 | 0.490% | 2% rel | PASS |
+| `bus-30` | `ikss_ka` | 1.726954 | 1.722015 | 0.00494 | 0.287% | 2% rel | PASS |
+| `bus-31` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-32` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-33` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-34` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-35` | `ikss_ka` | 1.099218 | 1.095109 | 0.004109 | 0.375% | 2% rel | PASS |
+| `bus-36` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-37` | `ikss_ka` | 3.905e-06 | 0 | 3.905e-06 | - | 0.01 kA abs (reference 0: no zero-seq path) | PASS |
+| `bus-38` | `ikss_ka` | 1.209284 | 1.205137 | 0.004147 | 0.344% | 2% rel | PASS |
+| `bus-4` | `ikss_ka` | 2.054433 | 2.044415 | 0.010018 | 0.490% | 2% rel | PASS |
+| `bus-5` | `ikss_ka` | 2.125807 | 2.115291 | 0.010516 | 0.497% | 2% rel | PASS |
+| `bus-6` | `ikss_ka` | 1.912159 | 1.903487 | 0.008673 | 0.456% | 2% rel | PASS |
+| `bus-7` | `ikss_ka` | 1.895436 | 1.886834 | 0.008601 | 0.456% | 2% rel | PASS |
+| `bus-8` | `ikss_ka` | 1.309193 | 1.304653 | 0.00454 | 0.348% | 2% rel | PASS |
+| `bus-9` | `ikss_ka` | 1.992839 | 1.982941 | 0.009898 | 0.499% | 2% rel | PASS |
 
 ### `factory_sc_hand` — Factory IEC 60909 analytical hand checks (PASS)
 

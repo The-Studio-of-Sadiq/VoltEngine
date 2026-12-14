@@ -62,6 +62,7 @@ def main() -> int:
     parser.add_argument("--raw-in", action="store_true", help="Load input via psspy.read instead of psspy.case")
     parser.add_argument("--seq", default=None, help="Optional .seq file to load via psspy.resq")
     parser.add_argument("--iecs", default=None, help="Optional path to write IEC 60909 SC JSON")
+    parser.add_argument("--fault", choices=("3ph", "2ph", "1ph"), default="3ph", help="IECS fault type")
     parser.add_argument("--tpunty", type=int, choices=(0, 1), default=None, help="Override IECS tpunty option (0=keep taps, 1=ignore taps)")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
     args = parser.parse_args()
@@ -150,7 +151,8 @@ def main() -> int:
         iecs_opts = dict(_IECS_OPTIONS)
         if args.tpunty is not None:
             iecs_opts["tpunty"] = int(args.tpunty)
-        robj = arrbox.iecs.iecs_currents(0, 1, **_IECS_OPTIONS if args.tpunty is None else iecs_opts)
+        iecs_opts.update({"flt3ph": 1, "fltll": int(args.fault == "2ph"), "fltlg": int(args.fault == "1ph")})
+        robj = arrbox.iecs.iecs_currents(0, 1, **iecs_opts)
         if robj.ierr != 0:
             print(f"PSS(R)E iecs_currents failed with ierr={robj.ierr}", file=sys.stderr)
             return 1
@@ -170,6 +172,9 @@ def main() -> int:
                 "ik3_ka": ik3,
                 "ip3_ka": ip3,
             }
+            if getattr(robj, "fltll", None):
+                f2 = robj.fltll[idx]
+                entry["ik2_ka"] = _current_mag_ka(f2.ib, scfmt, scunit, sbase, bkv)
             if seq_loaded and getattr(robj, "fltlg", None):
                 f1 = robj.fltlg[idx]
                 entry["ik1_ka"] = _current_mag_ka(f1.ia, scfmt, scunit, sbase, bkv)

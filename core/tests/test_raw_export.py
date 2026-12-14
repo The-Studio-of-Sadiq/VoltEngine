@@ -1,3 +1,5 @@
+import pytest
+import math
 """D8: VoltGrid -> PSS(R)E RAW export round-trips through the importer and
 preserves load-flow behaviour (bus voltages) on the savnw oracle case and
 the factory example."""
@@ -9,6 +11,73 @@ from voltengine.solvers.raw_import import load_raw_file, parse_raw_text
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_sequence_export_records_and_impedance_conversion():
+    from voltengine.cgm.models import Bus, ExternalGrid, Line, Transformer2W, VoltGrid
+    from voltengine.solvers.raw_export import grid_to_seq_text
+
+    grid = VoltGrid(
+        id="seq", sn_mva=100,
+        buses=[Bus(id="bus-1", vn_kv=110), Bus(id="bus-2", vn_kv=11), Bus(id="bus-3", vn_kv=11)],
+        external_grids=[ExternalGrid(id="ext", bus="bus-1", s_sc_max_mva=500, rx_max=.1,
+                                     x0x_max=1, r0x0_max=.1)],
+        transformers=[
+            Transformer2W(id="dyn", hv_bus="bus-1", lv_bus="bus-2", sn_mva=10, vn_hv_kv=110,
+                          vn_lv_kv=11, vk_percent=10, vkr_percent=.5, vector_group="Dyn11",
+                          vk0_percent=12, vkr0_percent=.6),
+            Transformer2W(id="ynd", hv_bus="bus-2", lv_bus="bus-3", sn_mva=10, vn_hv_kv=11,
+                          vn_lv_kv=11, vk_percent=10, vkr_percent=.5, vector_group="YNd11"),
+        ],
+        lines=[Line(id="line", from_bus="bus-2", to_bus="bus-3", length_km=2, r_ohm_per_km=.2,
+                    x_ohm_per_km=.4, c_nf_per_km=10, max_i_ka=1, r0_ohm_per_km=.6,
+                    x0_ohm_per_km=1.2, c0_nf_per_km=10)],
+    )
+    text = grid_to_seq_text(grid)
+    assert text.rstrip().endswith("Q")
+    sections = text.split("0 / END OF")
+    # 11 section terminators, PSS/E v36 order.
+    assert len(sections) == 12
+
+    def records(block):
+        return [
+            [f.strip() for f in ln.split(",")]
+            for ln in block.splitlines()
+            if ln.strip() and not ln.lstrip().startswith(("@", "0 ", "Q"))
+            and not ln.startswith(" SYSTEM") and "BEGIN" not in ln
+        ]
+
+    machines = records(sections[1])
+    assert len(machines) == 1  # external grid equivalent machine, bus 1
+    m = [float(x) for x in machines[0][2:10]]
+    x1 = 1 / math.sqrt(1.01)  # rx 0.1 on MBASE = 500 MVA
+    assert m[0] == pytest.approx(0.1 * x1) and m[1] == pytest.approx(x1)
+    assert m[7] == pytest.approx(x1) and m[6] == pytest.approx(0.1 * x1)  # X0 = x0x*X1, R0 = r0x0*X0
+
+    lines = records(sections[3])
+    assert len(lines) == 1
+    # 2*0.6 ohm / (11^2/100) = 0.99174 pu; 2*1.2 ohm = 1.98347 pu.
+    assert float(lines[0][3]) == pytest.approx(0.99173554)
+    assert float(lines[0][4]) == pytest.approx(1.9834711)
+
+    trafos = {(r[0], r[1]): r for r in records(sections[5])}
+    dyn = trafos[("1", "2")]
+    ynd = trafos[("2", "3")]
+    assert dyn[6] == "3"  # Dyn11: delta HV, earthed star LV -> path at J
+    assert ynd[6] == "2"  # YNd11: earthed star HV -> path at I
+    # vk0 12 %, vkr0 0.6 % on 10 MVA -> x10 on 100 MVA system base.
+    assert float(dyn[9]) == pytest.approx(0.06)
+    assert float(dyn[10]) == pytest.approx(math.sqrt(144 - 0.36) / 10)
+
+
+@pytest.mark.parametrize(
+    "group, cc",
+    [("YNyn0", 1), ("YNd11", 2), ("YNd5", 2), ("Dyn11", 3), ("Dyn5", 3), ("Yyn0", 4), ("Yd11", 4), ("Dd0", 4)],
+)
+def test_zero_sequence_connection_codes(group, cc):
+    from voltengine.solvers.raw_export import _zero_seq_cc
+
+    assert _zero_seq_cc(group) == cc
 
 
 def _lf_voltages(grid):

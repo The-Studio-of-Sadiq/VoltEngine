@@ -21,7 +21,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from voltengine.solvers.raw_export import _bus_numbers, write_raw_file
+from voltengine.solvers.raw_export import _bus_numbers, write_raw_file, write_seq_file
 from voltengine.validation.cases import (
     CASES,
     FACTORY_PSSE_DEFAULTS_REFERENCE,
@@ -42,6 +42,8 @@ _PSSE_CASE_IDS = (
     "ieee39_lf",
     "ieee39_sc_3ph",
     "factory_sc_3ph",
+    "savnw_sc_2ph", "ieee14_sc_2ph", "ieee30_sc_2ph", "ieee39_sc_2ph", "factory_sc_2ph",
+    "factory_sc_1ph", "ieee14_sc_1ph", "ieee30_sc_1ph", "ieee39_sc_1ph",
 )
 
 
@@ -59,6 +61,7 @@ def prepare(workdir: Path) -> int:
             slack_bus = grid.external_grids[0].bus
 
         raw_path = workdir / f"{case_id}.raw"
+        seq_path = workdir / f"{case_id}.seq"
         lf_json = workdir / f"{case_id}_lf.json"
         iecs_json = workdir / f"{case_id}_iecs.json"
         meta_path = workdir / f"{case_id}_meta.json"
@@ -66,16 +69,20 @@ def prepare(workdir: Path) -> int:
         if case.psse_source_kind == "savnw":
             use_raw_in = not PSSE_SAVNW_SAV.is_file()
             input_path = str(SAVNW_RAW_PATH if use_raw_in else PSSE_SAVNW_SAV)
+            # savnw keeps PSS/E's own .sav for every fault type: it already
+            # carries PSS/E's sequence data (negative sequence for 2ph).
             export_notes = []
         else:
             use_raw_in = True
             export_notes = write_raw_file(grid, raw_path)
+            write_seq_file(grid, seq_path)
             input_path = str(raw_path)
 
         meta = {
             "case_id": case_id,
             "out_filename": f"{case_id}.json",
             "study": case.study,
+            "fault": case.extra.get("fault", "3ph"),
             "slack_bus": slack_bus,
             "reference_source": case.reference_source,
             "bus_numbers": bus_numbers,
@@ -85,6 +92,13 @@ def prepare(workdir: Path) -> int:
             "input_path": input_path,
             "lf_json": str(lf_json),
             "iecs_json": str(iecs_json) if case.study == "short_circuit_iec" else None,
+            "seq_path": (
+                str(seq_path)
+                if case.study == "short_circuit_iec"
+                and case.psse_source_kind != "savnw"
+                and case.id.endswith(("_1ph", "_2ph"))
+                else None
+            ),
             "iecs_options": dict(case.extra.get("psse_iecs_options") or {}),
         }
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -193,6 +207,8 @@ def assemble(workdir: Path, out_dir: Path) -> int:
                 }
                 if entry.get("ik1_ka") is not None:
                     item["ik1_ka"] = float(entry["ik1_ka"])
+                if entry.get("ik2_ka") is not None:
+                    item["ik2_ka"] = float(entry["ik2_ka"])
                 buses[bus_id] = item
             buses = dict(sorted(buses.items()))
             ref = {

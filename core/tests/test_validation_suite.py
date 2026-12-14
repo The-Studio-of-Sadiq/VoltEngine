@@ -28,6 +28,14 @@ def test_all_registered_corpus_cases_have_references():
     assert all(case.has_reference for case in CASES)
 
 
+def test_unbalanced_cases_registered():
+    ids = {case.id for case in CASES}
+    for net in ("savnw", "ieee14", "ieee30", "ieee39", "factory"):
+        assert f"{net}_sc_2ph" in ids
+    for net in ("ieee14", "ieee30", "ieee39", "factory"):
+        assert f"{net}_sc_1ph" in ids
+
+
 def test_missing_reference_reports_no_reference_without_failing(tmp_path):
     base = CASES[0]
     missing_case = replace(base, id="missing_ref_case", reference_file=tmp_path / "absent.json")

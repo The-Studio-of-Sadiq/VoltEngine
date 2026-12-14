@@ -1,0 +1,44 @@
+{
+  "case_id": "factory_sc_2ph",
+  "study": "short_circuit_iec",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E IECS fltll; factory example, PV out of service in both tools, transformer tpunty=0.",
+    "input_kind": "raw",
+    "sbase_mva": 1.0,
+    "iecs_options": {
+      "flt3ph": 1,
+      "fltlg": 0,
+      "cfactor": 0,
+      "genxop": 0,
+      "tpunty": 0,
+      "lnchrg": 1,
+      "shntop": 1,
+      "loadop": 2,
+      "brktim": 0.1,
+      "fltll": 1
+    },
+    "date": "2026-12-14"
+  },
+  "buses": {
+    "bus-04kv": {
+      "base_kv": 0.4000000059604645,
+      "ik3_ka": 26.652492887796456,
+      "ip3_ka": 57.83310388628112,
+      "ik2_ka": 23.081736272224735
+    },
+    "bus-11kv": {
+      "base_kv": 11.0,
+      "ik3_ka": 13.121596763943465,
+      "ip3_ka": 32.40010134484498,
+      "ik2_ka": 11.36363627519154
+    },
+    "bus-mcc": {
+      "base_kv": 0.4000000059604645,
+      "ik3_ka": 18.45424449095047,
+      "ip3_ka": 37.27060624600056,
+      "ik2_ka": 15.981843819971298
+    }
+  }
+}

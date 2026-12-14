@@ -9,14 +9,15 @@
     "sbase_mva": 1.0,
     "iecs_options": {
       "flt3ph": 1,
-      "fltlg": 1,
+      "fltlg": 0,
       "cfactor": 0,
       "genxop": 0,
       "tpunty": 1,
       "lnchrg": 1,
       "shntop": 1,
       "loadop": 2,
-      "brktim": 0.1
+      "brktim": 0.1,
+      "fltll": 0
     },
     "date": "2026-12-14"
   },

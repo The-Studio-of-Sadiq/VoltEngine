@@ -31,7 +31,7 @@ class QuantityRow:
     abs_delta: float
     rel_delta: float | None
     tolerance: float
-    tolerance_kind: Literal["abs", "rel"]
+    tolerance_kind: Literal["abs", "rel", "abs-floor"]
     passed: bool
 
 
@@ -52,6 +52,11 @@ class CaseResult:
     messages: list[str] = field(default_factory=list)
     diagnosis: str | None = None
     provenance: dict[str, Any] = field(default_factory=dict)
+
+
+# Absolute floor for short-circuit rows whose reference is exactly 0 kA
+# (bus without a zero-sequence path in a 1ph fault): 10 A.
+_NEAR_ZERO_FLOOR_KA = 0.01
 
 
 def _make_row(
@@ -207,7 +212,8 @@ def _run_short_circuit_iec_case(case: ValidationCase) -> CaseResult:
 
     grid = case.grid_factory()
     lv_tol_percent = int(case.extra.get("lv_tol_percent", 10))
-    res = run_short_circuit(grid, fault="3ph", case="max", lv_tol_percent=lv_tol_percent)
+    fault = str(case.extra.get("fault", "3ph"))
+    res = run_short_circuit(grid, fault=fault, case="max", lv_tol_percent=lv_tol_percent)
     if not res.converged:
         return CaseResult(
             case_id=case.id,
@@ -235,14 +241,35 @@ def _run_short_circuit_iec_case(case: ValidationCase) -> CaseResult:
 
     for bus_id in sorted(set(ref_buses) & set(res.short_circuit)):
         ve_ik = res.short_circuit[bus_id].ikss_ka
-        ref_ik = ref_buses[bus_id]["ik3_ka"]
+        ref_key = {"3ph": "ik3_ka", "2ph": "ik2_ka", "1ph": "ik1_ka"}[fault]
+        if ref_buses[bus_id].get(ref_key) is None:
+            continue
+        ref_ik = ref_buses[bus_id][ref_key]
+        if ref_ik == 0.0:
+            # No zero-sequence path at this bus (e.g. delta side of YNd): the
+            # reference is exactly 0 and a relative error is undefined.
+            # pandapower stamps generators with a finite 1/(1000+j1000)
+            # zero-sequence shunt, so it reports a few amperes instead of 0.
+            # Judge these rows on an explicit absolute floor.
+            row = _make_row(bus_id, "ikss_ka", ve_ik, ref_ik, _NEAR_ZERO_FLOOR_KA, "abs")
+            row.tolerance_kind = "abs-floor"
+            rows.append(row)
+            continue
         rows.append(_make_row(bus_id, "ikss_ka", ve_ik, ref_ik, tol_rel, "rel"))
 
-    worst_row = max(rows, key=lambda r: r.rel_delta if r.rel_delta is not None else float("inf"), default=None)
+    rel_rows = [r for r in rows if r.tolerance_kind == "rel"]
+    floor_rows = [r for r in rows if r.tolerance_kind == "abs-floor"]
+    worst_row = max(rel_rows, key=lambda r: r.rel_delta if r.rel_delta is not None else float("inf"), default=None)
     if worst_row is not None and worst_row.rel_delta is not None:
         worst_summary = f"|rel| {worst_row.rel_delta * 100:.3f}% ({worst_row.element})"
     else:
         worst_summary = "-"
+    if floor_rows:
+        worst_floor = max(floor_rows, key=lambda r: r.abs_delta)
+        worst_summary += (
+            f"; {len(floor_rows)} bus(es) with no zero-seq path: max |d| "
+            f"{worst_floor.abs_delta * 1000:.1f} A (floor {_NEAR_ZERO_FLOOR_KA * 1000:.0f} A)"
+        )
 
     passed = bool(rows) and not missing_ve and not missing_ref and all(r.passed for r in rows)
     return CaseResult(

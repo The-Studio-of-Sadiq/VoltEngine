@@ -151,6 +151,8 @@ def render_markdown(payload: dict[str, Any]) -> str:
             tol_str = (
                 f"{row['tolerance'] * 100:g}% rel"
                 if row["tolerance_kind"] == "rel"
+                else f"{row['tolerance']:g} kA abs (reference 0: no zero-seq path)"
+                if row["tolerance_kind"] == "abs-floor"
                 else f"{row['tolerance']:g} abs"
             )
             lines.append(

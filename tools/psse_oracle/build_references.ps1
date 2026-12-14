@@ -64,6 +64,12 @@ try {
         }
         if ($Task.iecs_json) {
             $RunArgs += @("--iecs", $Task.iecs_json)
+            if ($Task.fault) {
+                $RunArgs += @("--fault", [string]$Task.fault)
+            }
+            if ($Task.seq_path) {
+                $RunArgs += @("--seq", $Task.seq_path)
+            }
             if ($null -ne $Task.iecs_options -and $null -ne $Task.iecs_options.tpunty) {
                 $RunArgs += @("--tpunty", [string]$Task.iecs_options.tpunty)
             }

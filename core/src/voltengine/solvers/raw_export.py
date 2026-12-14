@@ -26,6 +26,20 @@ Known conversions / losses (each reported in the returned notes list):
   with a generator record) are not represented in this format.
 - Generator QG exports as 0 unless solved load-flow results are attached
   to the grid; PSS(R)E re-solves reactive dispatch itself.
+
+Sequence export mapping (pandapower 3.5.6 IEC 60909 -> PSS/E SEQ v36):
+
+| pandapower source | PSS/E sequence record | Mapping / limitation |
+|---|---|---|
+| line r0/x0/c0 | branch zero-sequence (R0, X0, B0) | Convert ohms and shunt susceptance to system pu; missing fields fall back as pandapower does (r0/x0 from positive sequence, c0 from c1). |
+| transformer vk0/vkr0 + vector_group | transformer zero-sequence winding record | Encode grounded-wye/delta blocking from the two clock-letter connections; impedance is vk0/vkr0 on transformer MVA base. |
+| external-grid x0x_max/r0x0_max | zero-sequence source bus record | Z0 magnitude is X0/X1 times positive-sequence source magnitude; R0/X0 = r0x0_max. |
+| synchronous generator xdss_pu/rdss_ohm | generator Z2 record | pandapower stamps this impedance in the sequence source model; SEQ Z2 is converted from the generator MVA base to system base. For Z0, pandapower stamps a fixed 1000+j1000 pu shunt rather than a physical generator zero-sequence model. |
+| loads, inverter sources, storage, shunts, switches | none | pandapower IEC SC sequence-network builder does not include these as sequence sources; closed connectivity is reflected by RAW topology. |
+
+PSS/E SEQ dialect details for winding grounding and source impedances are emitted
+as v36 records. Unrepresentable VoltGrid generator Z0 and separate negative-
+sequence machine data are explicitly noted; PSS/E uses Z2=Z1 for these machines.
 """
 
 from __future__ import annotations
@@ -337,4 +351,147 @@ def write_raw_file(grid: VoltGrid, path: str | Path) -> list[str]:
     return notes
 
 
-__all__ = ["grid_to_raw_text", "write_raw_file"]
+def _zero_seq_cc(vector_group: str) -> int:
+    """PSS/E two-winding zero-sequence connection code (CC) for an IEC group.
+
+    Winding 1 is the RAW I bus (HV), winding 2 the J bus (LV), as written by
+    :func:`grid_to_raw_text`. Mirrors pandapower's IEC 60909 zero-sequence
+    transformer model: only an earthed star (``YN``/``yn``) opposite a delta,
+    or two earthed stars, carries zero-sequence current.
+
+    - ``YNyn``: CC=1, series path between the buses.
+    - ``YNd``: CC=2, path to ground at the HV (I) bus, LV side open.
+    - ``Dyn``: CC=3, path to ground at the LV (J) bus, HV side open.
+    - anything else (``Yyn``, ``YNy``, ``Yd``, ``Dy``, ``Dd``): CC=4, no path.
+    """
+    m = re.match(r"^\s*(YN|Y|D|Z|ZN)(yn|y|d|z|zn)", vector_group or "", re.IGNORECASE)
+    if not m:
+        return 4
+    hv, lv = m.group(1), m.group(2)
+    hv_grounded = hv.upper() in ("YN", "ZN")
+    lv_grounded = lv.lower() in ("yn", "zn")
+    hv_delta = hv.upper() == "D"
+    lv_delta = lv.lower() == "d"
+    if hv_grounded and lv_grounded:
+        return 1
+    if hv_grounded and lv_delta:
+        return 2
+    if hv_delta and lv_grounded:
+        return 3
+    return 4
+
+
+def grid_to_seq_text(grid: VoltGrid) -> str:
+    """Export PSS/E v36 sequence data (.seq) paired with :func:`write_raw_file`.
+
+    Bus numbers, machine ids and circuit ids follow the RAW writer exactly.
+    Each element mirrors what pandapower 3.5.6's IEC 60909 calculation
+    assumes, so a PSS/E comparison measures the solver rather than data:
+
+    | VoltGrid element | pandapower assumption | SEQ record |
+    |---|---|---|
+    | Generator (xdss_pu, rdss_ohm) | Z2 = Z1 = R''+jX''; zero sequence 1000+j1000 pu shunt (isolated) | machine: ZPOS = ZNEG = R''+jX'' on MBASE; ZX0 = X'', earthed through ZRG = 9999 pu (isolated) |
+    | External grid (S''k, rx, x0x, r0x0) | X0 = x0x*X1, R0 = r0x0*X0, Z2 = Z1 | equivalent swing machine on MBASE = S''k, solidly earthed |
+    | Line (r0/x0/c0, fallback r/x/c) | as given | zero-seq non-transformer branch, system pu |
+    | Transformer2W (vk0, vkr0, vector_group) | earthed star vs delta per group | zero-seq transformer, CZ0 = 1 (system pu), CC from :func:`_zero_seq_cc` |
+    | Loads, static generators, storage | not in IEC 60909 sequence networks | none (run IECS with loadop=2) |
+    """
+    sbase = float(grid.sn_mva or 100.0)
+    freq = float(grid.frequency_hz or _FREQUENCY_HZ)
+    numbers = _bus_numbers(grid)
+    bus_vn = {b.id: float(b.vn_kv) for b in grid.buses}
+    ext_by_bus = {e.bus for e in grid.external_grids if e.in_service}
+    out = [
+        "@!IC, REV",
+        "0,     36           / VoltEngine sequence export",
+        "0 / END OF SYSTEM-WIDE DATA, BEGIN GENERATOR DATA",
+    ]
+
+    # ---- machines (same order and ids as the RAW generator block) --------
+    gen_counters: dict[str, int] = {}
+    for gen in grid.generators:
+        gen_counters[gen.bus] = gen_counters.get(gen.bus, 0) + 1
+        ident = _ckt(gen_counters[gen.bus])
+        if gen.xdss_pu is None:
+            continue
+        sn = float(gen.sn_mva)
+        vn = float(gen.vn_kv) if gen.vn_kv is not None else bus_vn[gen.bus]
+        zx = float(gen.xdss_pu)
+        zr = float(gen.rdss_ohm) * sn / (vn * vn) if gen.rdss_ohm is not None else 0.0
+        out.append(
+            f"{numbers[gen.bus]:>6},{ident},{zr:.8g},{zx:.8g},{zx:.8g},{zx:.8g},"
+            f"{zr:.8g},{zx:.8g},0,{zx:.8g},1,9999,0,0"
+        )
+    for ext in grid.external_grids:
+        if not ext.in_service:
+            continue
+        gen_counters[ext.bus] = gen_counters.get(ext.bus, 0) + 1
+        ident = _ckt(gen_counters[ext.bus])
+        s_sc = ext.s_sc_max_mva if ext.s_sc_max_mva is not None else ext.s_sc_min_mva
+        if not s_sc or s_sc <= 0:
+            continue
+        rx = float(ext.rx_max if ext.rx_max is not None else (ext.rx_min if ext.rx_min is not None else 0.1))
+        x1 = 1.0 / math.sqrt(1.0 + rx * rx)  # on MBASE = S''k (matches RAW ZSORCE)
+        r1 = rx * x1
+        x0 = x1 * float(ext.x0x_max if ext.x0x_max is not None else 1.0)
+        r0 = x0 * float(ext.r0x0_max if ext.r0x0_max is not None else rx)
+        out.append(
+            f"{numbers[ext.bus]:>6},{ident},{r1:.8g},{x1:.8g},{x1:.8g},{x1:.8g},"
+            f"{r1:.8g},{x1:.8g},{r0:.8g},{x0:.8g},1,0,0,0"
+        )
+    out.append("0 / END OF GENERATOR DATA, BEGIN LOAD DATA")
+    out.append("0 / END OF LOAD DATA, BEGIN ZERO SEQ. NON-TRANSFORMER BRANCH DATA")
+
+    # ---- lines: same circuit ids as the RAW branch block -----------------
+    branch_counts: dict[tuple[int, int], int] = {}
+    for line in grid.lines:
+        i, j = numbers[line.from_bus], numbers[line.to_bus]
+        key = (i, j)
+        branch_counts[key] = branch_counts.get(key, 0) + 1
+        par = max(int(line.parallel or 1), 1)
+        zbase = bus_vn[line.from_bus] ** 2 / sbase
+        r0 = float(line.r0_ohm_per_km if line.r0_ohm_per_km is not None else line.r_ohm_per_km)
+        x0 = float(line.x0_ohm_per_km if line.x0_ohm_per_km is not None else line.x_ohm_per_km)
+        c0 = float(line.c0_nf_per_km if line.c0_nf_per_km is not None else line.c_nf_per_km)
+        b0 = 2.0 * math.pi * freq * c0 * 1e-9 * line.length_km * zbase * par
+        out.append(
+            f"{i:>6},{j:>6},{_ckt(branch_counts[key])},"
+            f"{r0 * line.length_km / zbase / par:.8g},{x0 * line.length_km / zbase / par:.8g},{b0:.8g},"
+            "0,0,0,0,0,0"
+        )
+    out.append("0 / END OF ZERO SEQ. NON-TRANSFORMER BRANCH DATA, BEGIN ZERO SEQ. MUTUAL DATA")
+    out.append("0 / END OF ZERO SEQ. MUTUAL DATA, BEGIN ZERO SEQ. TRANSFORMER DATA")
+
+    # ---- transformers: system-base zero-sequence impedance ----------------
+    trafo_counts: dict[tuple[int, int], int] = {}
+    for trafo in grid.transformers:
+        i, j = numbers[trafo.hv_bus], numbers[trafo.lv_bus]
+        key = (i, j)
+        trafo_counts[key] = trafo_counts.get(key, 0) + 1
+        par = max(int(trafo.parallel or 1), 1)
+        vk0 = float(trafo.vk0_percent if trafo.vk0_percent is not None else trafo.vk_percent)
+        vkr0 = float(trafo.vkr0_percent if trafo.vkr0_percent is not None else trafo.vkr_percent)
+        scale = sbase / float(trafo.sn_mva) / par  # own-base pu -> system pu, parallel units
+        r0 = vkr0 / 100.0 * scale
+        x0 = math.sqrt(max(vk0 * vk0 - vkr0 * vkr0, 0.0)) / 100.0 * scale
+        cc = _zero_seq_cc(trafo.vector_group or "Dyn11")
+        out.append(
+            f"{i:>6},{j:>6},     0,{_ckt(trafo_counts[key])},1,1,{cc},"
+            f"0,0,{r0:.8g},{x0:.8g},0,0,0,0,0,0"
+        )
+    out.append("0 / END OF ZERO SEQ. TRANSFORMER DATA, BEGIN ZERO SEQ. SWITCHED SHUNT DATA")
+    out.append("0 / END OF ZERO SEQ. SWITCHED SHUNT DATA, BEGIN ZERO SEQ. FIXED SHUNT DATA")
+    out.append("0 / END OF ZERO SEQ. FIXED SHUNT DATA, BEGIN INDUCTION MACHINE DATA")
+    out.append("0 / END OF INDUCTION MACHINE DATA, BEGIN NON-CONVENTIONAL SOURCE TABLE DATA")
+    out.append("0 / END OF NON-CONVENTIONAL SOURCE TABLE DATA, BEGIN NON-CONVENTIONAL SOURCE MACHINE DATA")
+    out.append("0 / END OF NON-CONVENTIONAL SOURCE MACHINE DATA")
+    out.append("Q")
+    return "\n".join(out) + "\n"
+
+
+def write_seq_file(grid: VoltGrid, path: str | Path) -> None:
+    """Write paired PSS/E v36 sequence data to ``path``."""
+    Path(path).write_text(grid_to_seq_text(grid), encoding="utf-8")
+
+
+__all__ = ["grid_to_raw_text", "write_raw_file", "grid_to_seq_text", "write_seq_file"]

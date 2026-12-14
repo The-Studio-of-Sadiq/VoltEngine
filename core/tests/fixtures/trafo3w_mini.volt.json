@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.1",
+  "id": "trafo3w-mini",
+  "name": "Three-winding substation (validation)",
+  "frequency_hz": 50,
+  "sn_mva": 100,
+  "buses": [
+    {"id": "HV", "vn_kv": 132},
+    {"id": "MV", "vn_kv": 33},
+    {"id": "LV", "vn_kv": 11},
+    {"id": "MV2", "vn_kv": 33}
+  ],
+  "external_grids": [{"id": "U", "bus": "HV", "vm_pu": 1.02, "s_sc_max_mva": 3000, "rx_max": 0.1}],
+  "transformers3w": [{
+    "id": "T3", "hv_bus": "HV", "mv_bus": "MV", "lv_bus": "LV",
+    "sn_hv_mva": 60, "sn_mv_mva": 40, "sn_lv_mva": 30,
+    "vn_hv_kv": 132, "vn_mv_kv": 33, "vn_lv_kv": 11,
+    "vk_hv_percent": 12, "vk_mv_percent": 7, "vk_lv_percent": 16,
+    "vkr_hv_percent": 0.5, "vkr_mv_percent": 0.4, "vkr_lv_percent": 0.6,
+    "shift_mv_degree": 0, "shift_lv_degree": 150
+  }],
+  "lines": [{"id": "L1", "from_bus": "MV", "to_bus": "MV2", "length_km": 10,
+             "r_ohm_per_km": 0.12, "x_ohm_per_km": 0.35, "max_i_ka": 0.6}],
+  "loads": [
+    {"id": "LdM", "bus": "MV2", "p_mw": 25, "q_mvar": 10},
+    {"id": "LdL", "bus": "LV", "p_mw": 15, "q_mvar": 6}
+  ]
+}

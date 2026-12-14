@@ -45,6 +45,7 @@ from voltengine.cgm.models import (
     Load,
     Shunt,
     Transformer2W,
+    Transformer3W,
     VoltGrid,
 )
 
@@ -638,6 +639,7 @@ def parse_raw_text(
         )
 
     transformers: list[Transformer2W] = []
+    transformers3w: list[Transformer3W] = []
     trafo_records = data[5]
     pos = 0
     while pos < len(trafo_records):
@@ -658,9 +660,28 @@ def parse_raw_text(
         raw_j = _bus_token(_s(winding1, 1))
         if is_three_winding:
             raw_k = _bus_token(_s(winding1, 2))
-            warnings.append(
-                f"transformer {raw_i}-{raw_j}-{raw_k}: K!=0 three-winding record skipped "
-                "(unsupported in VoltGrid v1.0)"
+            bus_ids = (f"bus-{raw_i}", f"bus-{raw_j}", f"bus-{raw_k}")
+            if any(bus not in bus_info for bus in bus_ids) or len(set(bus_ids)) != 3:
+                warnings.append(f"transformer {raw_i}-{raw_j}-{raw_k}: unknown or repeated bus; three-winding record skipped")
+                continue
+            if not psse_sequential:
+                warnings.append(
+                    f"transformer {raw_i}-{raw_j}-{raw_k}: three-winding record skipped "
+                    "(only the PSS/E sequential v33+ layout is read for three windings)"
+                )
+                continue
+            t3 = _three_winding_from_raw(group, bus_ids, bus_info, system_base_mva, warnings, f"{raw_i}-{raw_j}-{raw_k}")
+            ckt = _sanitize_id_part(_s(winding1, 3), "1")
+            transformers3w.append(
+                Transformer3W(
+                    id=_unique_id(f"trafo3w-{raw_i}-{raw_j}-{raw_k}-{ckt}", used_ids),
+                    name=_s(winding1, 10) or f"Transformer {raw_i}-{raw_j}-{raw_k}",
+                    hv_bus=bus_ids[0],
+                    mv_bus=bus_ids[1],
+                    lv_bus=bus_ids[2],
+                    in_service=_i(winding1, 11, 1) != 0,
+                    **t3,
+                )
             )
             continue
         winding1, winding2, _winding3, impedance = group
@@ -811,6 +832,7 @@ def parse_raw_text(
         external_grids=external_grids,
         lines=lines_out,
         transformers=transformers,
+        transformers3w=transformers3w,
         loads=loads,
         generators=generators,
         shunts=shunts,
@@ -827,3 +849,73 @@ def load_raw_file(
     text = file_path.read_text(encoding="utf-8", errors="replace")
     stem_id = _sanitize_id_part(file_path.stem, "imported-raw")
     return parse_raw_text(text, grid_id=grid_id or stem_id, name=name)
+
+
+def _three_winding_from_raw(group, bus_ids, bus_info, sbase_sys, warnings, label):
+    """Map a PSS/E v33+ three-winding record (5 lines) to Transformer3W fields.
+
+    Winding 1/2/3 become HV/MV/LV in record order (VoltGrid pairs HV-MV, MV-LV,
+    HV-LV = PSS/E 1-2, 2-3, 3-1). CZ=1: pu on system base; CZ=2: pu on the pair's
+    SBASE; CZ=3: R as load loss in W, X as |Z| pu on SBASE. Winding MVA = RATE1
+    of each winding line (else the largest pair base it takes part in).
+    CW=1: WINDV in pu of the bus base; CW=2: kV; CW=3: pu of NOMV. Off-nominal
+    WINDV (taps) is not kept; ANG1..3 give shift_mv = ANG1-ANG2, shift_lv = ANG1-ANG3.
+    """
+    head, imp = group[0], group[1]
+    wl = (group[2], group[3], group[4])
+    cw = _i(head, 4, 1)
+    cz = _i(head, 5, 1)
+    pair_raw = []
+    for off in (0, 3, 6):
+        pair_raw.append((_f(imp, off), _f(imp, off + 1), _f(imp, off + 2)))
+    rates = [_f(w, 3) for w in wl]
+    pair_members = ((0, 1), (1, 2), (0, 2))
+    sns = []
+    for wi in range(3):
+        if rates[wi] > 0:
+            sns.append(rates[wi])
+        else:
+            bases = [pair_raw[pi][2] for pi, mem in enumerate(pair_members) if wi in mem and pair_raw[pi][2] > 0]
+            sns.append(max(bases) if bases else sbase_sys)
+            warnings.append(f"transformer {label}: winding {wi + 1} RATE1 missing; Sn = {sns[-1]:g} MVA")
+    vk, vkr = [], []
+    for (r, x, sb), (a, b) in zip(pair_raw, pair_members):
+        target = min(sns[a], sns[b])
+        if cz == 1:
+            r_t, z_t = r * target / sbase_sys, math.hypot(r, x) * target / sbase_sys
+        elif cz == 3:
+            base = sb if sb > 0 else target
+            r_pu = r / (base * 1e6)
+            r_t, z_t = r_pu * target / base, abs(x) * target / base
+        else:
+            base = sb if sb > 0 else target
+            r_t, z_t = r * target / base, math.hypot(r, x) * target / base
+        z_pct, r_pct = z_t * 100.0, max(r_t, 0.0) * 100.0
+        if z_pct <= r_pct:
+            warnings.append(f"transformer {label}: pair impedance not above its resistance; vk set to vkr + 0.001 %")
+            z_pct = r_pct + 0.001
+        vk.append(z_pct)
+        vkr.append(r_pct)
+    vns, angs = [], []
+    for wi, w in enumerate(wl):
+        windv, nomv, ang = _f(w, 0, 1.0), _f(w, 1), _f(w, 2)
+        bus_kv = bus_info[bus_ids[wi]]["vn_kv"]
+        rated = nomv if nomv > 0 else bus_kv
+        if cw == 2:
+            ratio = windv / rated if rated > 0 else 1.0
+        elif cw == 3:
+            ratio = windv
+        else:
+            ratio = windv * bus_kv / rated if rated > 0 else windv
+        if abs(ratio - 1.0) > 1e-6:
+            warnings.append(f"transformer {label}: winding {wi + 1} off-nominal ratio {ratio:.5f} not kept (nominal used)")
+        vns.append(rated)
+        angs.append(ang)
+    return {
+        "sn_hv_mva": sns[0], "sn_mv_mva": sns[1], "sn_lv_mva": sns[2],
+        "vn_hv_kv": vns[0], "vn_mv_kv": vns[1], "vn_lv_kv": vns[2],
+        "vk_hv_percent": vk[0], "vk_mv_percent": vk[1], "vk_lv_percent": vk[2],
+        "vkr_hv_percent": vkr[0], "vkr_mv_percent": vkr[1], "vkr_lv_percent": vkr[2],
+        "shift_mv_degree": (angs[0] - angs[1]) % 360.0,
+        "shift_lv_degree": (angs[0] - angs[2]) % 360.0,
+    }

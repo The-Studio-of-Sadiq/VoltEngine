@@ -28,8 +28,10 @@ const equipmentSymbols: Record<ElementKind, string> = {
   bus: "bus",
   external_grid: "grid",
   transformer: "transformer",
+  transformer3w: "transformer",
   line: "line",
   load: "load",
+  motor: "load",
   pv: "pv",
   generator: "generator",
   storage: "battery",
@@ -81,6 +83,7 @@ function SldNode({ data, selected }: NodeProps<FlowNode>) {
   const isBus = data.elementKind === "bus";
   const isBusNode = isBus && data.subtype === "node";
   const isTransformer = data.elementKind === "transformer";
+  const isTransformer3W = data.elementKind === "transformer3w";
   const result = data.voltage !== undefined
     ? <ResultBadge value={`${data.voltage.toFixed(2)} p.u.`} tone={voltageTone(data.voltage)} />
     : data.shortCircuit !== undefined
@@ -100,9 +103,10 @@ function SldNode({ data, selected }: NodeProps<FlowNode>) {
     );
   }
   return (
-    <div className={`equipment-node ${isTransformer ? "transformer-node" : ""} ${selected ? "selected" : ""}`} style={rotationStyle}>
-      {isTransformer ? (
+    <div className={`equipment-node ${isTransformer || isTransformer3W ? "transformer-node" : ""} ${selected ? "selected" : ""}`} style={rotationStyle}>
+      {isTransformer || isTransformer3W ? (
         <><Handle type="target" position={Position.Top} id="hv" /><Handle type="target" position={Position.Bottom} id="lv" />
+          {isTransformer3W && <Handle type="target" position={Position.Right} id="mv" />}
           <div className={`transformer-symbol${symbolStyle === "ieee" ? " transformer-symbol-ieee" : ""}`}><span /><span /></div></>
       ) : (
         <><Handle type="target" position={Position.Top} id="equipment" /><SymbolIcon kind={data.elementKind as ElementKind} size={34} symbolStyle={symbolStyle} subtype={data.subtype} /></>

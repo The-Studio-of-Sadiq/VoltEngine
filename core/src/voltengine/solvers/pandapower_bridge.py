@@ -1,12 +1,15 @@
-"""Translate the frozen VoltGrid model to pandapower's electrical tables."""
+"""Translate the VoltGrid v1.0/v1.1 model to pandapower's electrical tables."""
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass, field
+from typing import Literal
 
 import pandapower as pp
 
-from voltengine.cgm.models import VoltGrid
+from voltengine.cgm.models import Motor, VoltGrid
 
 
 @dataclass
@@ -28,10 +31,32 @@ class IdMap:
         return self.reverse.get((table, int(index)))
 
 
-def to_pandapower(grid: VoltGrid):
-    """Build an equivalent pandapower network, preserving equipment parameters."""
+def _parse_bool_tag(raw: str) -> bool:
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _iec_motor_rx(motor: Motor, vn_kv: float) -> float:
+    """Return motor R/X ratio using IEC 60909-0 §3.8.2 defaults when unset."""
+    if motor.rx is not None:
+        return float(motor.rx)
+    if vn_kv <= 1.0:
+        return 0.42
+    pole_pairs = (motor.poles // 2) if motor.poles else 2
+    mw_per_pole_pair = motor.pn_mech_mw / pole_pairs
+    return 0.10 if mw_per_pole_pair >= 1.0 else 0.15
+
+
+def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = "load_flow"):
+    """Build an equivalent pandapower network, preserving equipment parameters.
+
+    ``mode`` controls synchronous ``Motor`` mapping: ``"load_flow"`` models a
+    synchronous motor as a constant-PQ load at its operating point, while
+    ``"short_circuit"`` models it as a pandapower synchronous ``gen`` with
+    negative active power per IEC 60909.
+    """
     net = pp.create_empty_network(f_hz=grid.frequency_hz, sn_mva=grid.sn_mva)
     ids = IdMap()
+    bus_vn = {bus.id: bus.vn_kv for bus in grid.buses}
 
     def record(ident: str, table: str, index: int) -> int:
         ids.add(ident, table, index)
@@ -132,15 +157,95 @@ def to_pandapower(grid: VoltGrid):
             params["mag0_rx"] = 0.0
             params["si0_hv_partial"] = 0.9
             params["vector_group"] = trafo.vector_group.rstrip("0123456789") or trafo.vector_group
+        if "power_station_unit" in trafo.tags:
+            params["power_station_unit"] = _parse_bool_tag(trafo.tags["power_station_unit"])
+        if "oltc" in trafo.tags:
+            params["oltc"] = _parse_bool_tag(trafo.tags["oltc"])
+        if "pt_percent" in trafo.tags:
+            params["pt_percent"] = float(trafo.tags["pt_percent"])
         index = pp.create_transformer_from_parameters(**params)
         record(trafo.id, "trafo", index)
 
+    for t3 in grid.transformers3w:
+        params = dict(
+            net=net,
+            hv_bus=ids.pp_ref(t3.hv_bus),
+            mv_bus=ids.pp_ref(t3.mv_bus),
+            lv_bus=ids.pp_ref(t3.lv_bus),
+            vn_hv_kv=t3.vn_hv_kv,
+            vn_mv_kv=t3.vn_mv_kv,
+            vn_lv_kv=t3.vn_lv_kv,
+            sn_hv_mva=t3.sn_hv_mva,
+            sn_mv_mva=t3.sn_mv_mva,
+            sn_lv_mva=t3.sn_lv_mva,
+            vk_hv_percent=t3.vk_hv_percent,
+            vk_mv_percent=t3.vk_mv_percent,
+            vk_lv_percent=t3.vk_lv_percent,
+            vkr_hv_percent=t3.vkr_hv_percent,
+            vkr_mv_percent=t3.vkr_mv_percent,
+            vkr_lv_percent=t3.vkr_lv_percent,
+            pfe_kw=t3.pfe_kw,
+            i0_percent=t3.i0_percent,
+            shift_mv_degree=t3.shift_mv_degree,
+            shift_lv_degree=t3.shift_lv_degree,
+            tap_side=t3.tap_side,
+            tap_neutral=t3.tap_neutral,
+            tap_min=t3.tap_min,
+            tap_max=t3.tap_max,
+            tap_pos=t3.tap_pos,
+            tap_step_percent=t3.tap_step_percent,
+            tap_changer_type="Ratio" if t3.tap_step_percent > 0 else None,
+            name=t3.name,
+            in_service=t3.in_service,
+            vector_group=t3.vector_group,
+        )
+        has_zero_seq = (
+            t3.vk0_hv_percent is not None
+            and t3.vk0_mv_percent is not None
+            and t3.vk0_lv_percent is not None
+            and t3.vkr0_hv_percent is not None
+            and t3.vkr0_mv_percent is not None
+            and t3.vkr0_lv_percent is not None
+        )
+        if t3.vk0_hv_percent is not None:
+            params["vk0_hv_percent"] = t3.vk0_hv_percent
+        if t3.vk0_mv_percent is not None:
+            params["vk0_mv_percent"] = t3.vk0_mv_percent
+        if t3.vk0_lv_percent is not None:
+            params["vk0_lv_percent"] = t3.vk0_lv_percent
+        if t3.vkr0_hv_percent is not None:
+            params["vkr0_hv_percent"] = t3.vkr0_hv_percent
+        if t3.vkr0_mv_percent is not None:
+            params["vkr0_mv_percent"] = t3.vkr0_mv_percent
+        if t3.vkr0_lv_percent is not None:
+            params["vkr0_lv_percent"] = t3.vkr0_lv_percent
+        if has_zero_seq:
+            vg_clean = re.sub(r"\d+", "", t3.vector_group or "")
+            if vg_clean:
+                params["vector_group"] = vg_clean
+        index = pp.create_transformer3w_from_parameters(**params)
+        record(t3.id, "trafo3w", index)
+
     for load in grid.loads:
+        per_phase = (
+            load.p_a_mw,
+            load.p_b_mw,
+            load.p_c_mw,
+            load.q_a_mvar,
+            load.q_b_mvar,
+            load.q_c_mvar,
+        )
+        if any(v is not None for v in per_phase):
+            p_mw = (load.p_a_mw or 0.0) + (load.p_b_mw or 0.0) + (load.p_c_mw or 0.0)
+            q_mvar = (load.q_a_mvar or 0.0) + (load.q_b_mvar or 0.0) + (load.q_c_mvar or 0.0)
+        else:
+            p_mw = load.p_mw
+            q_mvar = load.q_mvar
         index = pp.create_load(
             net,
             bus=ids.pp_ref(load.bus),
-            p_mw=load.p_mw,
-            q_mvar=load.q_mvar,
+            p_mw=p_mw,
+            q_mvar=q_mvar,
             scaling=load.scaling,
             name=load.name,
             in_service=load.in_service,
@@ -163,6 +268,13 @@ def to_pandapower(grid: VoltGrid):
         record(generator.id, "sgen", index)
 
     for generator in grid.generators:
+        gen_kwargs = {}
+        if "power_station_trafo" in generator.tags:
+            ref = ids.forward.get(generator.tags["power_station_trafo"])
+            if ref and ref[0] == "trafo":
+                gen_kwargs["power_station_trafo"] = ref[1]
+        if "pg_percent" in generator.tags:
+            gen_kwargs["pg_percent"] = float(generator.tags["pg_percent"])
         index = pp.create_gen(
             net,
             bus=ids.pp_ref(generator.bus),
@@ -178,8 +290,78 @@ def to_pandapower(grid: VoltGrid):
             xdss_pu=generator.xdss_pu,
             rdss_ohm=generator.rdss_ohm,
             cos_phi=generator.cos_phi,
+            **gen_kwargs,
         )
         record(generator.id, "gen", index)
+
+    for motor in grid.motors:
+        vn_kv = float(motor.vn_kv) if motor.vn_kv is not None else bus_vn[motor.bus]
+        if motor.kind == "induction":
+            rx = _iec_motor_rx(motor, vn_kv)
+            index = pp.create_motor(
+                net,
+                bus=ids.pp_ref(motor.bus),
+                pn_mech_mw=motor.pn_mech_mw,
+                cos_phi=motor.cos_phi,
+                efficiency_percent=motor.efficiency_percent,
+                loading_percent=motor.loading_percent,
+                lrc_pu=motor.lrc_pu,
+                scaling=1.0,
+                vn_kv=vn_kv,
+                rx=rx,
+                cos_phi_n=motor.cos_phi,
+                efficiency_n_percent=motor.efficiency_percent,
+                name=motor.name,
+                in_service=motor.in_service,
+            )
+            record(motor.id, "motor", index)
+        else:
+            eff_frac = motor.efficiency_percent / 100.0
+            p_el_mw = motor.pn_mech_mw * (motor.loading_percent / 100.0) / eff_frac
+            if mode == "load_flow":
+                q_el_mvar = p_el_mw * math.tan(math.acos(motor.cos_phi))
+                index = pp.create_load(
+                    net,
+                    bus=ids.pp_ref(motor.bus),
+                    p_mw=p_el_mw,
+                    q_mvar=q_el_mvar,
+                    scaling=1.0,
+                    name=motor.name,
+                    in_service=motor.in_service,
+                )
+                record(motor.id, "load", index)
+            else:
+                s_rated_mva = (motor.pn_mech_mw / eff_frac) / motor.cos_phi
+                xdss_pu = (
+                    float(motor.xdss_pu)
+                    if motor.xdss_pu is not None
+                    else (float(motor.xdp_pu) if motor.xdp_pu is not None else 1.0 / motor.lrc_pu)
+                )
+                x_gen_ohm = xdss_pu * (vn_kv ** 2) / s_rated_mva
+                if motor.rx is not None:
+                    rx_ratio = float(motor.rx)
+                elif vn_kv <= 1.0:
+                    rx_ratio = 0.15
+                elif s_rated_mva >= 100.0:
+                    rx_ratio = 0.05
+                else:
+                    rx_ratio = 0.07
+                rdss_ohm = rx_ratio * x_gen_ohm
+                index = pp.create_gen(
+                    net,
+                    bus=ids.pp_ref(motor.bus),
+                    p_mw=-p_el_mw,
+                    vm_pu=1.0,
+                    sn_mva=s_rated_mva,
+                    vn_kv=vn_kv,
+                    xdss_pu=xdss_pu,
+                    rdss_ohm=rdss_ohm,
+                    cos_phi=motor.cos_phi,
+                    slack=False,
+                    name=motor.name,
+                    in_service=motor.in_service,
+                )
+                record(motor.id, "gen", index)
 
     for storage in grid.storages:
         index = pp.create_storage(
@@ -206,7 +388,7 @@ def to_pandapower(grid: VoltGrid):
         )
         record(shunt.id, "shunt", index)
 
-    element_type = {"line": "l", "transformer": "t", "bus": "b"}
+    element_type = {"line": "l", "transformer": "t", "transformer3w": "t3", "bus": "b"}
     for switch in grid.switches:
         index = pp.create_switch(
             net,

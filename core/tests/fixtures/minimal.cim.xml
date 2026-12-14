@@ -3,10 +3,10 @@
   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
   xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim15#">
   <cim:BaseVoltage rdf:ID="_bv11">
-    <cim:BaseVoltage.nominalVoltage>11000</cim:BaseVoltage.nominalVoltage>
+    <cim:BaseVoltage.nominalVoltage>11</cim:BaseVoltage.nominalVoltage>
   </cim:BaseVoltage>
   <cim:BaseVoltage rdf:ID="_bv04">
-    <cim:BaseVoltage.nominalVoltage>400</cim:BaseVoltage.nominalVoltage>
+    <cim:BaseVoltage.nominalVoltage>0.4</cim:BaseVoltage.nominalVoltage>
   </cim:BaseVoltage>
   <cim:VoltageLevel rdf:ID="_vl11">
     <cim:VoltageLevel.BaseVoltage rdf:resource="#_bv11"/>
@@ -47,8 +47,8 @@
     <cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber>
     <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_trafo1"/>
     <cim:PowerTransformerEnd.Terminal rdf:resource="#_tte1"/>
-    <cim:PowerTransformerEnd.ratedU>11000</cim:PowerTransformerEnd.ratedU>
-    <cim:PowerTransformerEnd.ratedS>1000000</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.ratedU>11</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>1</cim:PowerTransformerEnd.ratedS>
     <cim:PowerTransformerEnd.r>1.21</cim:PowerTransformerEnd.r>
     <cim:PowerTransformerEnd.x>6.05</cim:PowerTransformerEnd.x>
   </cim:PowerTransformerEnd>
@@ -56,10 +56,10 @@
     <cim:PowerTransformerEnd.endNumber>2</cim:PowerTransformerEnd.endNumber>
     <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_trafo1"/>
     <cim:PowerTransformerEnd.Terminal rdf:resource="#_tte2"/>
-    <cim:PowerTransformerEnd.ratedU>400</cim:PowerTransformerEnd.ratedU>
-    <cim:PowerTransformerEnd.ratedS>1000000</cim:PowerTransformerEnd.ratedS>
-    <cim:PowerTransformerEnd.r>1.21</cim:PowerTransformerEnd.r>
-    <cim:PowerTransformerEnd.x>6.05</cim:PowerTransformerEnd.x>
+    <cim:PowerTransformerEnd.ratedU>0.4</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>1</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.r>0</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.x>0</cim:PowerTransformerEnd.x>
   </cim:PowerTransformerEnd>
   <cim:Terminal rdf:ID="_tte1">
     <cim:Terminal.ConductingEquipment rdf:resource="#_trafo1"/>

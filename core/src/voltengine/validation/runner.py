@@ -592,6 +592,64 @@ def _run_ansi_mf_sweep_case(case: ValidationCase) -> CaseResult:
     )
 
 
+# IEEE Std 80 Annex B, Example 1 (square grid, no rods): published results.
+# Es is the exception: the example prints 548.9 V, which its own printed factors
+# do not give (400 * 0.406 * 2.272 * 1908 / 1155 = 609.6 V), so Es is checked
+# against that arithmetic instead.
+IEEE80_B1_INPUT = {
+    "id": "B1", "bus": "b", "length_m": 70.0, "width_m": 70.0, "spacing_m": 7.0,
+    "burial_depth_m": 0.5, "conductor_mm2": 67.4, "conductor_diameter_m": 0.01,
+    "soil_resistivity_ohm_m": 400.0, "surface_layer_ohm_m": 2500.0, "surface_layer_m": 0.102,
+    "fault_duration_s": 0.5, "body_weight_kg": 70, "split_factor": 0.6,
+}
+IEEE80_B1_3I0_A = 3180.0
+IEEE80_B1_EXPECTED: tuple[tuple[str, float, float, str], ...] = (
+    ("cs", 0.74, 0.005, "abs"),
+    ("e_touch_tolerable_v", 838.2, 0.005, "rel"),
+    ("e_step_tolerable_v", 2686.6, 0.005, "rel"),
+    ("rg_ohm", 2.78, 0.005, "rel"),
+    ("gpr_v", 5304.0, 0.005, "rel"),
+    ("n", 11.0, 1e-9, "abs"),
+    ("km", 0.89, 0.005, "abs"),
+    ("kii", 0.57, 0.005, "abs"),
+    ("kh", 1.225, 0.001, "abs"),
+    ("ki", 2.272, 0.001, "abs"),
+    ("em_v", 1002.1, 0.005, "rel"),
+    ("ks", 0.406, 0.0005, "abs"),
+    ("es_v", 400.0 * 0.406 * 2.272 * 1908.0 / 1155.0, 0.002, "rel"),
+)
+
+
+def _run_ieee80_annex_b1_case(case: ValidationCase) -> CaseResult:
+    from voltengine.cgm.models import VoltGrid
+    from voltengine.checks.earthing_ieee80 import design_earthing
+
+    grid = VoltGrid.model_validate({
+        "schema_version": "1.1", "id": "ieee80-b1", "frequency_hz": 60,
+        "buses": [{"id": "b", "vn_kv": 115.0}],
+        "earthing_grids": [IEEE80_B1_INPUT],
+    })
+    res = design_earthing(grid, {"b": IEEE80_B1_3I0_A})["grids"]["B1"]
+    rows = [
+        _make_row("grid B1", key, float(res[key]), ref, tol, kind)  # type: ignore[arg-type]
+        for key, ref, tol, kind in IEEE80_B1_EXPECTED
+    ]
+    worst_rel = max((r.rel_delta or 0.0) for r in rows)
+    return CaseResult(
+        case_id=case.id,
+        title=case.title,
+        study=case.study,
+        reference_source=case.reference_source,
+        status="PASS" if all(r.passed for r in rows) else "FAIL",
+        converged=True,
+        n_compared=len(rows),
+        worst_summary=f"max rel {worst_rel * 100:.3f}%",
+        tolerance_summary="published rounding: rel <= 0.5% (V, ohm), abs on factors",
+        rows=rows,
+        messages=["Es compared with 609.6 V: the published 548.9 V does not follow from the example's own Ks, Ki, IG, LS"],
+    )
+
+
 def _run_ansi_motor_hand_case(case: ValidationCase) -> CaseResult:
     """Analytical IEEE C37.010 hand check on a 13.8 kV bus with utility + 3 motor brackets."""
     from voltengine.cgm.models import Bus, ExternalGrid, Load, VoltGrid
@@ -788,6 +846,8 @@ def run_case(case: ValidationCase) -> CaseResult:
     if case.study == "hand_check":
         if case.extra.get("hand_kind") == "ansi_motor":
             return _run_ansi_motor_hand_case(case)
+        if case.extra.get("hand_kind") == "ieee80_annex_b1":
+            return _run_ieee80_annex_b1_case(case)
         return _run_hand_check_case(case)
     if case.study == "short_circuit_ansi":
         return _run_short_circuit_ansi_case(case)

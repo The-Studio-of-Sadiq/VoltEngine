@@ -43,16 +43,19 @@ _PSSE_CASE_IDS = (
     "ieee39_sc_3ph",
     "factory_sc_3ph",
     "savnw_sc_2ph", "ieee14_sc_2ph", "ieee30_sc_2ph", "ieee39_sc_2ph", "factory_sc_2ph",
+    "trafo3w_lf",
     "factory_sc_1ph", "ieee14_sc_1ph", "ieee30_sc_1ph", "ieee39_sc_1ph",
     "savnw_ansi_3ph", "ieee14_ansi_3ph", "ieee30_ansi_3ph", "ieee39_ansi_3ph", "factory_ansi_3ph",
 )
 
 
-def prepare(workdir: Path) -> int:
+def prepare(workdir: Path, only: list[str] | None = None) -> int:
     workdir.mkdir(parents=True, exist_ok=True)
     case_by_id = {c.id: c for c in CASES}
     tasks = []
     for case_id in _PSSE_CASE_IDS:
+        if only and case_id not in only:
+            continue
         case = case_by_id[case_id]
         grid = case.grid_factory()
         bus_numbers = _bus_numbers(grid)
@@ -105,6 +108,7 @@ def prepare(workdir: Path) -> int:
                 else None
             ),
             "iecs_options": dict(case.extra.get("psse_iecs_options") or {}),
+            "no_flat": bool(case.extra.get("psse_no_flat", False)),
             "ansi_options": (
                 {
                     "cpt": float(case.extra.get("contact_parting_s", 0.05)),
@@ -119,6 +123,8 @@ def prepare(workdir: Path) -> int:
         tasks.append(meta)
 
     # Extra informational reference: full factory grid solved with PSS(R)E default options
+    if only and "factory_sc_3ph_psse_defaults" not in only:
+        return _write_manifest(workdir, tasks)
     factory_grid = load_factory_grid()
     factory_nums = _bus_numbers(factory_grid)
     factory_raw = workdir / "factory_sc_3ph_psse_defaults.raw"
@@ -146,6 +152,10 @@ def prepare(workdir: Path) -> int:
     )
     tasks.append(factory_meta)
 
+    return _write_manifest(workdir, tasks)
+
+
+def _write_manifest(workdir: Path, tasks: list) -> int:
     manifest = workdir / "manifest.json"
     manifest.write_text(json.dumps(tasks, indent=2), encoding="utf-8")
     print(f"Prepared {len(tasks)} PSS(R)E oracle task(s) in {workdir}")
@@ -301,6 +311,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_prep = sub.add_parser("prepare", help="Export RAW files and metadata to workdir")
     p_prep.add_argument("--workdir", type=Path, required=True)
+    p_prep.add_argument("--only", nargs="*", default=None, help="Case ids to prepare (default: all)")
 
     p_asm = sub.add_parser("assemble", help="Assemble reference JSONs from PSS(R)E outputs")
     p_asm.add_argument("--workdir", type=Path, required=True)
@@ -308,7 +319,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "prepare":
-        return prepare(args.workdir)
+        return prepare(args.workdir, args.only)
     return assemble(args.workdir, args.out)
 
 

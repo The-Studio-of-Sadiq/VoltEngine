@@ -12,14 +12,18 @@ import type {
   Storage,
   Switch,
   Transformer2W,
-  VoltGridV10,
+  Transformer3W,
+  Motor,
+  VoltGridV11,
 } from "./voltgrid";
 
-export type Grid = VoltGridV10;
+export type Grid = VoltGridV11;
 export type ElementKind =
   | "bus"
   | "external_grid"
   | "transformer"
+  | "transformer3w"
+  | "motor"
   | "line"
   | "load"
   | "pv"
@@ -124,6 +128,9 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
   (grid.shunts ?? []).forEach((item: Shunt) =>
     terminalNodes.push({ id: item.id, kind: "shunt", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation }),
   );
+  (grid.motors ?? []).forEach((item: Motor) =>
+    terminalNodes.push({ id: item.id, kind: "motor", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation, subtype: item.kind }),
+  );
 
   terminalNodes.forEach((item, index) => {
     nodes.push(node(item.id, item.kind, item.name, equipmentLayout(item.layout, index), { rotation: item.rotation, subtype: item.subtype }));
@@ -168,6 +175,18 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       targetHandle: "lv",
       data: { elementId: item.id, elementKind: "connection", label: "", switchId: lv?.id, switchClosed: lv?.closed, subtype: lv?.kind },
     });
+  });
+
+  (grid.transformers3w ?? []).forEach((item: Transformer3W, index) => {
+    nodes.push(node(item.id, "transformer3w", item.name || item.id, equipmentLayout(item.layout, index), { rotation: item.layout?.rotation }));
+    for (const [winding, bus] of [["hv", item.hv_bus], ["mv", item.mv_bus], ["lv", item.lv_bus]] as const) {
+      const sw = relevantSwitch(grid, item.id, bus);
+      edges.push({
+        id: `connection-${item.id}-${winding}`, type: "sld", source: bus, target: item.id,
+        sourceHandle: "bus-bottom", targetHandle: winding,
+        data: { elementId: item.id, elementKind: "connection", label: "", switchId: sw?.id, switchClosed: sw?.closed },
+      });
+    }
   });
 
   (grid.lines ?? []).forEach((item: Line) => {
@@ -247,7 +266,9 @@ export function applyFlowNodeChanges(grid: Grid, changes: NodeChange<FlowNode>[]
     ),
     external_grids: updateNodeLayouts(grid.external_grids, positions),
     transformers: updateNodeLayouts(grid.transformers, positions),
+    transformers3w: updateNodeLayouts(grid.transformers3w, positions),
     loads: updateNodeLayouts(grid.loads, positions),
+    motors: updateNodeLayouts(grid.motors, positions),
     static_generators: updateNodeLayouts(grid.static_generators, positions),
     generators: updateNodeLayouts(grid.generators, positions),
     storages: updateNodeLayouts(grid.storages, positions),
@@ -302,7 +323,9 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
     external_grids: (grid.external_grids ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
     lines: (grid.lines ?? []).filter((item) => item.id !== elementId && (!bus || (item.from_bus !== elementId && item.to_bus !== elementId))),
     transformers: (grid.transformers ?? []).filter((item) => item.id !== elementId && (!bus || (item.hv_bus !== elementId && item.lv_bus !== elementId))),
+    transformers3w: (grid.transformers3w ?? []).filter((item) => item.id !== elementId && (!bus || (item.hv_bus !== elementId && item.mv_bus !== elementId && item.lv_bus !== elementId))),
     loads: (grid.loads ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
+    motors: (grid.motors ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
     static_generators: (grid.static_generators ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
     generators: (grid.generators ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
     storages: (grid.storages ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
@@ -317,6 +340,8 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
       ? result.buses?.some((busItem) => busItem.id === item.element)
       : item.element_type === "line"
         ? result.lines?.some((lineItem) => lineItem.id === item.element)
+      : item.element_type === "transformer3w"
+        ? result.transformers3w?.some((transformer) => transformer.id === item.element)
         : result.transformers?.some((transformer) => transformer.id === item.element),
   );
   return result;
@@ -328,7 +353,9 @@ export function nextId(grid: Grid, prefix: string): string {
     ...(grid.external_grids ?? []),
     ...(grid.lines ?? []),
     ...(grid.transformers ?? []),
+    ...(grid.transformers3w ?? []),
     ...(grid.loads ?? []),
+    ...(grid.motors ?? []),
     ...(grid.static_generators ?? []),
     ...(grid.generators ?? []),
     ...(grid.storages ?? []),

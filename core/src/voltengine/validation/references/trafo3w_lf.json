@@ -1,0 +1,30 @@
+{
+  "case_id": "trafo3w_lf",
+  "study": "load_flow",
+  "slack_bus": "HV",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding",
+    "input_kind": "raw",
+    "date": "2026-12-14"
+  },
+  "buses": {
+    "HV": {
+      "vm_pu": 1.0199999953761245,
+      "va_degree": 0.0
+    },
+    "LV": {
+      "vm_pu": 0.9274987307461825,
+      "va_degree": -159.47943930808339
+    },
+    "MV": {
+      "vm_pu": 0.9442005157470703,
+      "va_degree": -7.207605786753792
+    },
+    "MV2": {
+      "vm_pu": 0.8724373326157079,
+      "va_degree": -12.035314973260327
+    }
+  }
+}

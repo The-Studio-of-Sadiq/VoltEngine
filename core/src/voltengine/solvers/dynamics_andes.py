@@ -599,3 +599,32 @@ def _separation_deg(gen_angle_deg: dict[str, np.ndarray]) -> float:
         return float(np.max(np.abs(series[0] - series[0][0]))) if len(series[0]) else 0.0
     stacked = np.vstack(series)
     return float(np.max(stacked.max(axis=0) - stacked.min(axis=0)))
+
+
+def _main_stdin_json() -> int:
+    """Entry point of the external ANDES runtime (see ``solvers/andes_runtime.py``).
+
+    Reads ``{"grid", "events", "options"}`` as JSON on stdin and writes the
+    result dict as one JSON line on stdout (last line; ANDES may print before
+    it). Errors come back as ``{"error", "error_type"}`` with exit code 0.
+    """
+    import json
+    import sys
+
+    payload = json.loads(sys.stdin.read())
+    try:
+        grid = VoltGrid.model_validate(payload["grid"])
+        result = run_andes(grid, payload.get("events") or [], **(payload.get("options") or {}))
+    except (RuntimeError, ValueError) as exc:
+        result = {"error": str(exc), "error_type": type(exc).__name__}
+    sys.stdout.write("\n" + json.dumps(result) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--stdin-json" in sys.argv:
+        raise SystemExit(_main_stdin_json())
+    raise SystemExit("usage: python -m voltengine.solvers.dynamics_andes --stdin-json")

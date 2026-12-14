@@ -23,6 +23,7 @@ FACTORY_PSSE_DEFAULTS_REFERENCE = REFERENCES_DIR / "factory_sc_3ph_psse_defaults
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SAVNW_RAW_PATH = REPO_ROOT / "core" / "tests" / "fixtures" / "savnw.raw"
 FACTORY_GRID_PATH = REPO_ROOT / "examples" / "factory_substation.volt.json"
+TRAFO3W_GRID_PATH = REPO_ROOT / "core" / "tests" / "fixtures" / "trafo3w_mini.volt.json"
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,12 @@ def load_savnw_sc_grid():
     for gen in grid.generators:
         gen.cos_phi = 1.0
     return grid
+
+
+def load_trafo3w_grid():
+    from voltengine.cgm.models import VoltGrid
+
+    return VoltGrid.model_validate(json.loads(TRAFO3W_GRID_PATH.read_text(encoding="utf-8")))
 
 
 def load_factory_grid():
@@ -214,6 +221,22 @@ CASES: tuple[ValidationCase, ...] = (
         tolerances=_SC_TOLERANCES,
         psse_source_kind="savnw",
         extra={"psse_iecs_options": {"tpunty": 1}},
+    ),
+    ValidationCase(
+        id="trafo3w_lf",
+        title="Three-winding transformer (150 deg LV winding) AC load flow",
+        study="load_flow",
+        grid_factory=load_trafo3w_grid,
+        reference_file=REFERENCES_DIR / "trafo3w_lf.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, "
+            "CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles "
+            "because a flat start does not converge across the 150 deg winding"
+        ),
+        compared_quantities=("vm_pu", "va_degree"),
+        tolerances=_LF_TOLERANCES,
+        slack_bus="HV",
+        extra={"psse_no_flat": True},
     ),
     ValidationCase(
         id="ieee14_lf",
@@ -465,6 +488,21 @@ CASES: tuple[ValidationCase, ...] = (
         ),
         compared_quantities=("mf", "lg_mf"),
         tolerances={"mf": {"abs": 0.003}},
+    ),
+    ValidationCase(
+        id="ieee80_annex_b1",
+        title="IEEE 80 earthing grid, Annex B example 1 (70 m square, no rods)",
+        study="hand_check",
+        grid_factory=None,
+        reference_file=None,
+        reference_source=(
+            "IEEE Std 80-2000/2013 Annex B Example 1 published results (Cs, touch/step limits, Rg, GPR, "
+            "n, Km, Kii, Kh, Ki, Em, Ks); Es against the example's own factors (published 548.9 V does not "
+            "reconcile: 400*0.406*2.272*1908/1155 = 609.6 V)"
+        ),
+        compared_quantities=("cs", "e_touch_tolerable_v", "e_step_tolerable_v", "rg_ohm", "gpr_v", "n", "km", "kii", "kh", "ki", "em_v", "ks", "es_v"),
+        tolerances={"published": {"rel": 0.005}},
+        extra={"hand_kind": "ieee80_annex_b1"},
     ),
     ValidationCase(
         id="ansi_motor_hand",

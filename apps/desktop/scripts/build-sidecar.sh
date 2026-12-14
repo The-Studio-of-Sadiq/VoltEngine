@@ -53,7 +53,7 @@ echo "Building onedir sidecar with PyInstaller for $TARGET_TRIPLE..."
   --exclude-module matplotlib --exclude-module IPython \
   --exclude-module tkinter --exclude-module _tkinter \
   --exclude-module pytest --exclude-module _pytest \
-  --exclude-module pypsa --exclude-module linopy \
+  --exclude-module pypsa --exclude-module linopy --exclude-module andes \
   --exclude-module geopandas --exclude-module plotly \
   --exclude-module pydeck --exclude-module seaborn \
   --exclude-module polars --exclude-module _polars_runtime_32 \

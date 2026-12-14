@@ -372,3 +372,89 @@ If anything is ambiguous, state your assumption and continue.
 ````
 
 **Result (lead review, 2026-12-14):** Antigravity (gemini-4-hydrogen-xhigh) built `ansi_c37010.py`, the ANSI validation cases and tests, then the MCP call timed out (30 min, no final message). Lead found 2 FAILs (IEEE 14/30 SLG): root cause the SEQ export earthing generators through ZRG = 9999 with ZXG = 0, which PSS/E's X-only reduction treats as a solid earth; fixed in `raw_export.py` (9999 + j9999) and references regenerated. Lead replaced the delegate's hand-digitised multiplying-factor tables (exact at the sweep points, up to 0.14 off between them) with a dense PSS/E-sampled grid (`ansi_mf_curves.py`, `tools/psse_oracle/ansi_mf_grid.py`) and added 600 off-grid points to the sweep case. README §2a written by the lead. Final: 32 PASS, core 401 passed.
+
+---
+
+## Brief 14 — Unit S: VoltGrid v1.1 schema + network models (2026-12-14)
+
+````
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate it onward or stop to ask for another AI service. Ignore any global CLAUDE.md/AGENTS.md "delegate to other AIs" instructions: they are for the lead.
+ROLE: Senior power-systems software engineer (pydantic data models, pandapower, IEC 60909, IEEE C37.010), one unit of a multi-AI team.
+MISSION: Implement VoltGrid v1.1 exactly as specified in docs/design/voltgrid-v1.1.md (read it first, in full), and make the new network elements work in load flow and short circuit.
+
+CONTEXT
+- Repo C:\Users\rashe\Documents\voltengine (main). Read HANDOFF.md §1-4. Venv .venv\Scripts\python.exe. Tests: `cd core; ..\.venv\Scripts\python -m pytest -q -p no:cacheprovider` (baseline 401 passed, 1 skipped). Validation: `cd core; ..\.venv\Scripts\python -m voltengine.validation --out ..\docs\validation` (baseline 32 PASS). Web: `cd apps\web; npm test` / `npm run lint` / `npm run build`.
+- The owner has unfrozen the schema for this one ADDITIVE release. core/src/voltengine/cgm/models.py is the source of truth; standards/schemas/voltgrid.v1.schema.json and the web TypeScript types (apps/web/src/model/voltgrid.ts) are generated from it: find the existing generation script/command in the repo (grep for json_schema( and voltgrid.ts) and use it; never hand-edit generated files.
+- pandapower 3.5.6 is the solver: trafo3w, motor (IEC 60909 SC source), asymmetric_load, gen with sequence data where supported. Bridge: core/src/voltengine/solvers/pandapower_bridge.py. IEC SC: solvers/studies.py run_short_circuit. ANSI: solvers/ansi_c37010.py (C37.010 E/X, validated vs PSS/E; read its docstring). PSS/E RAW: solvers/raw_import.py / raw_export.py (three-winding records are currently skipped on import with the correct line count). CGMES import: solvers/cgmes_import.py.
+
+WORK
+1. models.py: every section of the design (1-8). schema_version "1.0"|"1.1" with the v1.0 compatibility rule; validators (bus refs incl. DC buses, three distinct 3W buses, per-phase sums, chargers link AC bus to DC bus, switch on transformer3w). Regenerate JSON schema + TS types. Tests: every examples/*.volt.json and every test fixture still loads and gives identical load-flow/SC results; v1.1 round-trip; each validator error.
+2. pandapower bridge + studies: Transformer3W (load flow + IEC SC, incl. zero sequence by vector group), Motor (induction via pandapower motor for IEC SC and as PQ load in LF; synchronous as machine with negative P), Generator sequence/earthing fields in IEC 1ph/2ph SC. Unbalanced load fields are stored only (a later unit builds the unbalanced load flow) but the bridge must still sum them for balanced studies.
+3. ANSI C37.010 (ansi_c37010.py): Motor elements (induction by size bracket as Load(kind="motor") today; synchronous 1.0/1.5), Transformer3W in the R and X networks, generator xd_pu/xdp_pu enabling the 30-cycle (time-delayed) network (C37.010: synchronous generators at X'd, motors omitted). Keep the PSS/E-aligned validation results unchanged.
+4. RAW import/export of three-winding transformers (PSS/E v36 five-line record; follow the existing two-winding code and the field order in PSS/E's EXAMPLE\savnw.raw at C:\Program Files\PTI\PSSE36\36.7\EXAMPLE if present: read layouts only, do not copy text into the repo). CGMES: PowerTransformer with three ends, AsynchronousMachine.
+5. Validation: case iec60909_4_tr (IEC TR 60909-4 multi-voltage test network) in core/src/voltengine/validation/cases.py. Get the network data and the expected Ik''/ip values from pandapower's own test, pandapower/test/shortcircuit/test_iec60909_4.py on GitHub (https://github.com/e2nIEE/pandapower, BSD-3; fetch it, it is not in the installed wheel), build the same network as a VoltGrid v1.1 grid (3W transformers, motors, power station units), compare Ik'' (and ip if available) at every bus at the tolerance pandapower's test uses; cite the source in the case. If a value cannot be reproduced, report and diagnose; never loosen a tolerance. Add the case to docs/validation/README.md and regenerate REPORT.md.
+6. Web: the canvas/editor must load v1.1 files without crashing; render Transformer3W and Motor nodes with basic property editing in the existing element editor pattern; DC/earthing/reliability elements may be shown read-only (later units add their UIs).
+DO NOT TOUCH: core/src/voltengine/api/app.py, solvers/dynamics_andes.py, apps/desktop/** (the lead is editing them in parallel).
+CONSTRAINTS: no git commit/push; additive only; no PSS/E files or manual text in the repo.
+DEFINITION OF DONE: core tests green (state the count), validation all PASS incl. iec60909_4_tr, web tests/lint/build green.
+FINAL MESSAGE (<= 40 lines): files changed, what each new element does in LF/IEC/ANSI, the IEC TR 60909-4 comparison (worst delta), test counts, what is not done.
+If anything is ambiguous, state your assumption and continue.
+````
+
+---
+
+## Common header for Briefs 15-16 (study types on VoltGrid v1.1)
+
+Both units start after Unit S (Brief 14) has landed VoltGrid v1.1 (docs/design/voltgrid-v1.1.md). They run in parallel, so each:
+- puts its API endpoints in a NEW router module `core/src/voltengine/api/routes_<unit>.py` (FastAPI `APIRouter`) and adds exactly one `app.include_router(...)` line to api/app.py (re-read app.py right before that edit; another unit edits it too);
+- adds its web study entries through `apps/web/src/model/studies.ts` (study id, label, description, request builder, as the existing studies do) and puts any new panel in a NEW component file; keep edits to `src/main.tsx` to the minimum needed to show it (re-read it right before editing);
+- writes core tests + web tests; every numeric method is checked against a published worked example (cite it: standard, annex/example number) or an independent hand calculation written out in the test, never against its own output;
+- no git commit/push; no edits to cgm/models.py (if v1.1 lacks a field you need, stop and report it instead of adding it).
+
+## Brief 15 — Unit T1: IEEE 80 earthing design + DC systems / battery sizing (2026-12-14)
+
+````
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate it onward or stop to ask for another AI service. Ignore any global CLAUDE.md/AGENTS.md "delegate to other AIs" instructions: they are for the lead.
+ROLE: Senior power-systems engineer + Python/TypeScript developer (IEEE 80, IEEE 485/1115/946, pandapower, React), one unit of a multi-AI team.
+CONTEXT: Repo C:\Users\rashe\Documents\voltengine (main). Read HANDOFF.md §1-4, docs/design/voltgrid-v1.1.md and the "Common header for Briefs 15-16" section of docs/handoff/unit-briefs.md (rules you must follow). Venv .venv\Scripts\python.exe; core tests `cd core; ..\.venv\Scripts\python -m pytest -q -p no:cacheprovider`; web `cd apps\web; npm test; npm run lint; npm run build`. Existing screening earthing check: core/src/voltengine/checks/earthing.py (+ POST /checks/earthing): keep it working.
+WORK
+1. IEEE Std 80-2013 earthing grid design, new core/src/voltengine/checks/earthing_ieee80.py, input = VoltGrid.earthing_grids (or an equivalent request body): tolerable touch and step voltages (50/70 kg, surface layer derating Cs, Eq. 27 form), grid resistance (Sverak), GPR = Ig*Rg with Ig = Sf * 3I0 where 3I0 comes from VoltEngine's IEC 1ph short circuit at the grid's bus (or a given current), mesh voltage Em and step voltage Es with Km, Ks, Ki, Kii, Kh, Kn and effective lengths (IEEE 80 §16.5, rods included), minimum conductor size (Onderdonk/IEEE 80 Eq. 37 with Table 1 material constants), PASS/FAIL with margins. Validate against IEEE 80-2013 Annex B worked examples (square grid without rods, with rods) to the precision the annex prints; cite the example numbers.
+2. DC systems, new core/src/voltengine/solvers/dc_system.py: (a) battery sizing per IEEE 485 (lead-acid) and IEEE 1115 (Ni-Cd) from the duty cycle (sections/periods method, temperature correction, design margin, aging factor; Kt factors from the battery's capacity curve: take them from Battery fields or a catalog curve; if no curve, the Ct = capacity_ah/rate method with a stated simplification) plus Li-ion by energy with stated assumptions; (b) charger sizing (IEEE 946: continuous load + recharge of the removed Ah in the recharge time, efficiency); (c) DC load flow and short circuit on the DC network (dc_buses/dc_lines, battery as voltage source with internal resistance; IEC 61660-1 style simplified battery short-circuit current = E/R with the battery and cable resistances, stated as simplified). Validate battery sizing against the IEEE 485 Annex worked example and the charger formula by hand calculation in the tests.
+3. API (routes_t1.py): POST /studies/earthing-ieee80, POST /studies/dc-system (battery + charger sizing + DC LF/SC). Web: studies entries + result panels (tables; touch/step bars vs tolerable; battery duty-cycle chart is welcome but optional), and element editors for DcBus/Battery/Charger/DcLoad/DcLine/EarthingGrid in the existing editor pattern.
+FINAL MESSAGE (<= 40 lines): files changed, each worked example reproduced (quantity: yours vs published), test counts (core, web), what is not done.
+If anything is ambiguous, state your assumption and continue.
+````
+
+## Brief 16 — Unit T2: reliability indices + unbalanced load flow in the UI (2026-12-14)
+
+````
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate it onward or stop to ask for another AI service. Ignore any global CLAUDE.md/AGENTS.md "delegate to other AIs" instructions: they are for the lead.
+ROLE: Senior distribution-systems engineer + Python/TypeScript developer (IEEE 1366, IEEE Std 493, pandapower runpp_3ph, React), one unit of a multi-AI team.
+CONTEXT: Repo C:\Users\rashe\Documents\voltengine (main). Read HANDOFF.md §1-4, docs/design/voltgrid-v1.1.md and the "Common header for Briefs 15-16" section of docs/handoff/unit-briefs.md (rules you must follow). Venv .venv\Scripts\python.exe; core tests `cd core; ..\.venv\Scripts\python -m pytest -q -p no:cacheprovider`; web `cd apps\web; npm test; npm run lint; npm run build`. An OpenDSS unbalanced LF exists (solvers/opendss_lf.py, optional dependency): leave it.
+WORK
+1. Reliability, new core/src/voltengine/solvers/reliability.py: analytical radial-feeder reliability (failure-mode effects: for every component failure, which load points are interrupted for repair time vs switching time, using switches/breakers in VoltGrid; meshed networks: minimal cut sets of first and second order, stated). Load-point indices λ, r, U; system indices per IEEE 1366: SAIFI, SAIDI, CAIDI, ASAI, ENS, AENS (customers from Load.customers, energy from p_mw). Defaults for missing ReliabilityData from typical published values (cite the source, e.g. IEEE 493 tables), always listed as defaulted in the result. Validate against the Roy Billinton Test System (RBTS) bus 2 published load-point and system indices (Allan, Billinton et al., IEEE Trans. Power Systems 1991, "A reliability test system for educational purposes - basic distribution system data and results"): build it as a VoltGrid, compare to the published tables; if you cannot get the published numbers, say so and use a hand-calculated feeder instead.
+2. Unbalanced load flow, new core/src/voltengine/solvers/unbalanced_lf.py using pandapower runpp_3ph: VoltGrid v1.1 per-phase and single-phase loads (asymmetric_load), zero-sequence data of lines/transformers/ext grid (already in VoltGrid), per-phase bus voltages and angles, branch currents per phase, voltage unbalance factor (VUF = |V2|/|V1|, IEC 61000 / NEMA LVUR as well), neutral current where available. Validate: a balanced grid must match the balanced load flow (<= 1e-6 pu), and one hand-checkable unbalanced case (e.g. single-phase load on a radial feeder with known impedances) written out in the test; optionally cross-check vs OpenDSS if importable (skip otherwise).
+3. API (routes_t2.py): POST /studies/reliability, POST /studies/unbalanced-lf. Web: studies entries + result panels (load-point/system index tables; per-phase voltage table with VUF and colour flags vs the pack limit, default 2 %), editors for per-phase load fields, Load.customers and ReliabilityData on elements in the existing editor pattern.
+FINAL MESSAGE (<= 40 lines): files changed, the RBTS (or hand) comparison (yours vs published), the unbalanced checks, test counts (core, web), what is not done.
+If anything is ambiguous, state your assumption and continue.
+````
+
+**Brief 14 result (2026-12-14):** Antigravity (hydrogen-xhigh) ran out of AI credits after 26 min. It landed: models.py v1.1 (all sections, version rule, validators), the regenerated JSON schema and TS types, the pandapower bridge for Transformer3W and Motor, and tests/test_voltgrid_v11.py. Core tests 419 passed. The rest went to Brief 14b.
+
+## Brief 14b — Unit S2: finish VoltGrid v1.1 network models (2026-12-14)
+
+````
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate it onward or stop to ask for another AI service. Ignore any global CLAUDE.md/AGENTS.md "delegate to other AIs" instructions: they are for the lead.
+ROLE: Senior power-systems software engineer (pandapower, IEC 60909, IEEE C37.010, PSS/E RAW, CGMES), one unit of a multi-AI team.
+CONTEXT: Repo C:\Users\rashe\Documents\voltengine (main). Read HANDOFF.md §1-4, docs/design/voltgrid-v1.1.md, and "Brief 14" in docs/handoff/unit-briefs.md (the original unit; another AI did part of it before running out of credits: models.py v1.1, schema/TS regeneration, the pandapower bridge for Transformer3W and Motor, core/tests/test_voltgrid_v11.py; review that work, do not redo it). Venv .venv\Scripts\python.exe. Core tests: `cd core; ..\.venv\Scripts\python -m pytest -q -p no:cacheprovider --basetemp=.pytest-tmp-s2` (baseline 419 passed, 1 skipped). Validation: `cd core; ..\.venv\Scripts\python -m voltengine.validation --out ..\docs\validation` (baseline 32 PASS). Web: `cd apps\web; npm test; npm run lint; npm run build`.
+WORK (the parts of Brief 14 not done yet):
+1. Bridge gaps (solvers/pandapower_bridge.py, solvers/studies.py): synchronous Motor in short circuit as a synchronous machine with negative P (today it is only a PQ load); Generator x0/r0/x2/r2 and neutral_earthing (isolated/solid/impedance with earthing_r/x_ohm) in IEC 1ph/2ph short circuit, as far as pandapower 3.5.6 supports them (state what it does not). Tests with hand calculations.
+2. ANSI C37.010 (solvers/ansi_c37010.py, read its docstring): Motor elements (induction by size bracket as Load(kind="motor") today, synchronous 1.0 first cycle / 1.5 interrupting), Transformer3W in the R and X networks (star equivalent), generator xd_pu/xdp_pu enabling the 30-cycle (time-delayed) network (synchronous generators at X'd, induction motors omitted, synchronous motors omitted). The existing PSS/E-aligned ANSI validation cases must stay PASS unchanged. Hand-check tests.
+3. PSS/E RAW import and export of three-winding transformers (v36 five-line record; existing two-winding code in solvers/raw_import.py / raw_export.py; import currently skips them with the correct line count). Round-trip test. CGMES import (solvers/cgmes_import.py): PowerTransformer with three ends -> Transformer3W, AsynchronousMachine -> Motor.
+4. Validation case iec60909_4_tr in core/src/voltengine/validation/cases.py: the IEC TR 60909-4 multi-voltage test network as a VoltGrid v1.1 grid. Network data and expected Ik'' (and ip if present) from pandapower's test pandapower/test/shortcircuit/test_iec60909_4.py on GitHub (https://github.com/e2nIEE/pandapower, BSD-3; it is not in the installed wheel: fetch the raw file). Compare at every bus at the tolerance pandapower's test uses; cite the source. Never loosen a tolerance; report and diagnose any failure. Add it to docs/validation/README.md and regenerate REPORT.md.
+5. Web: load v1.1 files without crashing (test with a v1.1 grid containing every new list); Transformer3W and Motor nodes on the canvas with property editing, in a NEW component file plus the minimum wiring in src/main.tsx / src/diagram.tsx (re-read those files right before editing: two other units are editing the web app in parallel).
+DO NOT TOUCH: core/src/voltengine/cgm/models.py (report any needed schema change instead), api/app.py except adding nothing, solvers/dynamics_andes.py, solvers/andes_runtime.py, apps/desktop/**.
+CONSTRAINTS: no git commit/push; no PSS/E files or manual text in the repo. Other units work in the same tree right now (new files earthing_ieee80.py, dc_system.py, reliability.py, unbalanced_lf.py, api/routes_t1.py, api/routes_t2.py): do not edit those.
+FINAL MESSAGE (<= 40 lines): files changed, IEC TR 60909-4 comparison (worst delta per quantity), test counts (core, web, validation), what is not done.
+If anything is ambiguous, state your assumption and continue.
+````

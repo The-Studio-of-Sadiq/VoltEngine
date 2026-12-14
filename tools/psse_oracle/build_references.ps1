@@ -11,7 +11,8 @@ core/src/voltengine/validation/references/.
 param(
     [string]$PssePython = "C:\Python314\python.exe",
     [string]$PsseRoot = "C:\Program Files\PTI\PSSE36\36.7",
-    [string]$OutDir = ""
+    [string]$OutDir = "",
+    [string[]]$Only = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,7 +42,9 @@ $PsseBins = @(
 $env:PATH = (($PsseBins -join ";") + ";" + $OrigPath)
 
 try {
-    & $VenvPython $BuildPy prepare --workdir $WorkDir
+    $PrepArgs = @($BuildPy, "prepare", "--workdir", $WorkDir)
+    if ($Only.Count -gt 0) { $PrepArgs += @("--only") + $Only }
+    & $VenvPython @PrepArgs
     if ($LASTEXITCODE -ne 0) { throw "build_references.py prepare failed" }
 
     $Manifest = Get-Content (Join-Path $WorkDir "manifest.json") -Raw | ConvertFrom-Json
@@ -61,6 +64,9 @@ try {
         $RunArgs = @($PsseRunPy, $InputFile, $Task.lf_json)
         if ($Task.use_raw_in) {
             $RunArgs += "--raw-in"
+        }
+        if ($Task.no_flat) {
+            $RunArgs += "--no-flat"
         }
         if ($Task.seq_path) {
             $RunArgs += @("--seq", $Task.seq_path)

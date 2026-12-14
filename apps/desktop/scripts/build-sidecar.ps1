@@ -72,6 +72,7 @@ $PyArgs = @(
     "--exclude-module", "pytest"
     "--exclude-module", "_pytest"
     "--exclude-module", "pypsa"
+    "--exclude-module", "andes"
     "--exclude-module", "linopy"
     "--exclude-module", "geopandas"
     "--exclude-module", "plotly"

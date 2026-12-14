@@ -68,6 +68,7 @@ def main() -> int:
     parser.add_argument("--ansi-cpt", type=float, default=0.05, help="ANSI contact parting time in seconds (default 0.05 = 3 cycles at 60 Hz)")
     parser.add_argument("--ansi-decrement", choices=("local", "remote"), default="local", help="local = ac+dc decrement (ANSI tables 1-2); remote = dc only (table 3)")
     parser.add_argument("--ansi-basis", choices=("total", "symmetrical"), default="total", help="Breaker rating basis")
+    parser.add_argument("--no-flat", action="store_true", help="Start FNSL from the RAW bus voltages/angles instead of a flat start (needed across large three-winding phase shifts)")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
     args = parser.parse_args()
 
@@ -93,7 +94,7 @@ def main() -> int:
         ierr = psspy.case(case_name)
         checks.append(("case", ierr))
 
-    ierr = psspy.fnsl([0, 0, 0, 1, 1, 1, 0])
+    ierr = psspy.fnsl([0, 0, 0, 1, 1, 0 if args.no_flat else 1, 0])
     checks.append(("fnsl", ierr))
 
     ierr, numbers = psspy.abusint(-1, 1, "NUMBER")

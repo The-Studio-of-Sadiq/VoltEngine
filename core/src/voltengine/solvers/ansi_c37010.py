@@ -17,6 +17,13 @@ variant for buses <= 1.0 kV:
    ``R = X / 80`` (external grids, synchronous generators), matching PSS/E.
 2. **First-cycle (momentary) and interrupting networks with C37.010 multipliers**:
    - Synchronous generators: ``1.0 * X''d`` in both momentary and interrupting.
+   - Synchronous motors (``Motor(kind="synchronous")``, ``xdss_pu`` required):
+     ``1.0 * X''d`` first cycle, ``1.5 * X''d`` interrupting; they count as
+     machines (local or remote by the NACD rule below).
+   - Induction motors from ``Motor(kind="induction")`` (VoltGrid v1.1):
+     ``S = pn_mech / (efficiency * cos_phi)``, ``X'' = 1 / lrc_pu`` on ``S``,
+     ``hp`` from ``pn_mech_mw`` (or ``hp_override``), ``X/R = 1 / rx`` when
+     ``rx`` is given, else the size default below; same size brackets as below.
    - Induction motors from ``Load(kind="motor")``:
      - ``S = sqrt(P^2 + Q^2)`` (if ``Q == 0``, ``S = |P| / 0.85``; recorded).
      - ``hp`` derived from ``|P_mw| * 1000 * 0.92 / 0.746`` (assuming 0.92
@@ -62,9 +69,14 @@ variant for buses <= 1.0 kV:
      generators and motors isolated in zero sequence).
 
 **What is NOT covered (documented limitations):**
-- No 30-cycle time-delayed network (``VoltGrid`` ``Generator`` carries ``xdss_pu``
-  only, without transient ``X'd`` or synchronous ``Xd`` reactances).
-- No synchronous motors (``Load(kind="motor")`` models induction motors only).
+- 30-cycle (time-delayed) network: synchronous generators at ``X'd``
+  (``xdp_pu``; ``xdss_pu`` with a message when missing), all motors omitted,
+  external grids unchanged; reported as ``delayed_sym_ka`` / ``delayed_xr``.
+- Three-winding transformers: the star equivalent of the three pair
+  impedances (each on its own smaller winding base) with the star node
+  eliminated exactly (Kron reduction) in the R, X and complex networks; taps of
+  three-winding transformers are ignored (nominal ratio). They carry no zero
+  sequence path in the SLG calculation yet (a message says so).
 - No line-to-line (2ph) ANSI calculation (use IEC 60909 for 2ph faults).
 - Loads (other than ``kind="motor"``), line charging, fixed shunts, and
   transformer phase shifts are zeroed per ANSI C37.010.
@@ -75,14 +87,14 @@ from __future__ import annotations
 import math
 import re
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 import numpy as np
 
 from voltengine.solvers.ansi_mf_curves import MF_CPT_CYCLES, MF_CURVES, MF_XR
 
-from voltengine.cgm.models import Load, VoltGrid
+from voltengine.cgm.models import Load, Motor, VoltGrid
 
 _BASE_MVA = 100.0
 _LV_MAX_KV = 1.0
@@ -225,6 +237,9 @@ class AnsiBusResult:
     ith_ka: float
     r0_pu: float | None = None
     x0_pu: float | None = None
+    # 30-cycle (time-delayed) network, 3ph only: generators at X'd, motors omitted.
+    delayed_sym_ka: float | None = None
+    delayed_xr: float | None = None
 
 
 @dataclass
@@ -398,6 +413,22 @@ def _stamp_branch_cpx(mat: np.ndarray, ia: int, ib: int, z_pu: complex, t1: floa
     mat[ib, ia] -= y / (t1 * t2)
 
 
+def _stamp_star_kron(mat: np.ndarray, pos: list[int], z_star: list) -> None:
+    """Stamp a three-branch star (impedances to an internal node) with the node eliminated.
+
+    Exact for each network separately (R-only, X-only, complex). A star branch
+    of zero impedance would make that winding's bus the star node itself; it is
+    given 1e-9 pu instead.
+    """
+    y = [1.0 / (z if abs(z) > 1e-9 else 1e-9) for z in z_star]
+    y_sum = y[0] + y[1] + y[2]
+    if abs(y_sum) < 1e-15:
+        return
+    for a in range(3):
+        for b in range(3):
+            mat[pos[a], pos[b]] += (y[a] if a == b else 0.0) - y[a] * y[b] / y_sum
+
+
 def _invert_real(mat: np.ndarray) -> np.ndarray:
     try:
         return np.linalg.inv(mat)
@@ -410,6 +441,49 @@ def _invert_cpx(mat: np.ndarray) -> np.ndarray:
         return np.linalg.inv(mat)
     except np.linalg.LinAlgError:
         return np.linalg.pinv(mat)
+
+
+def _motor_s_mva(motor: Motor) -> float:
+    """Rated input apparent power of a v1.1 Motor: P_mech / (efficiency * cos_phi)."""
+    return float(motor.pn_mech_mw) / (float(motor.efficiency_percent) / 100.0) / float(motor.cos_phi)
+
+
+def _parse_motor_element(motor: Motor) -> tuple[AnsiMotorContribution | None, list[str]]:
+    """C37.010 size-bracket model for an induction ``Motor`` element (VoltGrid v1.1)."""
+    assumptions: list[str] = []
+    s_mva = _motor_s_mva(motor)
+    if motor.hp_override is not None:
+        hp = float(motor.hp_override)
+    else:
+        hp = float(motor.pn_mech_mw) * 1000.0 / _HP_KW
+    lrc = float(motor.lrc_pu)
+    if motor.rx is not None and motor.rx > 0.0:
+        xr = 1.0 / float(motor.rx)
+    else:
+        xr = _motor_default_xr(hp)
+        assumptions.append(f"motor {motor.id}: X/R={xr:g} default for {hp:.0f} hp (rx not given)")
+    x_sub_100 = (1.0 / lrc) * (_BASE_MVA / s_mva)
+    if hp > 1000.0:
+        bracket, k1, k_int = ">1000 hp", 1.0, 1.5
+    elif hp >= 50.0:
+        bracket, k1, k_int = "50-1000 hp", 1.2, 3.0
+    else:
+        bracket, k1, k_int = "<50 hp", 1.67, None
+    return (
+        AnsiMotorContribution(
+            load_id=motor.id,
+            bus=motor.bus,
+            hp=hp,
+            s_mva=s_mva,
+            lrc=lrc,
+            xr=xr,
+            bracket=bracket,
+            x_first_cycle_pu=k1 * x_sub_100,
+            x_interrupting_pu=(k_int * x_sub_100) if k_int is not None else None,
+            assumptions=tuple(assumptions),
+        ),
+        assumptions,
+    )
 
 
 def _min_trafo_distances(
@@ -430,6 +504,12 @@ def _min_trafo_distances(
             if trafo.hv_bus in adj and trafo.lv_bus in adj:
                 adj[trafo.hv_bus].append((trafo.lv_bus, 1))
                 adj[trafo.lv_bus].append((trafo.hv_bus, 1))
+    for t3 in grid.transformers3w:
+        if t3.in_service and ("transformer3w", t3.id) not in opened:
+            for a, b in ((t3.hv_bus, t3.mv_bus), (t3.hv_bus, t3.lv_bus), (t3.mv_bus, t3.lv_bus)):
+                if a in adj and b in adj:
+                    adj[a].append((b, 1))
+                    adj[b].append((a, 1))
 
     dist: dict[str, int] = {source_bus: 0}
     dq: deque[str] = deque([source_bus])
@@ -462,7 +542,7 @@ def _build_duty_networks(
     case: str,
     keep_bus_ids: list[str],
     motors: list[AnsiMotorContribution],
-    duty: Literal["first_cycle", "interrupting"],
+    duty: Literal["first_cycle", "interrupting", "time_delayed"],
     branch_xr_default: float,
     machine_xr_default: float,
     need_cpx: bool,
@@ -516,6 +596,44 @@ def _build_duty_networks(
         if yc is not None:
             _stamp_branch_cpx(yc, ia, ib, complex(r_pu, x_pu), t1=t1, t2=t2)
 
+    # Three-winding transformers are represented as the standard star network.
+    # Pair impedances are converted from each pair's smaller-winding MVA base
+    # to the common system base before Z_h=(Z_hm+Z_hl-Z_ml)/2, etc.
+    for trafo in grid.transformers3w:
+        if not trafo.in_service or ("transformer3w", trafo.id) in opened:
+            continue
+        buses = (trafo.hv_bus, trafo.mv_bus, trafo.lv_bus)
+        if any(bus not in idx for bus in buses):
+            continue
+        ratings = (trafo.sn_hv_mva, trafo.sn_mv_mva, trafo.sn_lv_mva)
+        pairs = (
+            (0, 1, trafo.vkr_hv_percent, trafo.vk_hv_percent),
+            (1, 2, trafo.vkr_mv_percent, trafo.vk_mv_percent),
+            (0, 2, trafo.vkr_lv_percent, trafo.vk_lv_percent),
+        )
+        z_pairs: dict[tuple[int, int], complex] = {}
+        for a, b, r_pct, z_pct in pairs:
+            pair_base = min(float(ratings[a]), float(ratings[b]))
+            scale = _BASE_MVA / pair_base
+            r = float(r_pct) / 100.0 * scale
+            x = math.sqrt(max(float(z_pct) ** 2 - float(r_pct) ** 2, 0.0)) / 100.0 * scale
+            z_pairs[(a, b)] = complex(r, x)
+        z_h = (z_pairs[(0, 1)] + z_pairs[(0, 2)] - z_pairs[(1, 2)]) / 2.0
+        z_m = (z_pairs[(0, 1)] + z_pairs[(1, 2)] - z_pairs[(0, 2)]) / 2.0
+        z_l = (z_pairs[(0, 2)] + z_pairs[(1, 2)] - z_pairs[(0, 1)]) / 2.0
+        star = []
+        for z in (z_h, z_m, z_l):
+            r_s, x_s = z.real, z.imag
+            if r_s <= 0.0 and x_s > 0.0 and branch_xr_default > 0.0:
+                r_s = x_s / branch_xr_default
+            star.append((r_s, x_s))
+        pos3 = [idx[b] for b in buses]
+        # Eliminate the star node exactly: Y_ij = y_i*delta_ij - y_i*y_j / sum(y).
+        _stamp_star_kron(gr, pos3, [r for r, _ in star])
+        _stamp_star_kron(bx, pos3, [x for _, x in star])
+        if yc is not None:
+            _stamp_star_kron(yc, pos3, [complex(r, x) for r, x in star])
+
     sources: list[tuple[str, str, float]] = []
 
     def add_shunt_source(bus_id: str, kind: str, r_pu: float, x_pu: float) -> None:
@@ -548,14 +666,38 @@ def _build_duty_networks(
     for gen in grid.generators:
         if not gen.in_service or gen.bus not in idx or gen.xdss_pu is None:
             continue
-        # C37.010: 1.0 * X''d for synchronous generators in both first-cycle and interrupting networks.
-        x_pu = float(gen.xdss_pu) * _BASE_MVA / float(gen.sn_mva)
+        # C37.010: 1.0 * X''d in the first-cycle and interrupting networks;
+        # the 30-cycle (time-delayed) network uses X'd (X''d when X'd is missing).
+        x_machine = float(gen.xdss_pu)
+        if duty == "time_delayed" and gen.xdp_pu is not None:
+            x_machine = float(gen.xdp_pu)
+        x_pu = x_machine * _BASE_MVA / float(gen.sn_mva)
         vn_g = float(gen.vn_kv) if gen.vn_kv is not None else vn[gen.bus]
         if gen.rdss_ohm and gen.rdss_ohm > 0.0:
             r_pu = float(gen.rdss_ohm) * _BASE_MVA / (vn_g * vn_g)
         else:
             r_pu = x_pu / machine_xr_default if machine_xr_default > 0.0 else 0.0
         add_shunt_source(gen.bus, "machine", r_pu, x_pu)
+
+    # Synchronous motors (v1.1): 1.0 X''d first cycle, 1.5 X''d interrupting,
+    # omitted from the 30-cycle network. They are machines for the NACD rule.
+    for smotor in grid.motors:
+        if (
+            duty == "time_delayed"
+            or not smotor.in_service
+            or smotor.kind != "synchronous"
+            or smotor.bus not in idx
+            or smotor.xdss_pu is None
+        ):
+            continue
+        s_rated = _motor_s_mva(smotor)
+        mult = 1.0 if duty == "first_cycle" else 1.5
+        x_pu = mult * float(smotor.xdss_pu) * _BASE_MVA / s_rated
+        if smotor.rx is not None and smotor.rx > 0.0:
+            r_pu = x_pu * float(smotor.rx)
+        else:
+            r_pu = x_pu / machine_xr_default if machine_xr_default > 0.0 else 0.0
+        add_shunt_source(smotor.bus, "machine", r_pu, x_pu)
 
     for sgen in grid.static_generators:
         if not sgen.in_service or sgen.bus not in idx or not sgen.sn_mva:
@@ -570,6 +712,8 @@ def _build_duty_networks(
         add_shunt_source(storage.bus, "inverter", 0.05 * x_pu, x_pu)
 
     for motor in motors:
+        if duty == "time_delayed":
+            break  # induction motors have decayed by 30 cycles
         x_pu = motor.x_first_cycle_pu if duty == "first_cycle" else motor.x_interrupting_pu
         if x_pu is None or motor.bus not in idx:
             continue
@@ -736,6 +880,10 @@ def _source_buses_and_reachable(grid: VoltGrid, case: str, include_motors: bool,
     for gen in grid.generators:
         if gen.in_service and gen.bus in bus_set and gen.xdss_pu is not None:
             source_buses.add(gen.bus)
+    if include_motors:
+        for smotor in grid.motors:
+            if smotor.in_service and smotor.kind == "synchronous" and smotor.bus in bus_set and smotor.xdss_pu is not None:
+                source_buses.add(smotor.bus)
     for sgen in grid.static_generators:
         if sgen.in_service and sgen.bus in bus_set and sgen.sn_mva:
             source_buses.add(sgen.bus)
@@ -762,6 +910,12 @@ def _source_buses_and_reachable(grid: VoltGrid, case: str, include_motors: bool,
             if trafo.hv_bus in adj and trafo.lv_bus in adj:
                 adj[trafo.hv_bus].add(trafo.lv_bus)
                 adj[trafo.lv_bus].add(trafo.hv_bus)
+    for trafo in grid.transformers3w:
+        if trafo.in_service and ("transformer3w", trafo.id) not in opened:
+            for a, b in ((trafo.hv_bus, trafo.mv_bus), (trafo.hv_bus, trafo.lv_bus), (trafo.mv_bus, trafo.lv_bus)):
+                if a in adj and b in adj:
+                    adj[a].add(b)
+                    adj[b].add(a)
 
     seen = set(source_buses)
     frontier = list(source_buses)
@@ -880,6 +1034,17 @@ def run_c37010_short_circuit(
                 motors.append(contrib)
                 result.motors.append(contrib)
                 result.assumptions.extend(m_assumptions)
+        for motor_el in grid.motors:
+            if not motor_el.in_service or motor_el.kind != "induction":
+                continue
+            contrib, m_assumptions = _parse_motor_element(motor_el)
+            if contrib is not None:
+                motors.append(contrib)
+                result.motors.append(contrib)
+                result.assumptions.extend(m_assumptions)
+        for smotor in grid.motors:
+            if smotor.in_service and smotor.kind == "synchronous" and smotor.xdss_pu is None:
+                result.messages.append(f"Synchronous motor {smotor.id} has no xdss_pu: left out of the ANSI networks.")
 
     bus_ids, reachable, errors = _source_buses_and_reachable(grid, case, include_motors, motors)
     if errors:
@@ -906,6 +1071,21 @@ def run_c37010_short_circuit(
     net_int = _build_duty_networks(
         grid, case, keep, motors, "interrupting", branch_xr_default, machine_xr_default, need_cpx
     )
+
+    net_delayed = None
+    if fault == "3ph":
+        net_delayed = _build_duty_networks(
+            grid, case, keep, motors, "time_delayed", branch_xr_default, machine_xr_default, need_cpx
+        )
+        no_xdp = [g.id for g in grid.generators if g.in_service and g.xdss_pu is not None and g.xdp_pu is None]
+        if no_xdp:
+            result.messages.append(
+                f"30-cycle network: generators without xdp_pu use x''d (understates the decay): {no_xdp}"
+            )
+    if grid.transformers3w and fault == "1ph":
+        result.messages.append(
+            "Three-winding transformers carry no zero-sequence path in the ANSI SLG calculation yet."
+        )
 
     z0_map: dict[str, tuple[float, float]] = {}
     z0_reachable: set[str] = set()
@@ -1088,6 +1268,21 @@ def run_c37010_short_circuit(
             r0_pu=r0_out,
             x0_pu=x0_out,
         )
+        if net_delayed is not None:
+            r_d = float(net_delayed.r_bus[pos, pos])
+            x_d = float(net_delayed.x_bus[pos, pos])
+            if x_d > 0.0:
+                if impedance_method == "e_over_x":
+                    i_d = e_pu * i_base_ka / x_d
+                elif impedance_method == "e_over_z" or net_delayed.z_bus_cpx is None:
+                    i_d = e_pu * i_base_ka / math.hypot(r_d, x_d)
+                else:
+                    i_d = e_pu * i_base_ka / abs(net_delayed.z_bus_cpx[pos, pos])
+                result.buses[bus_id] = replace(
+                    result.buses[bus_id],
+                    delayed_sym_ka=i_d,
+                    delayed_xr=(x_d / r_d) if r_d > 1e-12 else float("inf"),
+                )
 
     result.converged = bool(result.buses)
     result.messages.append(

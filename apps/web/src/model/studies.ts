@@ -30,12 +30,16 @@ export type StudyActionId =
   | "scale_loads"
   | "line_constants"
   | "opendss_lf"
+  | "reliability"
+  | "unbalanced_lf"
   | "dynamics_andes"
   | "ieee519"
   | "pypsa_der"
   | "hosting_capacity"
   | "scopf"
-  | "explain";
+  | "explain"
+  | "earthing_ieee80"
+  | "dc_system";
 
 export type StudyAction = { id: StudyActionId; label: string; description: string };
 
@@ -59,12 +63,16 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
   { id: "line_constants", label: "Line constants", description: "Per-km R/X/C from overhead geometry or coaxial cable geometry" },
   { id: "opendss_lf", label: "OpenDSS unbalanced LF", description: "Three-phase unbalanced load flow (OpenDSS)" },
+  { id: "reliability", label: "Distribution reliability", description: "Load-point FMECA and IEEE 1366 system indices" },
+  { id: "unbalanced_lf", label: "Unbalanced load flow", description: "Per-phase voltages, currents and VUF (2% default limit)" },
   { id: "dynamics_andes", label: "ANDES stability", description: "ANDES RMS transient stability for a fault at the target bus" },
   { id: "ieee519", label: "IEEE 519 check", description: "Harmonic-current limits at the target bus from Isc/IL (default 5th/7th/11th)" },
   { id: "pypsa_der", label: "DER/BESS dispatch (8760 h)", description: "PyPSA hourly DER + storage dispatch optimisation over a full year (synthesised profiles)" },
   { id: "hosting_capacity", label: "PV hosting capacity", description: "Additional PV (MW) the target bus can host before overload/curtailment (168 h representative week)" },
   { id: "scopf", label: "SCOPF (N-1 secure OPF)", description: "Base OPF + N-1 screening + corrective redispatch until secure (heuristic loop)" },
   { id: "explain", label: "Explain issues", description: "Rule-based explanation of violations and non-convergence (English; Bangla via API)" },
+  { id: "earthing_ieee80", label: "IEEE 80 earthing", description: "Mesh/step safety, grid resistance, GPR and conductor sizing" },
+  { id: "dc_system", label: "DC system sizing", description: "Battery duty sizing, charger sizing, DC voltage drop and fault current" },
 ];
 
 export type LineConstantsForm = {
@@ -247,6 +255,10 @@ export function buildStudyRequest(
       };
     case "opendss_lf":
       return { endpoint: "/studies/opendss", body: { grid, phases: "ABC" } };
+    case "reliability":
+      return { endpoint: "/studies/reliability", body: { grid } };
+    case "unbalanced_lf":
+      return { endpoint: "/studies/unbalanced-lf", body: { grid, vuf_limit_percent: 2.0 } };
     case "dynamics_andes":
       return {
         endpoint: "/studies/dynamics-andes",
@@ -296,6 +308,10 @@ export function buildStudyRequest(
       return { endpoint: "/studies/scop-f", body: { grid, pack_id: packId } };
     case "explain":
       return { endpoint: "/checks/explain", body: { grid, pack_id: packId, lang: "en" } };
+    case "earthing_ieee80":
+      return { endpoint: "/studies/earthing-ieee80", body: { grid } };
+    case "dc_system":
+      return { endpoint: "/studies/dc-system", body: { grid, recharge_hours: 8 } };
   }
 }
 
@@ -317,6 +333,15 @@ function fmt(value: unknown, digits = 2): string {
 export function summarizeAnalysis(action: string, payload: unknown): string[] {
   const body = rec(payload);
   switch (action) {
+    case "reliability": {
+      const points = rec(body.load_points);
+      return [`IEEE 1366: SAIFI ${fmt(body.saifi, 4)} interruptions/customer-year · SAIDI ${fmt(body.saidi, 3)} h/customer-year · CAIDI ${fmt(body.caidi, 2)} h.`, `ASAI ${fmt(num(body.asai) != null ? num(body.asai)! * 100 : null, 5)}% · ENS ${fmt(body.ens_mwh, 4)} MWh/year · AENS ${fmt(body.aens_mwh, 5)} MWh/customer-year.`, `${Object.keys(points).length} load point(s); ${Array.isArray(body.defaulted_elements) ? body.defaulted_elements.length : 0} defaulted reliability field(s).`, String(body.method ?? "")];
+    }
+    case "unbalanced_lf": {
+      const buses = Object.values(rec(body.buses)).map(rec);
+      const worst = buses.reduce((m, b) => Math.max(m, num(b.vuf_percent) ?? 0), 0);
+      return [`Three-phase load flow ${body.converged ? "converged" : "did not converge"} using ${String(body.solver ?? "pandapower runpp_3ph")} · ${buses.length} bus(es).`, `Worst VUF ${fmt(worst, 3)}% (limit ${fmt(body.vuf_limit_percent ?? 2)}%); ${buses.filter((b) => b.vuf_exceeds_limit).length} bus(es) over limit.`, String(body.messages instanceof Array ? body.messages.join(" ") : "")];
+    }
     case "check_model": {
       const violations = Array.isArray(body.violations) ? body.violations : [];
       const lines = [`Model check: ${violations.length} violation(s).`];
@@ -325,6 +350,15 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         lines.push(`${String(item.severity ?? "info")} · ${String(item.element ?? "")} — ${String(item.message ?? "")}`);
       }
       return lines;
+    }
+    case "earthing_ieee80": {
+      const grids = rec(body.grids); const entries = Object.entries(grids);
+      const failures = entries.filter(([, v]) => rec(v).passed === false).length;
+      return [`IEEE 80: ${entries.length} grid(s), ${failures} failing safety/design check(s).`, ...entries.slice(0,5).map(([id,v]) => `${id}: mesh ${fmt(rec(v).em_v)} / touch ${fmt(rec(v).e_touch_tolerable_v)} V; step ${fmt(rec(v).es_v)} / limit ${fmt(rec(v).e_step_tolerable_v)} V.`)];
+    }
+    case "dc_system": {
+      const batteries = Object.entries(rec(body.batteries)); const chargers = Object.entries(rec(body.chargers));
+      return [`DC system: ${batteries.length} battery bank(s), ${chargers.length} charger(s).`, ...batteries.slice(0,4).map(([id,v]) => `${id}: required ${fmt(rec(v).required_ah)} Ah; installed ${fmt(rec(v).installed_ah)} Ah (${rec(v).passed ? "PASS" : "FAIL"}).`), ...chargers.slice(0,4).map(([id,v]) => `${id}: charger ${fmt(rec(v).required_a)} A required / ${fmt(rec(v).rated_a)} A rated.`)];
     }
     case "run_contingency": {
       const cases = Array.isArray(body.contingencies) ? body.contingencies : [];

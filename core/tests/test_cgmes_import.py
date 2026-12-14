@@ -42,3 +42,39 @@ def test_duplicate_ids():
     grid, report = parse_cgmes_text(text)
     ids = [b.id for b in grid.buses]
     assert len(ids) == len(set(ids))
+
+def _three_winding_cim() -> str:
+    """Fixture plus a 3rd bus (33 kV) and a 110/33/11 kV three-winding transformer."""
+    text = FIXTURE.read_text()
+    extra = """
+  <cim:BaseVoltage rdf:ID="_bv110"><cim:BaseVoltage.nominalVoltage>110</cim:BaseVoltage.nominalVoltage></cim:BaseVoltage>
+  <cim:BaseVoltage rdf:ID="_bv33"><cim:BaseVoltage.nominalVoltage>33</cim:BaseVoltage.nominalVoltage></cim:BaseVoltage>
+  <cim:TopologicalNode rdf:ID="_bus110"><cim:IdentifiedObject.name>HV110</cim:IdentifiedObject.name><cim:TopologicalNode.BaseVoltage rdf:resource="#_bv110"/></cim:TopologicalNode>
+  <cim:TopologicalNode rdf:ID="_bus33"><cim:IdentifiedObject.name>MV33</cim:IdentifiedObject.name><cim:TopologicalNode.BaseVoltage rdf:resource="#_bv33"/></cim:TopologicalNode>
+  <cim:PowerTransformer rdf:ID="_t3"><cim:IdentifiedObject.name>T3W</cim:IdentifiedObject.name></cim:PowerTransformer>
+  <cim:Terminal rdf:ID="_t3a"><cim:Terminal.ConductingEquipment rdf:resource="#_t3"/><cim:Terminal.TopologicalNode rdf:resource="#_bus110"/></cim:Terminal>
+  <cim:Terminal rdf:ID="_t3b"><cim:Terminal.ConductingEquipment rdf:resource="#_t3"/><cim:Terminal.TopologicalNode rdf:resource="#_bus33"/></cim:Terminal>
+  <cim:Terminal rdf:ID="_t3c"><cim:Terminal.ConductingEquipment rdf:resource="#_t3"/><cim:Terminal.TopologicalNode rdf:resource="#_bus1"/></cim:Terminal>
+  <cim:PowerTransformerEnd rdf:ID="_t3e1"><cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber><cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_t3"/><cim:PowerTransformerEnd.Terminal rdf:resource="#_t3a"/><cim:PowerTransformerEnd.ratedU>110</cim:PowerTransformerEnd.ratedU><cim:PowerTransformerEnd.ratedS>40</cim:PowerTransformerEnd.ratedS><cim:PowerTransformerEnd.r>0.5</cim:PowerTransformerEnd.r><cim:PowerTransformerEnd.x>20</cim:PowerTransformerEnd.x></cim:PowerTransformerEnd>
+  <cim:PowerTransformerEnd rdf:ID="_t3e2"><cim:PowerTransformerEnd.endNumber>2</cim:PowerTransformerEnd.endNumber><cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_t3"/><cim:PowerTransformerEnd.Terminal rdf:resource="#_t3b"/><cim:PowerTransformerEnd.ratedU>33</cim:PowerTransformerEnd.ratedU><cim:PowerTransformerEnd.ratedS>25</cim:PowerTransformerEnd.ratedS><cim:PowerTransformerEnd.r>0.05</cim:PowerTransformerEnd.r><cim:PowerTransformerEnd.x>1</cim:PowerTransformerEnd.x></cim:PowerTransformerEnd>
+  <cim:PowerTransformerEnd rdf:ID="_t3e3"><cim:PowerTransformerEnd.endNumber>3</cim:PowerTransformerEnd.endNumber><cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_t3"/><cim:PowerTransformerEnd.Terminal rdf:resource="#_t3c"/><cim:PowerTransformerEnd.ratedU>11</cim:PowerTransformerEnd.ratedU><cim:PowerTransformerEnd.ratedS>15</cim:PowerTransformerEnd.ratedS><cim:PowerTransformerEnd.r>0.01</cim:PowerTransformerEnd.r><cim:PowerTransformerEnd.x>0.4</cim:PowerTransformerEnd.x></cim:PowerTransformerEnd>
+"""
+    return text.replace("</rdf:RDF>", extra + "</rdf:RDF>")
+
+
+def test_three_winding_transformer_end_impedances_referred_per_end():
+    import math
+
+    grid, _report = parse_cgmes_text(_three_winding_cim())
+    assert len(grid.transformers3w) == 1
+    t3 = grid.transformers3w[0]
+    assert (t3.hv_bus, t3.mv_bus, t3.lv_bus) == ("bus-_bus110", "bus-_bus33", "bus-_bus1")
+    assert (t3.vn_hv_kv, t3.vn_mv_kv, t3.vn_lv_kv) == pytest.approx((110, 33, 11))
+    assert (t3.sn_hv_mva, t3.sn_mv_mva, t3.sn_lv_mva) == pytest.approx((40, 25, 15))
+    z = lambda r, x, u: complex(r, x) / (u * u)  # noqa: E731  per unit per MVA
+    zh, zm, zl = z(0.5, 20, 110), z(0.05, 1, 33), z(0.01, 0.4, 11)
+    assert t3.vk_hv_percent == pytest.approx(abs(zh + zm) * 25 * 100)
+    assert t3.vkr_hv_percent == pytest.approx((zh + zm).real * 25 * 100)
+    assert t3.vk_mv_percent == pytest.approx(abs(zm + zl) * 15 * 100)
+    assert t3.vk_lv_percent == pytest.approx(abs(zh + zl) * 15 * 100)
+    assert math.isfinite(t3.vk_lv_percent)

@@ -97,7 +97,9 @@ def run_load_flow(
 ) -> StudyResults:
     """Solve balanced AC load flow and key results by canonical element IDs."""
     started = time.perf_counter()
-    net, ids = to_pandapower(grid)
+    # Synchronous VoltGrid motors are represented as negative-P synchronous
+    # machines in IEC short-circuit mode; induction motors remain pp.motor.
+    net, ids = to_pandapower(grid, mode="short_circuit")
     results = StudyResults(
         study="load_flow",
         converged=False,
@@ -215,6 +217,13 @@ def run_short_circuit(
         )
     else:
         missing_z0 = _missing_zero_sequence(grid) if fault == "1ph" else []
+        if fault == "1ph":
+            earthed = [g.id for g in grid.generators if g.in_service and g.neutral_earthing != "isolated"]
+            if earthed:
+                results.messages.append(
+                    "IEC 1ph: generator neutral earthing is not modelled (treated as isolated, so the "
+                    f"earth-fault current is underestimated near): {', '.join(earthed)}"
+                )
         if missing_z0:
             results.messages.append(
                 "1ph short-circuit calculation requires zero-sequence data that is not specified: "

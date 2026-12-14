@@ -9,8 +9,36 @@ from pathlib import Path
 from voltengine.solvers.raw_export import grid_to_raw_text
 from voltengine.solvers.raw_import import load_raw_file, parse_raw_text
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
+from voltengine.cgm.models import Bus, Transformer3W, VoltGrid
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_three_winding_transformer_raw_roundtrip():
+    grid = VoltGrid(
+        id="raw-3w", buses=[Bus(id="bus-101", vn_kv=110), Bus(id="bus-102", vn_kv=20), Bus(id="bus-103", vn_kv=0.4)],
+        transformers3w=[Transformer3W(
+            id="t3", hv_bus="bus-101", mv_bus="bus-102", lv_bus="bus-103",
+            sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15,
+            vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=.4,
+            vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+            vkr_hv_percent=.4, vkr_mv_percent=.3, vkr_lv_percent=.5,
+            name="3W transformer",
+        )],
+    )
+    raw, notes = grid_to_raw_text(grid)
+    assert "BEGIN TRANSFORMER DATA" in raw
+    assert not notes
+    imported, info = parse_raw_text(raw)
+    assert len(imported.transformers3w) == 1
+    result = imported.transformers3w[0]
+    assert (result.hv_bus, result.mv_bus, result.lv_bus) == ("bus-101", "bus-102", "bus-103")
+    assert (result.sn_hv_mva, result.sn_mv_mva, result.sn_lv_mva) == pytest.approx((40, 25, 15))
+    # RAW values carry 6 significant figures
+    assert (result.vk_hv_percent, result.vk_mv_percent, result.vk_lv_percent) == pytest.approx((10, 8, 12), rel=1e-5)
+    assert (result.vkr_hv_percent, result.vkr_mv_percent, result.vkr_lv_percent) == pytest.approx((.4, .3, .5), rel=1e-5)
+    assert (result.vn_hv_kv, result.vn_mv_kv, result.vn_lv_kv) == pytest.approx((110, 20, .4))
+    assert (result.shift_mv_degree, result.shift_lv_degree) == pytest.approx((0.0, 150.0))
 
 
 def test_sequence_export_records_and_impedance_conversion():

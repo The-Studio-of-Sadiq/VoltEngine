@@ -247,7 +247,18 @@ Q
     assert trafo.hv_bus == "bus-2"
     assert trafo.lv_bus == "bus-4"
     assert trafo.sn_mva == pytest.approx(50.0)
-    assert any("three-winding record skipped" in w for w in info["warnings"])
+    # The five-line three-winding record is read (CZ=2: pu on each pair's SBASE;
+    # Sn from RATE1 100/50/50 MVA) and the next record still parses.
+    assert len(grid.transformers3w) == 1
+    t3 = grid.transformers3w[0]
+    assert (t3.hv_bus, t3.mv_bus, t3.lv_bus) == ("bus-1", "bus-2", "bus-3")
+    assert (t3.sn_hv_mva, t3.sn_mv_mva, t3.sn_lv_mva) == pytest.approx((100.0, 50.0, 50.0))
+    # pair 1-2: |0.002+j0.10| on SBASE 100, restated on min(100, 50) = 50 MVA
+    assert t3.vk_hv_percent == pytest.approx(math.hypot(0.002, 0.10) * 50 / 100 * 100)
+    assert t3.vkr_hv_percent == pytest.approx(0.002 * 50 / 100 * 100)
+    assert t3.vk_mv_percent == pytest.approx(math.hypot(0.002, 0.05) * 100)   # SBASE 50 = min(50, 50)
+    assert t3.vk_lv_percent == pytest.approx(math.hypot(0.002, 0.08) * 100)   # pair 3-1, SBASE 50
+    assert t3.shift_lv_degree == pytest.approx(150.0)  # ANG3 = -150
     assert not any("unknown bus" in w for w in info["warnings"])
 
 

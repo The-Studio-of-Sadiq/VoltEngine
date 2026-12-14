@@ -93,6 +93,43 @@ def _solved_voltages(grid: VoltGrid) -> dict[str, tuple[float, float]]:
     return out
 
 
+def _shift_start_angles(grid: VoltGrid, roots: dict[str, float]) -> dict[str, float]:
+    """Starting angle per bus that follows the transformer phase shifts from the slack.
+
+    PSS/E does not converge from all-zero angles across a large shift (a 150 deg
+    three-winding LV winding, tested on PSS/E 36.7), so unsolved exports start
+    each bus at the sum of the shifts on its path (LV lags HV by the shift).
+    """
+    adj: dict[str, list[tuple[str, float]]] = {}
+
+    def link(a: str, b: str, delta_b_minus_a: float) -> None:
+        adj.setdefault(a, []).append((b, delta_b_minus_a))
+        adj.setdefault(b, []).append((a, -delta_b_minus_a))
+
+    for ln in grid.lines:
+        if ln.in_service:
+            link(ln.from_bus, ln.to_bus, 0.0)
+    for t in grid.transformers:
+        if t.in_service:
+            link(t.hv_bus, t.lv_bus, -float(t.shift_degree))
+    for t3 in grid.transformers3w:
+        if t3.in_service:
+            link(t3.hv_bus, t3.mv_bus, -float(t3.shift_mv_degree))
+            link(t3.hv_bus, t3.lv_bus, -float(t3.shift_lv_degree))
+    for sw in grid.switches:
+        if sw.element_type == "bus" and sw.closed:
+            link(sw.bus, sw.element, 0.0)
+    ang = dict(roots)
+    stack = list(roots)
+    while stack:
+        u = stack.pop()
+        for v, d in adj.get(u, ()):
+            if v not in ang:
+                ang[v] = ((ang[u] + d + 180.0) % 360.0) - 180.0
+                stack.append(v)
+    return ang
+
+
 def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     """Export ``grid`` as PSS(R)E RAW v36 text; returns (text, notes)."""
     notes: list[str] = []
@@ -116,16 +153,22 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             "PSS/E allows one swing bus per area -- check areas"
         )
 
+    start_angles = _shift_start_angles(
+        grid,
+        {b: (float(ext_by_bus[b].va_degree) if b in ext_by_bus else 0.0) for b in sorted(slack_buses)},
+    )
+
     def bus_vm_va(bus_id: str) -> tuple[float, float]:
         if bus_id in solved:
             return solved[bus_id]
         ext = ext_by_bus.get(bus_id)
         if ext is not None:
             return float(ext.vm_pu), float(ext.va_degree)
+        va0 = start_angles.get(bus_id, 0.0)
         for gen in gens_by_bus.get(bus_id, []):
             if gen.in_service:
-                return float(gen.vm_pu), 0.0
-        return 1.0, 0.0
+                return float(gen.vm_pu), va0
+        return 1.0, va0
 
     def zone_of(bus) -> int:
         try:
@@ -338,6 +381,54 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         lines.append(f"{windv2:10.5f},{vn_lv:9.5f},  0.000")
         if par > 1:
             notes.append(f"transformer {trafo.id}: parallel={par} collapsed into one record")
+
+    for trafo in grid.transformers3w:
+        # PSS/E v36 three-winding record, five lines: I,J,K header (CW=2: winding
+        # voltages in kV; CZ=2: R/X in pu on each pair's SBASE), then R/X/SBASE for
+        # pairs 1-2, 2-3, 3-1, then one line per winding. VoltGrid pair vk/vkr are
+        # already on min(Sn_a, Sn_b), which is written as that pair's SBASE.
+        # Winding angles are relative to the star point: ANG1 = 0, ANG2 = -shift_mv,
+        # ANG3 = -shift_lv (MV/LV lag HV by their shift, as for two windings).
+        i, j, k = (numbers[trafo.hv_bus], numbers[trafo.mv_bus], numbers[trafo.lv_bus])
+        sns = (float(trafo.sn_hv_mva), float(trafo.sn_mv_mva), float(trafo.sn_lv_mva))
+
+        def _pair_pu(r_pct: float, z_pct: float, base: float) -> tuple[float, float, float]:
+            r = float(r_pct) / 100.0
+            x = math.sqrt(max(float(z_pct) ** 2 - float(r_pct) ** 2, 0.0)) / 100.0
+            return r, x, base
+
+        hm = _pair_pu(trafo.vkr_hv_percent, trafo.vk_hv_percent, min(sns[0], sns[1]))
+        ml = _pair_pu(trafo.vkr_mv_percent, trafo.vk_mv_percent, min(sns[1], sns[2]))
+        lh = _pair_pu(trafo.vkr_lv_percent, trafo.vk_lv_percent, min(sns[0], sns[2]))
+        stat = 1 if trafo.in_service else 0
+        lines.append(
+            f"{i:>6},{j:>6},{k:>6},{_ckt(1)}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
+            f"{stat},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
+        )
+        lines.append(
+            f"{hm[0]:12.5E},{hm[1]:12.5E},{hm[2]:9.2f},{ml[0]:12.5E},{ml[1]:12.5E},{ml[2]:9.2f},"
+            f"{lh[0]:12.5E},{lh[1]:12.5E},{lh[2]:9.2f},1.00000,   0.000"
+        )
+
+        def _wrap(deg: float) -> float:
+            return ((deg + 180.0) % 360.0) - 180.0
+
+        tap_pos = int(trafo.tap_pos or 0) - int(trafo.tap_neutral or 0)
+        if tap_pos != 0:
+            notes.append(f"transformer3w {trafo.id}: tap position not exported (nominal ratio written)")
+        winding_data = (
+            (trafo.vn_hv_kv, sns[0], 0.0),
+            (trafo.vn_mv_kv, sns[1], _wrap(-float(trafo.shift_mv_degree))),
+            (trafo.vn_lv_kv, sns[2], _wrap(-float(trafo.shift_lv_degree))),
+        )
+        for vn, sn, angle in winding_data:
+            lines.append(
+                f"{float(vn):10.5f},{float(vn):9.5f},{angle:9.3f},{sn:9.2f},"
+                "   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,"
+                " 0,      0,   0,1.10000,0.90000,1.10000,0.90000,   5,  0,0.00000,0.00000, 0.000"
+            )
+        if any(value is not None for value in (trafo.vk0_hv_percent, trafo.vk0_mv_percent, trafo.vk0_lv_percent)):
+            notes.append(f"transformer3w {trafo.id}: zero-sequence values are not represented in RAW transformer record")
 
     lines.append("0 / END OF TRANSFORMER DATA, BEGIN AREA DATA")
     lines.append("Q")

@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.1.0",
-  "git_sha": "099806b",
+  "git_sha": "551ca20",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-14T05:43:20+00:00",
+  "generated_at": "2026-12-14T16:37:53+00:00",
   "summary": {
-    "total": 32,
-    "pass": 32,
+    "total": 34,
+    "pass": 34,
     "fail": 0,
     "no_reference": 0
   },
@@ -823,6 +823,116 @@
           "brktim": 0.1,
           "fltll": 0
         },
+        "date": "2026-12-14"
+      }
+    },
+    {
+      "case_id": "trafo3w_lf",
+      "title": "Three-winding transformer (150 deg LV winding) AC load flow",
+      "study": "load_flow",
+      "reference_source": "PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 8,
+      "worst_summary": "|dV| 5.83e-06 pu, |dA| 3.09e-04 deg",
+      "tolerance_summary": "|dV|<=0.001 pu, |dA|<=0.05 deg",
+      "rows": [
+        {
+          "element": "HV",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.02,
+          "reference_value": 1.0199999953761245,
+          "abs_delta": 4.623875504705666e-09,
+          "rel_delta": 4.533211299673206e-09,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "HV",
+          "quantity": "va_degree",
+          "voltengine_value": 0.0,
+          "reference_value": 0.0,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "LV",
+          "quantity": "vm_pu",
+          "voltengine_value": 0.9274948325306985,
+          "reference_value": 0.9274987307461825,
+          "abs_delta": 3.898215483966183e-06,
+          "rel_delta": 4.202933497094953e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "LV",
+          "quantity": "va_degree",
+          "voltengine_value": -159.47965951292832,
+          "reference_value": -159.47943930808339,
+          "abs_delta": 0.0002202048449362337,
+          "rel_delta": 1.3807726305761622e-06,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "MV",
+          "quantity": "vm_pu",
+          "voltengine_value": 0.9441970158591632,
+          "reference_value": 0.9442005157470703,
+          "abs_delta": 3.4998879071546085e-06,
+          "rel_delta": 3.7067210288329778e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "MV",
+          "quantity": "va_degree",
+          "voltengine_value": -7.207684961835686,
+          "reference_value": -7.207605786753792,
+          "abs_delta": 7.917508190757871e-05,
+          "rel_delta": 1.098493511577554e-05,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "MV2",
+          "quantity": "vm_pu",
+          "voltengine_value": 0.872431503006127,
+          "reference_value": 0.8724373326157079,
+          "abs_delta": 5.829609580842998e-06,
+          "rel_delta": 6.681980886082543e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "MV2",
+          "quantity": "va_degree",
+          "voltengine_value": -12.035624269806931,
+          "reference_value": -12.035314973260327,
+          "abs_delta": 0.00030929654661804307,
+          "rel_delta": 2.569908201864497e-05,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        }
+      ],
+      "messages": [],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding",
+        "input_kind": "raw",
         "date": "2026-12-14"
       }
     },
@@ -7678,6 +7788,7 @@
         }
       ],
       "messages": [
+        "30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-bus-101-1', 'gen-bus-102-1', 'gen-bus-206-1', 'gen-bus-211-1', 'gen-bus-3018-1']",
         "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
       ],
       "diagnosis": null,
@@ -8335,6 +8446,7 @@
         }
       ],
       "messages": [
+        "30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3']",
         "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
       ],
       "diagnosis": null,
@@ -9696,6 +9808,7 @@
         }
       ],
       "messages": [
+        "30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3', 'gen-4']",
         "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
       ],
       "diagnosis": null,
@@ -11453,6 +11566,7 @@
         }
       ],
       "messages": [
+        "30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3', 'gen-4', 'gen-5', 'gen-6', 'gen-7', 'gen-8']",
         "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
       ],
       "diagnosis": null,
@@ -30735,6 +30849,167 @@
         "precision": "factor 3 decimals",
         "date": "2026-12-14"
       }
+    },
+    {
+      "case_id": "ieee80_annex_b1",
+      "title": "IEEE 80 earthing grid, Annex B example 1 (70 m square, no rods)",
+      "study": "hand_check",
+      "reference_source": "IEEE Std 80-2000/2013 Annex B Example 1 published results (Cs, touch/step limits, Rg, GPR, n, Km, Kii, Kh, Ki, Em, Ks); Es against the example's own factors (published 548.9 V does not reconcile: 400*0.406*2.272*1908/1155 = 609.6 V)",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 13,
+      "worst_summary": "max rel 0.386%",
+      "tolerance_summary": "published rounding: rel <= 0.5% (V, ohm), abs on factors",
+      "rows": [
+        {
+          "element": "grid B1",
+          "quantity": "cs",
+          "voltengine_value": 0.7428571428571429,
+          "reference_value": 0.74,
+          "abs_delta": 0.0028571428571428914,
+          "rel_delta": 0.0038610038610039075,
+          "tolerance": 0.005,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "e_touch_tolerable_v",
+          "voltengine_value": 840.5479323218946,
+          "reference_value": 838.2,
+          "abs_delta": 2.3479323218945183,
+          "rel_delta": 0.0028011600118044836,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "e_step_tolerable_v",
+          "voltengine_value": 2696.0971414098503,
+          "reference_value": 2686.6,
+          "abs_delta": 9.497141409850428,
+          "rel_delta": 0.0035350038747303018,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "rg_ohm",
+          "voltengine_value": 2.7756936628758724,
+          "reference_value": 2.78,
+          "abs_delta": 0.004306337124127424,
+          "rel_delta": 0.0015490421309810878,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "gpr_v",
+          "voltengine_value": 5296.0235087671645,
+          "reference_value": 5304.0,
+          "abs_delta": 7.976491232835542,
+          "rel_delta": 0.0015038633546070026,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "n",
+          "voltengine_value": 11.0,
+          "reference_value": 11.0,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 1e-09,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "km",
+          "voltengine_value": 0.8895585916711664,
+          "reference_value": 0.89,
+          "abs_delta": 0.000441408328833659,
+          "rel_delta": 0.0004959644144198415,
+          "tolerance": 0.005,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "kii",
+          "voltengine_value": 0.5700633871600791,
+          "reference_value": 0.57,
+          "abs_delta": 6.338716007914247e-05,
+          "rel_delta": 0.00011120554399849557,
+          "tolerance": 0.005,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "kh",
+          "voltengine_value": 1.224744871391589,
+          "reference_value": 1.225,
+          "abs_delta": 0.00025512860841114815,
+          "rel_delta": 0.00020826825176420256,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "ki",
+          "voltengine_value": 2.272,
+          "reference_value": 2.272,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "em_v",
+          "voltengine_value": 1001.614323503456,
+          "reference_value": 1002.1,
+          "abs_delta": 0.4856764965439879,
+          "rel_delta": 0.00048465871324617095,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "ks",
+          "voltengine_value": 0.40613523108267774,
+          "reference_value": 0.406,
+          "abs_delta": 0.00013523108267771144,
+          "rel_delta": 0.00033308148442786066,
+          "tolerance": 0.0005,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "grid B1",
+          "quantity": "es_v",
+          "voltengine_value": 609.7269193066188,
+          "reference_value": 609.5238981818181,
+          "abs_delta": 0.2030211248006708,
+          "rel_delta": 0.0003330814844278846,
+          "tolerance": 0.002,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "Es compared with 609.6 V: the published 548.9 V does not follow from the example's own Ks, Ki, IG, LS"
+      ],
+      "diagnosis": null,
+      "provenance": {}
     },
     {
       "case_id": "ansi_motor_hand",

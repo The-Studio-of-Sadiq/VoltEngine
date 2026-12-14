@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -15,6 +17,8 @@ from voltengine.cgm.models import (
     Load,
     Shunt,
     Transformer2W,
+    Transformer3W,
+    Motor,
     VoltGrid,
 )
 
@@ -118,6 +122,36 @@ def _rated_u_kv(elem: ET.Element) -> float | None:
     return None
 
 
+def _kv(rated_u: float, bus_kv: float | None = None) -> float:
+    """CIM ratedU in kV (CGMES), or in V in some exports.
+
+    With the connected bus's nominal kV known, the reading closer to it wins;
+    otherwise values above 1000 are taken as volts.
+    """
+    if rated_u <= 0:
+        return bus_kv or 0.0
+    if bus_kv:
+        as_kv, as_v = rated_u, rated_u / 1000.0
+        return as_kv if abs(math.log(as_kv / bus_kv)) <= abs(math.log(as_v / bus_kv)) else as_v
+    return rated_u / 1000.0 if rated_u > 1000.0 else rated_u
+
+
+def _mva(rated_s: float) -> float:
+    """CIM ratedS: MVA in CGMES files (VA tolerated when above 1e4)."""
+    return rated_s / 1e6 if rated_s > 1e4 else rated_s
+
+
+def _pair_percent(ends: list[tuple[float, float, float]], s_pair_mva: float) -> tuple[float, float]:
+    """(vk %, vkr %) on ``s_pair_mva`` from CIM end impedances (r ohm, x ohm, ratedU kV).
+
+    Each PowerTransformerEnd carries its own star-branch impedance in ohms
+    referred to its own ratedU; per-unit values on a common MVA base add.
+    """
+    r_pu = sum(r * s_pair_mva / (u * u) for r, _x, u in ends if u > 0)
+    x_pu = sum(x * s_pair_mva / (u * u) for _r, x, u in ends if u > 0)
+    return math.hypot(r_pu, x_pu) * 100.0, abs(r_pu) * 100.0
+
+
 def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | None = None) -> tuple[VoltGrid, dict]:
     warnings: list[str] = []
     skipped: list[str] = []
@@ -141,7 +175,8 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
             if _localname(c.tag) == "BaseVoltage.nominalVoltage":
                 val = _float(_text(c))
         if rid and val is not None:
-            base_voltage_kv[rid] = val / 1000.0
+            # CGMES nominalVoltage is in kV; values above 1000 are taken as volts.
+            base_voltage_kv[rid] = val / 1000.0 if val > 1000.0 else val
 
     # VoltageLevel -> baseVoltage ref
     voltage_level_base: dict[str, str] = {}
@@ -191,10 +226,15 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
                 tnid = v.lstrip("#")
         # voltage level ref
         vlref = None
+        bvref = None
         for c in tn:
             if _localname(c.tag) == "TopologicalNode.ConnectivityNodeContainer" or _localname(c.tag).endswith("VoltageLevel"):
                 vlref = _ref(c)
-        if tnid and vlref:
+            elif _localname(c.tag) == "TopologicalNode.BaseVoltage":
+                bvref = _ref(c)
+        if tnid and bvref and bvref.lstrip("#") in base_voltage_kv:
+            node_kv[tnid] = base_voltage_kv[bvref.lstrip("#")]
+        elif tnid and vlref:
             vlid = vlref.lstrip("#")
             base_ref = voltage_level_base.get(vlid)
             if base_ref and base_ref in base_voltage_kv:
@@ -366,6 +406,7 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
 
     # PowerTransformer
     transformers: list[Transformer2W] = []
+    transformers3w: list[Transformer3W] = []
     for pt in ctx.find_by_local("PowerTransformer"):
         pid = None
         for k, v in pt.attrib.items():
@@ -378,7 +419,7 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         for e in ends:
             ptref = None
             for c in e:
-                if "PowerTransformer" in _localname(c.tag):
+                if _localname(c.tag) == "PowerTransformerEnd.PowerTransformer":
                     ptref = _ref(c)
             if ptref and ptref.lstrip("#") == (pid or ""):
                 my_ends.append(e)
@@ -386,7 +427,7 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         if not my_ends and len(ctx.find_by_local("PowerTransformerEnd")) == 2 and len(ctx.find_by_local("PowerTransformer")) == 1:
             my_ends = list(ctx.find_by_local("PowerTransformerEnd"))
         if len(my_ends) < 2:
-            warnings.append(f"PowerTransformer {pid}: needs 2 ends; skipped")
+            warnings.append(f"PowerTransformer {pid}: needs at least 2 ends; skipped")
             skipped.append("PowerTransformer")
             continue
         # sort by endNumber
@@ -403,6 +444,49 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
             except Exception:
                 return 0
         my_ends.sort(key=endnum)
+        if len(my_ends) >= 3:
+            entries = []
+            for end in my_ends[:3]:
+                tid = end_terminal(end)
+                bus_id = terminal_bus.get(tid.lstrip("#") if tid else "") if tid else None
+                if not bus_id:
+                    entries = []
+                    break
+                rated_u = end_ratedU(end)
+                rated_s = end_ratedS(end)
+                resistance, reactance = end_r(end), end_x(end)
+                entries.append((bus_id, rated_u, rated_s, resistance, reactance))
+            if len(entries) != 3 or len({e[0] for e in entries}) != 3:
+                warnings.append(f"PowerTransformer {pid}: three ends lack distinct terminal buses; skipped")
+                skipped.append("PowerTransformer")
+                continue
+            # CIM end ordering is not a guaranteed voltage order; sort by ratedU.
+            entries.sort(key=lambda item: item[1], reverse=True)
+            buses3 = [entry[0] for entry in entries]
+            bus_kv = {b.id: b.vn_kv for b in buses}
+            vns3 = [max(_kv(entry[1], bus_kv.get(entry[0])), 0.001) for entry in entries]
+            sns3 = [max(_mva(entry[2]), 0.001) if entry[2] > 0 else 1.0 for entry in entries]
+            if any(entry[2] <= 0 for entry in entries):
+                warnings.append(f"PowerTransformer {pid}: ratedS missing on an end; 1 MVA used")
+            pair_uk = []
+            for ia, ib in ((0, 1), (1, 2), (0, 2)):
+                a, b = entries[ia], entries[ib]
+                s_pair = min(sns3[ia], sns3[ib])
+                vk, vkr = _pair_percent([(a[3], a[4], vns3[ia]), (b[3], b[4], vns3[ib])], s_pair)
+                if vk <= 0:
+                    warnings.append(f"PowerTransformer {pid}: zero impedance between ends {ia + 1}-{ib + 1}; 10 % used")
+                    vk, vkr = 10.0, 0.0
+                pair_uk.append((vk, vkr, s_pair))
+            transformers3w.append(Transformer3W(
+                id=_unique_id(f"trafo3w-{pid}", used_ids), name=_name(pt) or pid or "transformer3w",
+                hv_bus=buses3[0], mv_bus=buses3[1], lv_bus=buses3[2],
+                sn_hv_mva=sns3[0], sn_mv_mva=sns3[1], sn_lv_mva=sns3[2],
+                vn_hv_kv=vns3[0], vn_mv_kv=vns3[1], vn_lv_kv=vns3[2],
+                vk_hv_percent=pair_uk[0][0], vkr_hv_percent=min(pair_uk[0][1], pair_uk[0][0] * .95),
+                vk_mv_percent=pair_uk[1][0], vkr_mv_percent=min(pair_uk[1][1], pair_uk[1][0] * .95),
+                vk_lv_percent=pair_uk[2][0], vkr_lv_percent=min(pair_uk[2][1], pair_uk[2][0] * .95),
+            ))
+            continue
         e1, e2 = my_ends[0], my_ends[1]
 
         def end_terminal(e):
@@ -492,10 +576,15 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
             vn_hv = hvbus_obj.vn_kv
         if lvbus_obj:
             vn_lv = lvbus_obj.vn_kv
-        sn_mva = rs / 1e6
-        zbase = (vn_hv * 1000.0) ** 2 / rs if rs > 0 else 1.0
-        vk = abs(x_ohm) / zbase * 100.0 if zbase > 0 else 5.0
-        vkr = abs(r_ohm) / zbase * 100.0 if zbase > 0 else 1.0
+        sn_mva = _mva(rs)
+        # Both ends may carry impedance, each in ohms at its own ratedU.
+        vk, vkr = _pair_percent(
+            [
+                (end_r(e1), end_x(e1), _kv(ru1, vn_hv if b1 == hv_bus else vn_lv)),
+                (end_r(e2), end_x(e2), _kv(ru2, vn_hv if b2 == hv_bus else vn_lv)),
+            ],
+            sn_mva,
+        )
         if vk <= 0:
             vk = 5.0
         vector_group = "Dyn11"
@@ -625,6 +714,35 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         ))
     counts["SynchronousMachine"] = len(generators)
 
+    motors: list[Motor] = []
+    for machine in ctx.find_by_local("AsynchronousMachine"):
+        eid = next((v.lstrip("#") for k, v in machine.attrib.items() if _localname(k) in ("ID", "id", "about")), None)
+        ts = equip_terminals.get(eid or "", [])
+        bus = terminal_bus.get(ts[0]) if ts else equip_bus(eid or "")
+        if not bus:
+            warnings.append(f"AsynchronousMachine {eid}: no terminal; skipped")
+            skipped.append("AsynchronousMachine")
+            continue
+        values = {}
+        for child in machine:
+            key = _localname(child.tag).lower()
+            if key in ("rateds", "ratedu", "p", "q"):
+                values[key] = _float(_text(child))
+        rated_s = values.get("rateds", 0.0)
+        p_mech = values.get("p", 0.0)
+        sn_mva = rated_s / 1e6 if rated_s > 1000 else rated_s
+        p_mw = abs(p_mech / 1e6 if abs(p_mech) > 1000 else p_mech)
+        if p_mw <= 0:
+            p_mw = max(sn_mva * 0.8, 0.01)
+            warnings.append(f"AsynchronousMachine {eid}: mechanical power unavailable; estimated at 80% ratedS")
+        cos_phi = min(max(abs(values.get("p", p_mw)) / max(sn_mva, 1e-9), 0.1), 1.0)
+        motors.append(Motor(
+            id=_unique_id(f"motor-{eid}", used_ids), name=_name(machine) or eid or "motor",
+            bus=bus, pn_mech_mw=p_mw, vn_kv=next((b.vn_kv for b in buses if b.id == bus), None),
+            cos_phi=cos_phi,
+        ))
+    counts["AsynchronousMachine"] = len(motors)
+
     # ShuntCompensator
     shunts: list[Shunt] = []
     for sc_ in ctx.find_by_local("ShuntCompensator"):
@@ -679,6 +797,8 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         external_grids=external_grids,
         lines=lines_out,
         transformers=transformers,
+        transformers3w=transformers3w,
+        motors=motors,
         loads=loads,
         generators=generators,
         shunts=shunts,

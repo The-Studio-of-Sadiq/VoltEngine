@@ -25,6 +25,8 @@ import type {
   StudyResults,
   Switch,
   Transformer2W,
+  Transformer3W,
+  Motor,
 } from "./model/voltgrid";
 import { SymbolIcon, SldCanvas } from "./diagram";
 import {
@@ -92,6 +94,9 @@ import {
   windowToggleMaximize,
 } from "./platform";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ReliabilityUnbalancedPanel } from "./components/ReliabilityUnbalancedPanel";
+import { DcEarthingEditor } from "./components/DcEarthingEditor";
+import { DcEarthingResults } from "./components/DcEarthingResults";
 import { useEditor } from "./store";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
@@ -146,8 +151,10 @@ const palette: Array<{ kind: ElementKind; label: string }> = [
   { kind: "bus", label: "Busbar" },
   { kind: "external_grid", label: "External Grid" },
   { kind: "transformer", label: "Transformer" },
+  { kind: "transformer3w", label: "Three-winding transformer" },
   { kind: "line", label: "Cable / Line" },
   { kind: "load", label: "Load" },
+  { kind: "motor", label: "Motor" },
   { kind: "pv", label: "Solar PV" },
   { kind: "generator", label: "Generator" },
   { kind: "storage", label: "Battery BESS" },
@@ -160,6 +167,8 @@ type Element =
   | Bus
   | ExternalGrid
   | Transformer2W
+  | Transformer3W
+  | Motor
   | Line
   | Load
   | StaticGenerator
@@ -203,6 +212,8 @@ function records(grid: Grid, kind: ElementKind): Element[] {
     case "bus": return grid.buses ?? [];
     case "external_grid": return grid.external_grids ?? [];
     case "transformer": return grid.transformers ?? [];
+    case "transformer3w": return grid.transformers3w ?? [];
+    case "motor": return grid.motors ?? [];
     case "line": return grid.lines ?? [];
     case "load": return grid.loads ?? [];
     case "pv": return grid.static_generators ?? [];
@@ -223,22 +234,25 @@ function objectRecord(element: Element): Record<string, unknown> {
 
 function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
   const value = objectRecord(element);
+  const reliability = (value.reliability && typeof value.reliability === "object" ? value.reliability : {}) as Record<string, unknown>;
   const fields: Record<ElementKind, Array<[string, string, string?]>> = {
     bus: [["name", "Name"], ["vn_kv", "Nominal voltage", "kV"]],
     external_grid: [["name", "Name"], ["bus", "Connected bus"], ["vm_pu", "Voltage", "p.u."], ["s_sc_max_mva", "Short-circuit power", "MVA"], ["rx_max", "R/X ratio"]],
     transformer: [["name", "Name"], ["hv_bus", "HV bus"], ["lv_bus", "LV bus"], ["sn_mva", "Rated power", "MVA"], ["vk_percent", "Short-circuit voltage", "%"], ["vkr_percent", "Resistive voltage", "%"]],
+    transformer3w: [["name", "Name"], ["hv_bus", "HV bus"], ["mv_bus", "MV bus"], ["lv_bus", "LV bus"], ["sn_hv_mva", "HV rating", "MVA"], ["sn_mv_mva", "MV rating", "MVA"], ["sn_lv_mva", "LV rating", "MVA"], ["vn_hv_kv", "HV rated voltage", "kV"], ["vn_mv_kv", "MV rated voltage", "kV"], ["vn_lv_kv", "LV rated voltage", "kV"], ["vk_hv_percent", "HV-MV impedance", "%"], ["vk_mv_percent", "MV-LV impedance", "%"], ["vk_lv_percent", "HV-LV impedance", "%"], ["vkr_hv_percent", "HV-MV resistance", "%"], ["vkr_mv_percent", "MV-LV resistance", "%"], ["vkr_lv_percent", "HV-LV resistance", "%"], ["shift_mv_degree", "MV phase shift", "°"], ["shift_lv_degree", "LV phase shift", "°"]],
+    motor: [["name", "Name"], ["bus", "Connected bus"], ["kind", "Machine type"], ["pn_mech_mw", "Mechanical power", "MW"], ["cos_phi", "Power factor"], ["efficiency_percent", "Efficiency", "%"], ["loading_percent", "Loading", "%"], ["lrc_pu", "Locked-rotor current", "× In"], ["rx", "R/X ratio"], ["xdss_pu", "Subtransient reactance (synchronous)", "p.u."]],
     line: [["name", "Name"], ["from_bus", "From bus"], ["to_bus", "To bus"], ["length_km", "Length", "km"], ["r_ohm_per_km", "Resistance", "Ω/km"], ["x_ohm_per_km", "Reactance", "Ω/km"], ["max_i_ka", "Rated current", "kA"]],
-    load: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"]],
+    load: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["customers", "Customers"], ["phases", "Phases"], ["p_a_mw", "Phase A active power", "MW"], ["p_b_mw", "Phase B active power", "MW"], ["p_c_mw", "Phase C active power", "MW"], ["q_a_mvar", "Phase A reactive power", "Mvar"], ["q_b_mvar", "Phase B reactive power", "Mvar"], ["q_c_mvar", "Phase C reactive power", "Mvar"]],
     pv: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["sn_mva", "Rated power", "MVA"]],
-    generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."]],
+    generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."], ["xdss_pu", "Subtransient reactance X''d", "p.u."], ["xdp_pu", "Transient reactance X'd", "p.u."], ["h_s", "Inertia constant H", "s"]],
     storage: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["max_e_mwh", "Energy capacity", "MWh"], ["soc_percent", "State of charge", "%"]],
     shunt: [["name", "Name"], ["bus", "Connected bus"], ["q_mvar", "Reactive power", "Mvar"], ["p_mw", "Active power", "MW"]],
     switch: [["name", "Name"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"]],
   };
-  return fields[kind].map(([key, label, unit]) => ({
+  return [...fields[kind], ["reliability_failure_rate_per_year", "Failure rate", "failures/year"], ["reliability_failure_rate_per_km_year", "Failure rate", "failures/km-year"], ["reliability_repair_time_h", "Repair time", "h"], ["reliability_switching_time_h", "Switching time", "h"]].map(([key, label, unit]) => ({
     key,
     label,
-    value: value[key] ?? "",
+    value: key.startsWith("reliability_") ? reliability[key.slice("reliability_".length)] ?? "" : value[key] ?? "",
     unit,
   }));
 }
@@ -249,7 +263,27 @@ function patchItem<T extends { id: string }>(items: T[] | undefined, id: string,
 
 function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string, rawValue: string): Grid {
   const numberValue = rawValue === "" ? undefined : Number(rawValue);
+  if (field.startsWith("reliability_")) {
+    const collections: Record<ElementKind, string> = { bus: "buses", external_grid: "external_grids", transformer: "transformers", transformer3w: "transformers3w", motor: "motors", line: "lines", load: "loads", pv: "static_generators", generator: "generators", storage: "storages", shunt: "shunts", switch: "switches" };
+    const collection = collections[kind];
+    const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
+    const reliability = (rows.find((item) => item.id === id)?.reliability && typeof rows.find((item) => item.id === id)?.reliability === "object" ? rows.find((item) => item.id === id)?.reliability : {}) as Record<string, unknown>;
+    const key = field.slice("reliability_".length);
+    return { ...grid, [collection]: rows.map((item) => item.id === id ? { ...item, reliability: { ...reliability, [key]: numberValue } } : item) } as Grid;
+  }
   switch (kind) {
+    case "transformer3w": {
+      if (["name", "hv_bus", "mv_bus", "lv_bus"].includes(field)) return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { [field]: rawValue }) };
+      if (numberValue !== undefined && Number.isFinite(numberValue)) return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { [field]: numberValue }) };
+      break;
+    }
+    case "motor": {
+      if (field === "kind") return { ...grid, motors: patchItem(grid.motors, id, { kind: rawValue === "synchronous" ? "synchronous" : "induction" }) };
+      if (["name", "bus"].includes(field)) return { ...grid, motors: patchItem(grid.motors, id, { [field]: rawValue }) };
+      if (field === "xdss_pu" || field === "rx") return { ...grid, motors: patchItem(grid.motors, id, { [field]: numberValue }) };
+      if (numberValue !== undefined && Number.isFinite(numberValue)) return { ...grid, motors: patchItem(grid.motors, id, { [field]: numberValue }) };
+      break;
+    }
     case "bus":
       if (field === "name") return { ...grid, buses: patchItem(grid.buses, id, { name: rawValue }) };
       if (field === "vn_kv" && numberValue !== undefined) return { ...grid, buses: patchItem(grid.buses, id, { vn_kv: numberValue }) };
@@ -283,7 +317,16 @@ function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string
     case "load":
       if (field === "name") return { ...grid, loads: patchItem(grid.loads, id, { name: rawValue }) };
       if (field === "bus") return { ...grid, loads: patchItem(grid.loads, id, { bus: rawValue }) };
+      if (field === "phases") return { ...grid, loads: patchItem(grid.loads, id, { phases: rawValue as "abc" | "a" | "b" | "c" | "ab" | "bc" | "ca" }) };
       if (numberValue !== undefined) {
+        if (field === "customers") return { ...grid, loads: patchItem(grid.loads, id, { customers: numberValue }) };
+        const load = grid.loads?.find((item) => item.id === id);
+        if (load && ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"].includes(field)) {
+          const updated = { ...load, [field]: numberValue };
+          updated.p_mw = (updated.p_a_mw ?? 0) + (updated.p_b_mw ?? 0) + (updated.p_c_mw ?? 0);
+          updated.q_mvar = (updated.q_a_mvar ?? 0) + (updated.q_b_mvar ?? 0) + (updated.q_c_mvar ?? 0);
+          return { ...grid, loads: patchItem(grid.loads, id, updated) };
+        }
         if (field === "p_mw") return { ...grid, loads: patchItem(grid.loads, id, { p_mw: numberValue }) };
         if (field === "q_mvar") return { ...grid, loads: patchItem(grid.loads, id, { q_mvar: numberValue }) };
       }
@@ -305,6 +348,7 @@ function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string
         if (field === "sn_mva") return { ...grid, generators: patchItem(grid.generators, id, { sn_mva: numberValue }) };
         if (field === "vm_pu") return { ...grid, generators: patchItem(grid.generators, id, { vm_pu: numberValue }) };
       }
+      if (field === "xdss_pu" || field === "xdp_pu" || field === "h_s") return { ...grid, generators: patchItem(grid.generators, id, { [field]: numberValue }) };
       break;
     case "storage":
       if (field === "name") return { ...grid, storages: patchItem(grid.storages, id, { name: rawValue }) };
@@ -1782,6 +1826,14 @@ function App() {
         const lowBus = busIds[1] ?? firstBus!;
         return { ...model, transformers: [...(model.transformers ?? []), { id, name: "Transformer", hv_bus: firstBus!, lv_bus: lowBus, sn_mva: 1, vn_hv_kv: 11, vn_lv_kv: 0.4, vk_percent: 5, vkr_percent: 1.1, ...layout }] };
       }
+      if (kind === "transformer3w") {
+        const mvBus = busIds[1] ?? firstBus!;
+        const lvBus = busIds[2] ?? mvBus;
+        return { ...model, transformers3w: [...(model.transformers3w ?? []), { id, name: "Three-winding transformer", hv_bus: firstBus!, mv_bus: mvBus, lv_bus: lvBus, sn_hv_mva: 10, sn_mv_mva: 10, sn_lv_mva: 5, vn_hv_kv: 33, vn_mv_kv: 11, vn_lv_kv: 0.4, vk_hv_percent: 10, vk_mv_percent: 8, vk_lv_percent: 12, vkr_hv_percent: 0.5, vkr_mv_percent: 0.4, vkr_lv_percent: 0.6, ...layout }] };
+      }
+      if (kind === "motor") {
+        return { ...model, motors: [...(model.motors ?? []), { id, name: "Motor", bus: firstBus!, kind: "induction", pn_mech_mw: 0.1, cos_phi: 0.85, efficiency_percent: 95, loading_percent: 100, lrc_pu: 6, ...layout }] };
+      }
       if (kind === "load") return { ...model, loads: [...(model.loads ?? []), { id, name: "Load", bus: firstBus!, p_mw: 0.1, q_mvar: 0.03, ...layout }] };
       if (kind === "pv") return { ...model, static_generators: [...(model.static_generators ?? []), { id, name: "Solar PV", bus: firstBus!, kind: "pv", p_mw: 0.1, q_mvar: 0, ...layout }] };
       if (kind === "generator") return { ...model, generators: [...(model.generators ?? []), { id, name: "Generator", bus: firstBus!, p_mw: 0.1, sn_mva: 0.2, ...layout }] };
@@ -1822,9 +1874,12 @@ function App() {
         case "generator": return { ...model, generators: patchItem(model.generators, selected.element.id, { layout: rotate(model.generators?.find((item) => item.id === selected.element.id)?.layout) }) };
         case "storage": return { ...model, storages: patchItem(model.storages, selected.element.id, { layout: rotate(model.storages?.find((item) => item.id === selected.element.id)?.layout) }) };
         case "shunt": return { ...model, shunts: patchItem(model.shunts, selected.element.id, { layout: rotate(model.shunts?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "transformer3w": return { ...model, transformers3w: patchItem(model.transformers3w, selected.element.id, { layout: rotate(model.transformers3w?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "motor": return { ...model, motors: patchItem(model.motors, selected.element.id, { layout: rotate(model.motors?.find((item) => item.id === selected.element.id)?.layout) }) };
         case "line":
         case "switch": return model;
       }
+      return model;
     });
   }, [selected, updateGrid]);
 
@@ -2564,10 +2619,14 @@ function App() {
           </div> : selected ? <div className="inspector-content">
             <div className="selected-card"><span className={`symbol-frame symbol-${selected.kind}`}><SymbolIcon kind={selected.kind} size={34} /></span><div><b>{elementName(selected.element)}</b><small>{selected.kind.replace("_", " ")} · {selected.element.id}</small></div></div>
             <div className="property-list">{properties.map((spec) => {
-              const chooseBus = ["bus", "from_bus", "to_bus", "hv_bus", "lv_bus"].includes(spec.key);
+              const chooseBus = ["bus", "from_bus", "to_bus", "hv_bus", "mv_bus", "lv_bus"].includes(spec.key);
               const isBoolean = typeof spec.value === "boolean";
+              const choices = selected.kind === "motor" && spec.key === "kind" ? [["induction", "Induction"], ["synchronous", "Synchronous"]]
+                : selected.kind === "load" && spec.key === "phases" ? [["abc", "Three-phase (abc)"], ["a", "Phase a"], ["b", "Phase b"], ["c", "Phase c"], ["ab", "Phases ab"], ["bc", "Phases bc"], ["ca", "Phases ca"]]
+                  : null;
               return <label className="property-field" key={spec.key}><span>{spec.label}{spec.unit && <small>{spec.unit}</small>}</span>
-                {chooseBus ? <select value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select>
+                {choices ? <select value={String(spec.value || choices[0][0])} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}>{choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                  : chooseBus ? <select value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select>
                   : isBoolean ? <select value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}><option value="true">Closed</option><option value="false">Open</option></select>
                     : <div className="input-unit"><input type={typeof spec.value === "number" ? "number" : "text"} step="any" value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))} /><small>{spec.unit}</small></div>}
               </label>;
@@ -2607,6 +2666,8 @@ function App() {
           {activeTab === "Studies" && (analysis
             ? <div className="analysis-wrap">
                 <div className="analysis-head"><b>{analysis.title}</b><ul className="analysis-summary">{analysis.summary.map((line, index) => <li key={index}>{line}</li>)}</ul>{analysis.action === "arc_flash" && <button className="toolbar-btn" disabled={busy} onClick={() => void downloadArcLabels()}>NFPA 70E labels (PDF)</button>}</div>
+                <ReliabilityUnbalancedPanel action={analysis.action} payload={analysis.payload} />
+                <DcEarthingResults action={analysis.action} payload={analysis.payload} />
                 {analysisTable && <div className="results-table-wrap analysis-table"><table><thead><tr>{analysisTable.columns.map((col) => <th key={col}>{col}</th>)}</tr></thead><tbody>
                   {analysisTable.rows.slice(0, 200).map((row, index) => <tr key={index}>{analysisTable.columns.map((col) => <td className="mono" key={col}>{formatCell(row[col])}</td>)}</tr>)}
                 </tbody></table></div>}
@@ -2697,6 +2758,7 @@ function App() {
           </div>}
           {activeTab === "Data" && <div className="data-wrap">
             <div className="data-note">Spreadsheet bulk edit — click a cell, type, then Tab/Enter to commit. Changes apply to the diagram grid (undo with Ctrl Z).</div>
+            <DcEarthingEditor grid={grid} updateGrid={updateGrid} />
             {sheetTable("Buses", "bus", [["vn_kv", "kV"]])}
             {sheetTable("Transformers", "transformer", [["sn_mva", "MVA"], ["vk_percent", "vk %"], ["vkr_percent", "vkr %"]])}
             {sheetTable("Lines / cables", "line", [["length_km", "km"], ["r_ohm_per_km", "R Ω/km"], ["x_ohm_per_km", "X Ω/km"], ["max_i_ka", "Imax kA"]])}

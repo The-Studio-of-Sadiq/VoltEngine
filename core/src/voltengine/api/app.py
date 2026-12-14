@@ -24,6 +24,7 @@ from starlette.responses import JSONResponse
 from voltengine import __version__
 from voltengine.cgm.models import VoltGrid, json_schema
 from voltengine.packs.loader import DEFAULT_STANDARDS, list_packs as _list_packs, load_pack
+from voltengine.api.routes_t1 import router as t1_router
 
 _WARMUP_LOCK = threading.Lock()
 _WARM_EVENT = threading.Event()
@@ -104,6 +105,9 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="VoltEngine Solver API", lifespan=_lifespan)
+from voltengine.api.routes_t2 import router as routes_t2_router
+app.include_router(routes_t2_router)
+app.include_router(t1_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -655,21 +659,41 @@ def dynamics(payload: dict) -> dict:
     )
 
 
+@app.get("/studies/dynamics-andes/status")
+def dynamics_andes_status() -> dict:
+    """Where ANDES would run: in-process (dev install) or the external runtime."""
+    from voltengine.solvers.andes_runtime import runtime_status
+
+    return runtime_status()
+
+
 @app.post("/studies/dynamics-andes")
 def dynamics_andes(payload: dict) -> dict:
-    """ANDES RMS transient stability (optional GPL dependency, extra ``dynamics``)."""
-    from voltengine.solvers.dynamics_andes import run_andes
+    """ANDES RMS transient stability (GPL engine, kept out of process).
+
+    The frozen sidecar never imports ANDES: it runs the study in the separately
+    installed ANDES runtime (``solvers/andes_runtime.py``). A development
+    install with ``andes`` in the same interpreter runs it in-process unless the
+    payload sets ``"runtime": "external"``. 501 when neither is available.
+    """
+    from voltengine.solvers import andes_runtime
 
     grid = _parse_grid(payload)
+    options = {
+        "tf": float(payload.get("tf", payload.get("t_end_s", 10.0))),
+        "dt": float(payload.get("dt", payload.get("dt_s", 0.01))),
+        "base_mva": float(payload.get("base_mva", 100.0)),
+        "machine_params": payload.get("machine_params"),
+    }
+    events = payload.get("events")
     try:
-        return run_andes(
-            grid,
-            payload.get("events"),
-            tf=float(payload.get("tf", payload.get("t_end_s", 10.0))),
-            dt=float(payload.get("dt", payload.get("dt_s", 0.01))),
-            base_mva=float(payload.get("base_mva", 100.0)),
-            machine_params=payload.get("machine_params"),
-        )
+        if payload.get("runtime") != "external" and andes_runtime.in_process_available():
+            from voltengine.solvers.dynamics_andes import run_andes
+
+            return run_andes(grid, events, **options)
+        return andes_runtime.run_andes_external(grid, events, **options)
+    except andes_runtime.AndesRuntimeMissing as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except ValueError as exc:

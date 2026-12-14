@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `099806b`)
+- **VoltEngine:** `0.1.0` (git `551ca20`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-14T05:43:20+00:00`
-- **Summary:** 32 PASS, 0 FAIL, 0 NO REFERENCE (32 total)
+- **Generated (UTC):** `2026-12-14T16:37:53+00:00`
+- **Summary:** 34 PASS, 0 FAIL, 0 NO REFERENCE (34 total)
 
 ## Summary
 
@@ -11,6 +11,7 @@
 |---|---|---|---:|---|---|---|
 | `savnw_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on savnw.sav (23 buses, slack bus-3011) | 46 | |dV| 2.70e-06 pu, |dA| 4.80e-05 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `savnw_sc_3ph` | `short_circuit_iec` | PSS/E Xplore 36.7.1 IECS on savnw.sav (cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2); VoltEngine uses cos_phi=1.0 for all generators (matching PSS/E without .iec machine data) | 23 | |rel| 0.000% (bus-211) | |rel dIk''|<=2.0% | **PASS** |
+| `trafo3w_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding | 8 | |dV| 5.83e-06 pu, |dA| 3.09e-04 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `ieee14_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported from pandapower case14 | 28 | |dV| 2.02e-06 pu, |dA| 3.42e-03 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `ieee14_sc_3ph` | `short_circuit_iec` | PSS/E Xplore 36.7.1 IECS on RAW from case14 with typical SC data (gens xdss_pu=0.2, cos_phi=0.85, X/R=20; ext_grid 1000 MVA, rx=0.1; cfactor=0, tpunty=1); VoltEngine uses lv_tol_percent=6 (LV c_max=1.05 for Un < 1 kV) matching PSS/E | 14 | |rel| 0.299% (bus-3) | |rel dIk''|<=2.0% | **PASS** |
 | `ieee30_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported from pandapower case30 | 60 | |dV| 7.82e-06 pu, |dA| 1.02e-03 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
@@ -36,6 +37,7 @@
 | `ieee39_ansi_3ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on case39 RAW+SEQ with typical SC data; VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 156 | max I |rel| 0.070% (bus-38); d(X/R) 0.0050 (bus-35); dMF 0.0007 (bus-0) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `factory_ansi_3ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (2.5 cyc @ 50 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 12 | max I |rel| 0.032% (bus-04kv); d(X/R) 0.0039 (bus-mcc); dMF 0.0008 (bus-04kv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ansi_mf_sweep` | `ansi_mf_sweep` | PSS/E Xplore 36.7.1 ANSI (ansi_3) 532-point sweep over X/R 2..120, CPT 1.5..8 cyc @ 60 Hz, remote_dc_only/local_ac_dc, total/symmetrical basis, plus 600 random off-grid points (3ph and SLG factors) that the interpolation grid was not built from | 1732 | max |dMF| 0.000876 (local_ac_dc/total/cpt=1.7/xr=118.54) | |dMF| <= 0.003 | **PASS** |
+| `ieee80_annex_b1` | `hand_check` | IEEE Std 80-2000/2013 Annex B Example 1 published results (Cs, touch/step limits, Rg, GPR, n, Km, Kii, Kh, Ki, Em, Ks); Es against the example's own factors (published 548.9 V does not reconcile: 400*0.406*2.272*1908/1155 = 609.6 V) | 13 | max rel 0.386% | published rounding: rel <= 0.5% (V, ohm), abs on factors | **PASS** |
 | `ansi_motor_hand` | `hand_check` | IEEE C37.010 hand calculation: 13.8 kV, 60 Hz, 500 MVA X/R=15 utility + 1500 hp (>1000: 1.0/1.5) + 300 hp (50-1000: 1.2/3.0) + 30 hp (<50: 1.67/neglected) motors | 7 | max rel 0.000000% | rel <= 1e-6 / MF abs <= 1e-9 | **PASS** |
 | `factory_ansi_1ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on factory RAW+SEQ (50 Hz, PV out of service); VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (2.5 cyc @ 50 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 12 | max I |rel| 0.003% (bus-11kv); d(X/R) 0.0048 (bus-04kv); dMF 0.0000 (bus-04kv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ieee14_ansi_1ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case14 RAW+SEQ with typical SC data; VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 48 | max I |rel| 0.154% (bus-4); d(X/R) 0.0049 (bus-1); dMF 0.0014 (bus-4); 8 zero-seq island bus(es) max |d| 1.0 A | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
@@ -140,6 +142,23 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-3008` | `ikss_ka` | 10.584189 | 10.584188 | 2.455e-07 | 0.000% | 2% rel | PASS |
 | `bus-3011` | `ikss_ka` | 191.407855 | 191.407864 | 8.551e-06 | 0.000% | 2% rel | PASS |
 | `bus-3018` | `ikss_ka` | 56.455038 | 56.455041 | 2.914e-06 | 0.000% | 2% rel | PASS |
+
+### `trafo3w_lf` — Three-winding transformer (150 deg LV winding) AC load flow (PASS)
+
+- **Study:** `load_flow`
+- **Reference:** PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, date=2026-12-14
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `HV` | `vm_pu` | 1.02 | 1.02 | 4.624e-09 | 0.000% | 0.001 abs | PASS |
+| `HV` | `va_degree` | 0 | 0 | 0 | 0.000% | 0.05 abs | PASS |
+| `LV` | `vm_pu` | 0.927495 | 0.927499 | 3.898e-06 | 0.000% | 0.001 abs | PASS |
+| `LV` | `va_degree` | -159.47966 | -159.479439 | 2.202e-04 | 0.000% | 0.05 abs | PASS |
+| `MV` | `vm_pu` | 0.944197 | 0.944201 | 3.500e-06 | 0.000% | 0.001 abs | PASS |
+| `MV` | `va_degree` | -7.207685 | -7.207606 | 7.918e-05 | 0.001% | 0.05 abs | PASS |
+| `MV2` | `vm_pu` | 0.872432 | 0.872437 | 5.830e-06 | 0.001% | 0.001 abs | PASS |
+| `MV2` | `va_degree` | -12.035624 | -12.035315 | 3.093e-04 | 0.003% | 0.05 abs | PASS |
 
 ### `ieee14_lf` — IEEE 14-bus AC load flow (PASS)
 
@@ -792,7 +811,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 - **Study:** `short_circuit_ansi`
 - **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on savnw.sav; VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.
 - **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=sav, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-14
-- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+- **Messages:** 30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-bus-101-1', 'gen-bus-102-1', 'gen-bus-206-1', 'gen-bus-211-1', 'gen-bus-3018-1']; IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -894,7 +913,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 - **Study:** `short_circuit_ansi`
 - **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on case14 RAW+SEQ with typical SC data; VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.
 - **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-14
-- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+- **Messages:** 30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3']; IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -960,7 +979,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 - **Study:** `short_circuit_ansi`
 - **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on case30 RAW+SEQ with typical SC data; VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.
 - **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-14
-- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+- **Messages:** 30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3', 'gen-4']; IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -1090,7 +1109,7 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 - **Study:** `short_circuit_ansi`
 - **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on case39 RAW+SEQ with typical SC data; VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.
 - **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-14
-- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+- **Messages:** 30-cycle network: generators without xdp_pu use x''d (understates the decay): ['gen-0', 'gen-1', 'gen-2', 'gen-3', 'gen-4', 'gen-5', 'gen-6', 'gen-7', 'gen-8']; IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
 
 | element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
 |---|---|---:|---:|---:|---:|---|---|
@@ -3013,6 +3032,28 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `local_ac_dc/symmetrical/cpt=7/xr=118.54` | `lg_mf` | 1.476248 | 1.476 | 2.480e-04 | 0.017% | 0.003 abs | PASS |
 | `local_ac_dc/symmetrical/cpt=7/xr=122.07` | `mf` | 1.257828 | 1.258 | 1.720e-04 | 0.014% | 0.003 abs | PASS |
 | `local_ac_dc/symmetrical/cpt=7/xr=122.07` | `lg_mf` | 1.480484 | 1.48 | 4.840e-04 | 0.033% | 0.003 abs | PASS |
+
+### `ieee80_annex_b1` — IEEE 80 earthing grid, Annex B example 1 (70 m square, no rods) (PASS)
+
+- **Study:** `hand_check`
+- **Reference:** IEEE Std 80-2000/2013 Annex B Example 1 published results (Cs, touch/step limits, Rg, GPR, n, Km, Kii, Kh, Ki, Em, Ks); Es against the example's own factors (published 548.9 V does not reconcile: 400*0.406*2.272*1908/1155 = 609.6 V)
+- **Messages:** Es compared with 609.6 V: the published 548.9 V does not follow from the example's own Ks, Ki, IG, LS
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `grid B1` | `cs` | 0.742857 | 0.74 | 0.002857 | 0.386% | 0.005 abs | PASS |
+| `grid B1` | `e_touch_tolerable_v` | 840.547932 | 838.2 | 2.347932 | 0.280% | 0.5% rel | PASS |
+| `grid B1` | `e_step_tolerable_v` | 2696.097141 | 2686.6 | 9.497141 | 0.354% | 0.5% rel | PASS |
+| `grid B1` | `rg_ohm` | 2.775694 | 2.78 | 0.004306 | 0.155% | 0.5% rel | PASS |
+| `grid B1` | `gpr_v` | 5296.023509 | 5304 | 7.976491 | 0.150% | 0.5% rel | PASS |
+| `grid B1` | `n` | 11 | 11 | 0 | 0.000% | 1e-09 abs | PASS |
+| `grid B1` | `km` | 0.889559 | 0.89 | 4.414e-04 | 0.050% | 0.005 abs | PASS |
+| `grid B1` | `kii` | 0.570063 | 0.57 | 6.339e-05 | 0.011% | 0.005 abs | PASS |
+| `grid B1` | `kh` | 1.224745 | 1.225 | 2.551e-04 | 0.021% | 0.001 abs | PASS |
+| `grid B1` | `ki` | 2.272 | 2.272 | 0 | 0.000% | 0.001 abs | PASS |
+| `grid B1` | `em_v` | 1001.614324 | 1002.1 | 0.485676 | 0.048% | 0.5% rel | PASS |
+| `grid B1` | `ks` | 0.406135 | 0.406 | 1.352e-04 | 0.033% | 0.0005 abs | PASS |
+| `grid B1` | `es_v` | 609.726919 | 609.523898 | 0.203021 | 0.033% | 0.2% rel | PASS |
 
 ### `ansi_motor_hand` — ANSI C37.010 induction motor hand check (PASS)
 

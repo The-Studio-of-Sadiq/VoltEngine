@@ -86,4 +86,25 @@ describe("flow model conversion", () => {
     expect(removed.annotations).toHaveLength(0);
     expect(gridToFlow(sample).nodes.some((item) => item.type === "annotation")).toBe(false);
   });
+
+  it("loads v1.1 files with every additive element list", () => {
+    const v11: Grid = {
+      ...sample, schema_version: "1.1",
+      transformers3w: [{ id: "t3", name: "T3", hv_bus: "bus-11kv", mv_bus: "bus-04kv", lv_bus: "bus-mcc", sn_hv_mva: 2, sn_mv_mva: 2, sn_lv_mva: 1, vn_hv_kv: 11, vn_mv_kv: 0.415, vn_lv_kv: 0.415, vk_hv_percent: 10, vk_mv_percent: 8, vk_lv_percent: 12, vkr_hv_percent: 0.5, vkr_mv_percent: 0.4, vkr_lv_percent: 0.6 }],
+      motors: [{ id: "m1", name: "M1", bus: "bus-mcc", kind: "induction", pn_mech_mw: 0.1 }],
+      dc_buses: [{ id: "db1", name: "DC", vn_v: 110 }],
+      batteries: [{ id: "bat1", name: "Battery", dc_bus: "db1", chemistry: "lead_acid_vla", cells: 55, capacity_ah: 100, v_cell_float: 2.23, v_cell_end: 1.75 }],
+      chargers: [{ id: "ch1", name: "Charger", ac_bus: "bus-11kv", dc_bus: "db1", rated_a: 10, efficiency_percent: 90 }],
+      dc_loads: [{ id: "dl1", name: "DC load", dc_bus: "db1", kind: "continuous", duty_cycle: [] }],
+      dc_lines: [{ id: "dl2", name: "DC line", from_dc_bus: "db1", to_dc_bus: "db1", length_m: 1, r_ohm_per_km: 0.1, max_i_a: 10 }],
+      earthing_grids: [{ id: "eg1", name: "Grid earth", bus: "bus-11kv", length_m: 10, width_m: 10, spacing_m: 2, conductor_mm2: 70, soil_resistivity_ohm_m: 100 }],
+    };
+    const flow = gridToFlow(v11);
+    expect(flow.nodes.map((node) => node.id)).toContain("t3");
+    expect(flow.nodes.map((node) => node.id)).toContain("m1");
+    expect(flow.edges.filter((edge) => edge.id.startsWith("connection-t3-"))).toHaveLength(3);
+    const moved = applyFlowNodeChanges(v11, [{ type: "position", id: "t3", position: { x: 10, y: 20 } }]);
+    expect(moved.transformers3w?.[0].layout).toMatchObject({ x: 10, y: 20 });
+    expect(deleteElement(v11, "bus-04kv").transformers3w).toHaveLength(0);
+  });
 });

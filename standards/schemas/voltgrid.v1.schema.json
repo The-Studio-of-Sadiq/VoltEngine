@@ -33,6 +33,176 @@
       "title": "Annotation",
       "type": "object"
     },
+    "Battery": {
+      "additionalProperties": false,
+      "description": "Stationary battery bank for IEEE 485/1115 sizing and DC studies (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dc_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Dc Bus",
+          "type": "string"
+        },
+        "chemistry": {
+          "enum": [
+            "lead_acid_vla",
+            "lead_acid_vrla",
+            "nicd",
+            "li_ion"
+          ],
+          "title": "Chemistry",
+          "type": "string"
+        },
+        "cells": {
+          "minimum": 1,
+          "title": "Cells",
+          "type": "integer"
+        },
+        "capacity_ah": {
+          "exclusiveMinimum": 0,
+          "title": "Capacity Ah",
+          "type": "number"
+        },
+        "capacity_rate_h": {
+          "default": 8.0,
+          "exclusiveMinimum": 0,
+          "title": "Capacity Rate H",
+          "type": "number"
+        },
+        "v_cell_float": {
+          "exclusiveMinimum": 0,
+          "title": "V Cell Float",
+          "type": "number"
+        },
+        "v_cell_end": {
+          "exclusiveMinimum": 0,
+          "title": "V Cell End",
+          "type": "number"
+        },
+        "internal_r_mohm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Internal resistance per cell (milliohm) for DC fault current",
+          "title": "Internal R Mohm"
+        },
+        "kt_curve": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IEEE 485 capacity rating factor curve to v_cell_end: [[minutes, Kt], ...] with Kt = rated Ah / amperes for that duration (from the manufacturer's discharge table)",
+          "title": "Kt Curve"
+        },
+        "temperature_c": {
+          "default": 25.0,
+          "title": "Temperature C",
+          "type": "number"
+        },
+        "aging_factor": {
+          "default": 1.25,
+          "exclusiveMinimum": 0,
+          "title": "Aging Factor",
+          "type": "number"
+        },
+        "design_margin": {
+          "default": 1.1,
+          "exclusiveMinimum": 0,
+          "title": "Design Margin",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "dc_bus",
+        "chemistry",
+        "cells",
+        "capacity_ah",
+        "v_cell_float",
+        "v_cell_end"
+      ],
+      "title": "Battery",
+      "type": "object"
+    },
     "BranchResult": {
       "additionalProperties": false,
       "properties": {
@@ -122,6 +292,17 @@
           "title": "Tags",
           "type": "object"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "kind": {
           "default": "busbar",
           "enum": [
@@ -188,6 +369,209 @@
       "title": "BusResult",
       "type": "object"
     },
+    "BusResult3Ph": {
+      "additionalProperties": false,
+      "description": "Per-phase bus result for unbalanced load flow (v1.1).",
+      "properties": {
+        "vm_a_pu": {
+          "title": "Vm A Pu",
+          "type": "number"
+        },
+        "va_a_degree": {
+          "title": "Va A Degree",
+          "type": "number"
+        },
+        "vm_b_pu": {
+          "title": "Vm B Pu",
+          "type": "number"
+        },
+        "va_b_degree": {
+          "title": "Va B Degree",
+          "type": "number"
+        },
+        "vm_c_pu": {
+          "title": "Vm C Pu",
+          "type": "number"
+        },
+        "va_c_degree": {
+          "title": "Va C Degree",
+          "type": "number"
+        },
+        "vuf_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vuf Percent"
+        },
+        "lvur_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lvur Percent"
+        },
+        "p_a_mw": {
+          "default": 0.0,
+          "title": "P A Mw",
+          "type": "number"
+        },
+        "p_b_mw": {
+          "default": 0.0,
+          "title": "P B Mw",
+          "type": "number"
+        },
+        "p_c_mw": {
+          "default": 0.0,
+          "title": "P C Mw",
+          "type": "number"
+        },
+        "q_a_mvar": {
+          "default": 0.0,
+          "title": "Q A Mvar",
+          "type": "number"
+        },
+        "q_b_mvar": {
+          "default": 0.0,
+          "title": "Q B Mvar",
+          "type": "number"
+        },
+        "q_c_mvar": {
+          "default": 0.0,
+          "title": "Q C Mvar",
+          "type": "number"
+        },
+        "in_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "In Ka"
+        }
+      },
+      "required": [
+        "vm_a_pu",
+        "va_a_degree",
+        "vm_b_pu",
+        "va_b_degree",
+        "vm_c_pu",
+        "va_c_degree"
+      ],
+      "title": "BusResult3Ph",
+      "type": "object"
+    },
+    "Charger": {
+      "additionalProperties": false,
+      "description": "Battery charger bridging an AC bus to a DC bus (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ac_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Ac Bus",
+          "type": "string"
+        },
+        "dc_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Dc Bus",
+          "type": "string"
+        },
+        "rated_a": {
+          "exclusiveMinimum": 0,
+          "title": "Rated A",
+          "type": "number"
+        },
+        "efficiency_percent": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Efficiency Percent",
+          "type": "number"
+        },
+        "current_limit_percent": {
+          "default": 110.0,
+          "exclusiveMinimum": 0,
+          "title": "Current Limit Percent",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "ac_bus",
+        "dc_bus",
+        "rated_a",
+        "efficiency_percent"
+      ],
+      "title": "Charger",
+      "type": "object"
+    },
     "CoordinationPair": {
       "additionalProperties": false,
       "description": "Upstream/downstream relay pair checked for a minimum CTI margin.",
@@ -226,6 +610,665 @@
         "downstream_relay"
       ],
       "title": "CoordinationPair",
+      "type": "object"
+    },
+    "DcBus": {
+      "additionalProperties": false,
+      "description": "DC distribution bus (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vn_v": {
+          "exclusiveMinimum": 0,
+          "title": "Vn V",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "vn_v"
+      ],
+      "title": "DcBus",
+      "type": "object"
+    },
+    "DcBusResult": {
+      "additionalProperties": false,
+      "properties": {
+        "vn_v": {
+          "title": "Vn V",
+          "type": "number"
+        },
+        "v_min_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "V Min V"
+        },
+        "v_float_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "V Float V"
+        },
+        "ik_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ik Ka"
+        }
+      },
+      "required": [
+        "vn_v"
+      ],
+      "title": "DcBusResult",
+      "type": "object"
+    },
+    "DcLine": {
+      "additionalProperties": false,
+      "description": "DC feeder cable between two DC buses (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "from_dc_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "From Dc Bus",
+          "type": "string"
+        },
+        "to_dc_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "To Dc Bus",
+          "type": "string"
+        },
+        "length_m": {
+          "exclusiveMinimum": 0,
+          "title": "Length M",
+          "type": "number"
+        },
+        "r_ohm_per_km": {
+          "minimum": 0,
+          "title": "R Ohm Per Km",
+          "type": "number"
+        },
+        "max_i_a": {
+          "exclusiveMinimum": 0,
+          "title": "Max I A",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/EdgeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "from_dc_bus",
+        "to_dc_bus",
+        "length_m",
+        "r_ohm_per_km",
+        "max_i_a"
+      ],
+      "title": "DcLine",
+      "type": "object"
+    },
+    "DcLoad": {
+      "additionalProperties": false,
+      "description": "DC load with optional duty cycle profile (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dc_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Dc Bus",
+          "type": "string"
+        },
+        "kind": {
+          "default": "continuous",
+          "enum": [
+            "continuous",
+            "momentary",
+            "noncontinuous"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "duty_cycle": {
+          "items": {
+            "$ref": "#/$defs/DutyStep"
+          },
+          "title": "Duty Cycle",
+          "type": "array"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "dc_bus"
+      ],
+      "title": "DcLoad",
+      "type": "object"
+    },
+    "DcResults": {
+      "additionalProperties": false,
+      "properties": {
+        "buses": {
+          "additionalProperties": {
+            "$ref": "#/$defs/DcBusResult"
+          },
+          "title": "Buses",
+          "type": "object"
+        },
+        "battery_required_ah": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Battery Required Ah",
+          "type": "object"
+        },
+        "charger_required_a": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Charger Required A",
+          "type": "object"
+        },
+        "messages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Messages",
+          "type": "array"
+        }
+      },
+      "title": "DcResults",
+      "type": "object"
+    },
+    "DutyStep": {
+      "additionalProperties": false,
+      "description": "Single step in a DC load duty cycle (v1.1).",
+      "properties": {
+        "start_min": {
+          "minimum": 0,
+          "title": "Start Min",
+          "type": "number"
+        },
+        "duration_min": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Min",
+          "type": "number"
+        },
+        "current_a": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current A"
+        },
+        "power_w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Power W"
+        }
+      },
+      "required": [
+        "start_min",
+        "duration_min"
+      ],
+      "title": "DutyStep",
+      "type": "object"
+    },
+    "EarthingGrid": {
+      "additionalProperties": false,
+      "description": "IEEE 80 substation earthing grid specification (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "length_m": {
+          "exclusiveMinimum": 0,
+          "title": "Length M",
+          "type": "number"
+        },
+        "width_m": {
+          "exclusiveMinimum": 0,
+          "title": "Width M",
+          "type": "number"
+        },
+        "spacing_m": {
+          "exclusiveMinimum": 0,
+          "title": "Spacing M",
+          "type": "number"
+        },
+        "burial_depth_m": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Burial Depth M",
+          "type": "number"
+        },
+        "conductor_mm2": {
+          "exclusiveMinimum": 0,
+          "title": "Conductor Mm2",
+          "type": "number"
+        },
+        "conductor_diameter_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Grid conductor diameter d (m) for Km; default from conductor_mm2 as a solid round conductor",
+          "title": "Conductor Diameter M"
+        },
+        "conductor_material": {
+          "default": "copper_annealed",
+          "description": "IEEE 80 Table 1 conductor material: copper_annealed, copper_hard, copper_clad_steel_40, copper_clad_steel_30, aluminum, steel_1020, stainless_clad_steel, zinc_coated_steel",
+          "title": "Conductor Material",
+          "type": "string"
+        },
+        "ambient_temp_c": {
+          "default": 40.0,
+          "description": "Ambient temperature Ta for conductor sizing (C)",
+          "title": "Ambient Temp C",
+          "type": "number"
+        },
+        "rods": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Rods",
+          "type": "integer"
+        },
+        "rod_length_m": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Rod Length M",
+          "type": "number"
+        },
+        "rods_on_perimeter": {
+          "default": true,
+          "description": "Rods along the perimeter/corners (IEEE 80 Kii=1 and the 1.55+1.22 LM form)",
+          "title": "Rods On Perimeter",
+          "type": "boolean"
+        },
+        "x_r_ratio": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "System X/R at the fault for the IEEE 80 decrement factor Df; omitted means Df = 1",
+          "title": "X R Ratio"
+        },
+        "soil_resistivity_ohm_m": {
+          "exclusiveMinimum": 0,
+          "title": "Soil Resistivity Ohm M",
+          "type": "number"
+        },
+        "surface_layer_ohm_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Surface Layer Ohm M"
+        },
+        "surface_layer_m": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Surface Layer M"
+        },
+        "fault_duration_s": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Fault Duration S",
+          "type": "number"
+        },
+        "body_weight_kg": {
+          "default": 70,
+          "enum": [
+            50,
+            70
+          ],
+          "title": "Body Weight Kg",
+          "type": "integer"
+        },
+        "split_factor": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Split Factor",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "length_m",
+        "width_m",
+        "spacing_m",
+        "conductor_mm2",
+        "soil_resistivity_ohm_m"
+      ],
+      "title": "EarthingGrid",
+      "type": "object"
+    },
+    "EarthingGridResult": {
+      "additionalProperties": false,
+      "properties": {
+        "rg_ohm": {
+          "title": "Rg Ohm",
+          "type": "number"
+        },
+        "gpr_v": {
+          "title": "Gpr V",
+          "type": "number"
+        },
+        "em_v": {
+          "title": "Em V",
+          "type": "number"
+        },
+        "es_v": {
+          "title": "Es V",
+          "type": "number"
+        },
+        "e_touch_tolerable_v": {
+          "title": "E Touch Tolerable V",
+          "type": "number"
+        },
+        "e_step_tolerable_v": {
+          "title": "E Step Tolerable V",
+          "type": "number"
+        },
+        "min_conductor_mm2": {
+          "title": "Min Conductor Mm2",
+          "type": "number"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rg_ohm",
+        "gpr_v",
+        "em_v",
+        "es_v",
+        "e_touch_tolerable_v",
+        "e_step_tolerable_v",
+        "min_conductor_mm2",
+        "passed"
+      ],
+      "title": "EarthingGridResult",
+      "type": "object"
+    },
+    "EarthingResults": {
+      "additionalProperties": false,
+      "properties": {
+        "grids": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EarthingGridResult"
+          },
+          "title": "Grids",
+          "type": "object"
+        }
+      },
+      "title": "EarthingResults",
       "type": "object"
     },
     "EdgeLayout": {
@@ -283,6 +1326,17 @@
           },
           "title": "Tags",
           "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "bus": {
           "maxLength": 128,
@@ -432,6 +1486,17 @@
           "title": "Tags",
           "type": "object"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "bus": {
           "maxLength": 128,
           "minLength": 1,
@@ -538,6 +1603,182 @@
           "title": "Slack",
           "type": "boolean"
         },
+        "xd_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Synchronous reactance xd (pu, machine base)",
+          "title": "Xd Pu"
+        },
+        "xdp_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Transient reactance x'd (pu, machine base)",
+          "title": "Xdp Pu"
+        },
+        "x2_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Negative-sequence reactance x2 (pu, machine base)",
+          "title": "X2 Pu"
+        },
+        "r2_pu": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Negative-sequence resistance r2 (pu, machine base)",
+          "title": "R2 Pu"
+        },
+        "x0_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zero-sequence reactance x0 (pu, machine base)",
+          "title": "X0 Pu"
+        },
+        "r0_pu": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zero-sequence resistance r0 (pu, machine base)",
+          "title": "R0 Pu"
+        },
+        "neutral_earthing": {
+          "default": "isolated",
+          "enum": [
+            "isolated",
+            "solid",
+            "impedance"
+          ],
+          "title": "Neutral Earthing",
+          "type": "string"
+        },
+        "earthing_r_ohm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Earthing R Ohm"
+        },
+        "earthing_x_ohm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Earthing X Ohm"
+        },
+        "h_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Inertia constant H (s, machine base)",
+          "title": "H S"
+        },
+        "d_pu": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Damping coefficient D (pu)",
+          "title": "D Pu"
+        },
+        "t_dp0_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "d-axis transient open-circuit time constant T'd0 (s)",
+          "title": "T Dp0 S"
+        },
+        "t_dpp0_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "d-axis subtransient open-circuit time constant T''d0 (s)",
+          "title": "T Dpp0 S"
+        },
         "layout": {
           "$ref": "#/$defs/NodeLayout"
         }
@@ -591,6 +1832,17 @@
           },
           "title": "Tags",
           "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "kind": {
           "default": "cable",
@@ -756,6 +2008,17 @@
           "title": "Tags",
           "type": "object"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "bus": {
           "maxLength": 128,
           "minLength": 1,
@@ -790,6 +2053,114 @@
           "title": "Kind",
           "type": "string"
         },
+        "phases": {
+          "default": "abc",
+          "enum": [
+            "abc",
+            "a",
+            "b",
+            "c",
+            "ab",
+            "bc",
+            "ca"
+          ],
+          "title": "Phases",
+          "type": "string"
+        },
+        "connection": {
+          "default": "wye",
+          "enum": [
+            "wye",
+            "delta"
+          ],
+          "title": "Connection",
+          "type": "string"
+        },
+        "p_a_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P A Mw"
+        },
+        "p_b_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P B Mw"
+        },
+        "p_c_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "P C Mw"
+        },
+        "q_a_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q A Mvar"
+        },
+        "q_b_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q B Mvar"
+        },
+        "q_c_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Q C Mvar"
+        },
+        "customers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Customers"
+        },
         "layout": {
           "$ref": "#/$defs/NodeLayout"
         }
@@ -800,6 +2171,241 @@
         "p_mw"
       ],
       "title": "Load",
+      "type": "object"
+    },
+    "LoadPointReliabilityResult": {
+      "additionalProperties": false,
+      "properties": {
+        "lambda_per_year": {
+          "title": "Lambda Per Year",
+          "type": "number"
+        },
+        "r_h": {
+          "title": "R H",
+          "type": "number"
+        },
+        "u_h_per_year": {
+          "title": "U H Per Year",
+          "type": "number"
+        },
+        "ens_mwh_per_year": {
+          "default": 0.0,
+          "title": "Ens Mwh Per Year",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lambda_per_year",
+        "r_h",
+        "u_h_per_year"
+      ],
+      "title": "LoadPointReliabilityResult",
+      "type": "object"
+    },
+    "Motor": {
+      "additionalProperties": false,
+      "description": "Rotating induction or synchronous motor with short-circuit contribution (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "kind": {
+          "default": "induction",
+          "enum": [
+            "induction",
+            "synchronous"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "pn_mech_mw": {
+          "exclusiveMinimum": 0,
+          "title": "Pn Mech Mw",
+          "type": "number"
+        },
+        "vn_kv": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vn Kv"
+        },
+        "cos_phi": {
+          "default": 0.85,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Cos Phi",
+          "type": "number"
+        },
+        "efficiency_percent": {
+          "default": 95.0,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Efficiency Percent",
+          "type": "number"
+        },
+        "loading_percent": {
+          "default": 100.0,
+          "minimum": 0,
+          "title": "Loading Percent",
+          "type": "number"
+        },
+        "lrc_pu": {
+          "default": 6.0,
+          "description": "Locked-rotor / rated current I_LR / I_rM",
+          "exclusiveMinimum": 0,
+          "title": "Lrc Pu",
+          "type": "number"
+        },
+        "rx": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Locked-rotor R/X ratio (None = IEC 60909 default)",
+          "title": "Rx"
+        },
+        "poles": {
+          "anyOf": [
+            {
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of poles (None assumes 4 poles / 2 pole pairs)",
+          "title": "Poles"
+        },
+        "xdss_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xdss Pu"
+        },
+        "xdp_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xdp Pu"
+        },
+        "xd_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xd Pu"
+        },
+        "hp_override": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ANSI C37.010 horsepower bracket override",
+          "title": "Hp Override"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "pn_mech_mw"
+      ],
+      "title": "Motor",
       "type": "object"
     },
     "NodeLayout": {
@@ -940,6 +2546,160 @@
       "title": "Relay",
       "type": "object"
     },
+    "ReliabilityData": {
+      "additionalProperties": false,
+      "description": "Component reliability data for distribution/system reliability analysis (v1.1).",
+      "properties": {
+        "failure_rate_per_year": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Rate Per Year"
+        },
+        "failure_rate_per_km_year": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Failure rate per km-year (lines and cables only)",
+          "title": "Failure Rate Per Km Year"
+        },
+        "repair_time_h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repair Time H"
+        },
+        "switching_time_h": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Switching Time H"
+        }
+      },
+      "title": "ReliabilityData",
+      "type": "object"
+    },
+    "ReliabilityResults": {
+      "additionalProperties": false,
+      "properties": {
+        "saifi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Saifi"
+        },
+        "saidi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Saidi"
+        },
+        "caidi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caidi"
+        },
+        "asai": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asai"
+        },
+        "ens_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ens Mwh"
+        },
+        "aens_mwh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aens Mwh"
+        },
+        "load_points": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LoadPointReliabilityResult"
+          },
+          "title": "Load Points",
+          "type": "object"
+        },
+        "defaulted_elements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Defaulted Elements",
+          "type": "array"
+        }
+      },
+      "title": "ReliabilityResults",
+      "type": "object"
+    },
     "ShortCircuitBusResult": {
       "additionalProperties": false,
       "properties": {
@@ -1057,6 +2817,17 @@
           "title": "Tags",
           "type": "object"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "bus": {
           "maxLength": 128,
           "minLength": 1,
@@ -1139,6 +2910,17 @@
           },
           "title": "Tags",
           "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "bus": {
           "maxLength": 128,
@@ -1245,6 +3027,17 @@
           },
           "title": "Tags",
           "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "bus": {
           "maxLength": 128,
@@ -1423,6 +3216,54 @@
           },
           "title": "Messages",
           "type": "array"
+        },
+        "bus_results_3ph": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/BusResult3Ph"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bus Results 3Ph"
+        },
+        "dc_results": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DcResults"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reliability_results": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityResults"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "earthing_results": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EarthingResults"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1475,6 +3316,17 @@
           "title": "Tags",
           "type": "object"
         },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "kind": {
           "default": "CB",
           "enum": [
@@ -1496,6 +3348,7 @@
           "enum": [
             "line",
             "transformer",
+            "transformer3w",
             "bus"
           ],
           "title": "Element Type",
@@ -1606,6 +3459,17 @@
           },
           "title": "Tags",
           "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "hv_bus": {
           "maxLength": 128,
@@ -1760,6 +3624,315 @@
       "title": "Transformer2W",
       "type": "object"
     },
+    "Transformer3W": {
+      "additionalProperties": false,
+      "description": "Three-winding transformer mirroring the pandapower ``trafo3w`` convention (v1.1).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReliabilityData"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hv_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Hv Bus",
+          "type": "string"
+        },
+        "mv_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Mv Bus",
+          "type": "string"
+        },
+        "lv_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Lv Bus",
+          "type": "string"
+        },
+        "sn_hv_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Sn Hv Mva",
+          "type": "number"
+        },
+        "sn_mv_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Sn Mv Mva",
+          "type": "number"
+        },
+        "sn_lv_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Sn Lv Mva",
+          "type": "number"
+        },
+        "vn_hv_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Hv Kv",
+          "type": "number"
+        },
+        "vn_mv_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Mv Kv",
+          "type": "number"
+        },
+        "vn_lv_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Lv Kv",
+          "type": "number"
+        },
+        "vk_hv_percent": {
+          "description": "Short-circuit voltage HV-MV (%)",
+          "exclusiveMinimum": 0,
+          "title": "Vk Hv Percent",
+          "type": "number"
+        },
+        "vk_mv_percent": {
+          "description": "Short-circuit voltage MV-LV (%)",
+          "exclusiveMinimum": 0,
+          "title": "Vk Mv Percent",
+          "type": "number"
+        },
+        "vk_lv_percent": {
+          "description": "Short-circuit voltage HV-LV (%)",
+          "exclusiveMinimum": 0,
+          "title": "Vk Lv Percent",
+          "type": "number"
+        },
+        "vkr_hv_percent": {
+          "minimum": 0,
+          "title": "Vkr Hv Percent",
+          "type": "number"
+        },
+        "vkr_mv_percent": {
+          "minimum": 0,
+          "title": "Vkr Mv Percent",
+          "type": "number"
+        },
+        "vkr_lv_percent": {
+          "minimum": 0,
+          "title": "Vkr Lv Percent",
+          "type": "number"
+        },
+        "vk0_hv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vk0 Hv Percent"
+        },
+        "vk0_mv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vk0 Mv Percent"
+        },
+        "vk0_lv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vk0 Lv Percent"
+        },
+        "vkr0_hv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vkr0 Hv Percent"
+        },
+        "vkr0_mv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vkr0 Mv Percent"
+        },
+        "vkr0_lv_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vkr0 Lv Percent"
+        },
+        "pfe_kw": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Pfe Kw",
+          "type": "number"
+        },
+        "i0_percent": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "I0 Percent",
+          "type": "number"
+        },
+        "vector_group": {
+          "default": "YNyn0d5",
+          "title": "Vector Group",
+          "type": "string"
+        },
+        "shift_mv_degree": {
+          "default": 0.0,
+          "title": "Shift Mv Degree",
+          "type": "number"
+        },
+        "shift_lv_degree": {
+          "default": 150.0,
+          "title": "Shift Lv Degree",
+          "type": "number"
+        },
+        "tap_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "hv",
+                "mv",
+                "lv"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "hv",
+          "title": "Tap Side"
+        },
+        "tap_neutral": {
+          "default": 0,
+          "title": "Tap Neutral",
+          "type": "integer"
+        },
+        "tap_min": {
+          "default": 0,
+          "title": "Tap Min",
+          "type": "integer"
+        },
+        "tap_max": {
+          "default": 0,
+          "title": "Tap Max",
+          "type": "integer"
+        },
+        "tap_pos": {
+          "default": 0,
+          "title": "Tap Pos",
+          "type": "integer"
+        },
+        "tap_step_percent": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Tap Step Percent",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "hv_bus",
+        "mv_bus",
+        "lv_bus",
+        "sn_hv_mva",
+        "sn_mv_mva",
+        "sn_lv_mva",
+        "vn_hv_kv",
+        "vn_mv_kv",
+        "vn_lv_kv",
+        "vk_hv_percent",
+        "vk_mv_percent",
+        "vk_lv_percent",
+        "vkr_hv_percent",
+        "vkr_mv_percent",
+        "vkr_lv_percent"
+      ],
+      "title": "Transformer3W",
+      "type": "object"
+    },
     "Violation": {
       "additionalProperties": false,
       "properties": {
@@ -1812,8 +3985,11 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "default": "1.0",
+      "default": "1.1",
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
       "title": "Schema Version",
       "type": "string"
     },
@@ -1881,6 +4057,13 @@
       "title": "Transformers",
       "type": "array"
     },
+    "transformers3w": {
+      "items": {
+        "$ref": "#/$defs/Transformer3W"
+      },
+      "title": "Transformers3W",
+      "type": "array"
+    },
     "loads": {
       "items": {
         "$ref": "#/$defs/Load"
@@ -1902,6 +4085,13 @@
       "title": "Generators",
       "type": "array"
     },
+    "motors": {
+      "items": {
+        "$ref": "#/$defs/Motor"
+      },
+      "title": "Motors",
+      "type": "array"
+    },
     "storages": {
       "items": {
         "$ref": "#/$defs/Storage"
@@ -1921,6 +4111,48 @@
         "$ref": "#/$defs/Switch"
       },
       "title": "Switches",
+      "type": "array"
+    },
+    "dc_buses": {
+      "items": {
+        "$ref": "#/$defs/DcBus"
+      },
+      "title": "Dc Buses",
+      "type": "array"
+    },
+    "batteries": {
+      "items": {
+        "$ref": "#/$defs/Battery"
+      },
+      "title": "Batteries",
+      "type": "array"
+    },
+    "chargers": {
+      "items": {
+        "$ref": "#/$defs/Charger"
+      },
+      "title": "Chargers",
+      "type": "array"
+    },
+    "dc_loads": {
+      "items": {
+        "$ref": "#/$defs/DcLoad"
+      },
+      "title": "Dc Loads",
+      "type": "array"
+    },
+    "dc_lines": {
+      "items": {
+        "$ref": "#/$defs/DcLine"
+      },
+      "title": "Dc Lines",
+      "type": "array"
+    },
+    "earthing_grids": {
+      "items": {
+        "$ref": "#/$defs/EarthingGrid"
+      },
+      "title": "Earthing Grids",
       "type": "array"
     },
     "annotations": {
@@ -1959,7 +4191,7 @@
   "required": [
     "id"
   ],
-  "title": "VoltGrid v1.0",
+  "title": "VoltGrid v1.1",
   "type": "object",
   "$id": "https://voltengine.dev/schemas/voltgrid.v1.schema.json"
 }

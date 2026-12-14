@@ -5,7 +5,7 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type SchemaVersion = "1.0";
+export type SchemaVersion = "1.0" | "1.1";
 export type Id = string;
 export type Name = string;
 export type Description = string;
@@ -23,6 +23,13 @@ export type InService = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef = string | null;
+export type FailureRatePerYear = number | null;
+/**
+ * Failure rate per km-year (lines and cables only)
+ */
+export type FailureRatePerKmYear = number | null;
+export type RepairTimeH = number | null;
+export type SwitchingTimeH = number | null;
 export type Kind = "busbar" | "node";
 export type VnKv = number;
 export type Zone = string | null;
@@ -113,12 +120,48 @@ export type InService4 = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef4 = string | null;
-export type Bus2 = string;
-export type PMw = number;
-export type QMvar = number;
-export type Scaling = number;
-export type Kind2 = "general" | "motor" | "lighting" | "hvac" | "industrial";
-export type Loads = Load[];
+export type HvBus1 = string;
+export type MvBus = string;
+export type LvBus1 = string;
+export type SnHvMva = number;
+export type SnMvMva = number;
+export type SnLvMva = number;
+export type VnHvKv1 = number;
+export type VnMvKv = number;
+export type VnLvKv1 = number;
+/**
+ * Short-circuit voltage HV-MV (%)
+ */
+export type VkHvPercent = number;
+/**
+ * Short-circuit voltage MV-LV (%)
+ */
+export type VkMvPercent = number;
+/**
+ * Short-circuit voltage HV-LV (%)
+ */
+export type VkLvPercent = number;
+export type VkrHvPercent = number;
+export type VkrMvPercent = number;
+export type VkrLvPercent = number;
+export type Vk0HvPercent = number | null;
+export type Vk0MvPercent = number | null;
+export type Vk0LvPercent = number | null;
+export type Vkr0HvPercent = number | null;
+export type Vkr0MvPercent = number | null;
+export type Vkr0LvPercent = number | null;
+export type PfeKw1 = number;
+export type I0Percent1 = number;
+export type VectorGroup1 = string;
+export type ShiftMvDegree = number;
+export type ShiftLvDegree = number;
+export type TapSide1 = ("hv" | "mv" | "lv") | null;
+export type TapNeutral1 = number;
+export type TapMin1 = number;
+export type TapMax1 = number;
+export type TapPos1 = number;
+export type TapStepPercent1 = number;
+export type Transformers3W = Transformer3W[];
 export type Id7 = string;
 export type Name6 = string;
 export type InService5 = boolean;
@@ -126,6 +169,28 @@ export type InService5 = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef5 = string | null;
+export type Bus2 = string;
+export type PMw = number;
+export type QMvar = number;
+export type Scaling = number;
+export type Kind2 = "general" | "motor" | "lighting" | "hvac" | "industrial";
+export type Phases = "abc" | "a" | "b" | "c" | "ab" | "bc" | "ca";
+export type Connection = "wye" | "delta";
+export type PAMw = number | null;
+export type PBMw = number | null;
+export type PCMw = number | null;
+export type QAMvar = number | null;
+export type QBMvar = number | null;
+export type QCMvar = number | null;
+export type Customers = number | null;
+export type Loads = Load[];
+export type Id8 = string;
+export type Name7 = string;
+export type InService6 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef6 = string | null;
 export type Bus3 = string;
 export type Kind3 = "pv" | "wind" | "other";
 export type PMw1 = number;
@@ -137,13 +202,13 @@ export type SnMva2 = number | null;
 export type KSc = number;
 export type Scaling1 = number;
 export type StaticGenerators = StaticGenerator[];
-export type Id8 = string;
-export type Name7 = string;
-export type InService6 = boolean;
+export type Id9 = string;
+export type Name8 = string;
+export type InService7 = boolean;
 /**
  * Equipment id in the active Standards Pack catalog
  */
-export type CatalogRef6 = string | null;
+export type CatalogRef7 = string | null;
 export type Bus4 = string;
 export type PMw2 = number;
 export type VmPu1 = number;
@@ -158,20 +223,50 @@ export type CosPhi = number | null;
 export type MinQMvar = number | null;
 export type MaxQMvar = number | null;
 export type Slack = boolean;
-export type Generators = Generator[];
-export type Id9 = string;
-export type Name8 = string;
-export type InService7 = boolean;
 /**
- * Equipment id in the active Standards Pack catalog
+ * Synchronous reactance xd (pu, machine base)
  */
-export type CatalogRef7 = string | null;
-export type Bus5 = string;
-export type PMw3 = number;
-export type MaxEMwh = number;
-export type SocPercent = number;
-export type SnMva4 = number | null;
-export type Storages = Storage[];
+export type XdPu = number | null;
+/**
+ * Transient reactance x'd (pu, machine base)
+ */
+export type XdpPu = number | null;
+/**
+ * Negative-sequence reactance x2 (pu, machine base)
+ */
+export type X2Pu = number | null;
+/**
+ * Negative-sequence resistance r2 (pu, machine base)
+ */
+export type R2Pu = number | null;
+/**
+ * Zero-sequence reactance x0 (pu, machine base)
+ */
+export type X0Pu = number | null;
+/**
+ * Zero-sequence resistance r0 (pu, machine base)
+ */
+export type R0Pu = number | null;
+export type NeutralEarthing = "isolated" | "solid" | "impedance";
+export type EarthingROhm = number | null;
+export type EarthingXOhm = number | null;
+/**
+ * Inertia constant H (s, machine base)
+ */
+export type HS = number | null;
+/**
+ * Damping coefficient D (pu)
+ */
+export type DPu = number | null;
+/**
+ * d-axis transient open-circuit time constant T'd0 (s)
+ */
+export type TDp0S = number | null;
+/**
+ * d-axis subtransient open-circuit time constant T''d0 (s)
+ */
+export type TDpp0S = number | null;
+export type Generators = Generator[];
 export type Id10 = string;
 export type Name9 = string;
 export type InService8 = boolean;
@@ -179,11 +274,33 @@ export type InService8 = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef8 = string | null;
-export type Bus6 = string;
-export type QMvar2 = number;
-export type PMw4 = number;
+export type Bus5 = string;
+export type Kind4 = "induction" | "synchronous";
+export type PnMechMw = number;
 export type VnKv2 = number | null;
-export type Shunts = Shunt[];
+export type CosPhi1 = number;
+export type EfficiencyPercent = number;
+export type LoadingPercent = number;
+/**
+ * Locked-rotor / rated current I_LR / I_rM
+ */
+export type LrcPu = number;
+/**
+ * Locked-rotor R/X ratio (None = IEC 60909 default)
+ */
+export type Rx = number | null;
+/**
+ * Number of poles (None assumes 4 poles / 2 pole pairs)
+ */
+export type Poles = number | null;
+export type XdssPu1 = number | null;
+export type XdpPu1 = number | null;
+export type XdPu1 = number | null;
+/**
+ * ANSI C37.010 horsepower bracket override
+ */
+export type HpOverride = number | null;
+export type Motors = Motor[];
 export type Id11 = string;
 export type Name10 = string;
 export type InService9 = boolean;
@@ -191,9 +308,34 @@ export type InService9 = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef9 = string | null;
-export type Kind4 = "CB" | "LBS" | "DS";
+export type Bus6 = string;
+export type PMw3 = number;
+export type MaxEMwh = number;
+export type SocPercent = number;
+export type SnMva4 = number | null;
+export type Storages = Storage[];
+export type Id12 = string;
+export type Name11 = string;
+export type InService10 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef10 = string | null;
 export type Bus7 = string;
-export type ElementType = "line" | "transformer" | "bus";
+export type QMvar2 = number;
+export type PMw4 = number;
+export type VnKv3 = number | null;
+export type Shunts = Shunt[];
+export type Id13 = string;
+export type Name12 = string;
+export type InService11 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef11 = string | null;
+export type Kind5 = "CB" | "LBS" | "DS";
+export type Bus8 = string;
+export type ElementType = "line" | "transformer" | "transformer3w" | "bus";
 export type Element = string;
 export type Closed = boolean;
 /**
@@ -206,7 +348,125 @@ export type RatedBreakingKa = number | null;
 export type RatedMakingKa = number | null;
 export type RatedCurrentA = number | null;
 export type Switches = Switch[];
-export type Id12 = string;
+export type Id14 = string;
+export type Name13 = string;
+export type InService12 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef12 = string | null;
+export type VnV = number;
+export type DcBuses = DcBus[];
+export type Id15 = string;
+export type Name14 = string;
+export type InService13 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef13 = string | null;
+export type DcBus1 = string;
+export type Chemistry = "lead_acid_vla" | "lead_acid_vrla" | "nicd" | "li_ion";
+export type Cells = number;
+export type CapacityAh = number;
+export type CapacityRateH = number;
+export type VCellFloat = number;
+export type VCellEnd = number;
+/**
+ * Internal resistance per cell (milliohm) for DC fault current
+ */
+export type InternalRMohm = number | null;
+/**
+ * IEEE 485 capacity rating factor curve to v_cell_end: [[minutes, Kt], ...] with Kt = rated Ah / amperes for that duration (from the manufacturer's discharge table)
+ */
+export type KtCurve = [unknown, unknown][] | null;
+export type TemperatureC = number;
+export type AgingFactor = number;
+export type DesignMargin = number;
+export type Batteries = Battery[];
+export type Id16 = string;
+export type Name15 = string;
+export type InService14 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef14 = string | null;
+export type AcBus = string;
+export type DcBus2 = string;
+export type RatedA = number;
+export type EfficiencyPercent1 = number;
+export type CurrentLimitPercent = number;
+export type Chargers = Charger[];
+export type Id17 = string;
+export type Name16 = string;
+export type InService15 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef15 = string | null;
+export type DcBus3 = string;
+export type Kind6 = "continuous" | "momentary" | "noncontinuous";
+export type StartMin = number;
+export type DurationMin = number;
+export type CurrentA = number | null;
+export type PowerW = number | null;
+export type DutyCycle = DutyStep[];
+export type DcLoads = DcLoad[];
+export type Id18 = string;
+export type Name17 = string;
+export type InService16 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef16 = string | null;
+export type FromDcBus = string;
+export type ToDcBus = string;
+export type LengthM = number;
+export type ROhmPerKm1 = number;
+export type MaxIA = number;
+export type DcLines = DcLine[];
+export type Id19 = string;
+export type Name18 = string;
+export type InService17 = boolean;
+/**
+ * Equipment id in the active Standards Pack catalog
+ */
+export type CatalogRef17 = string | null;
+export type Bus9 = string;
+export type LengthM1 = number;
+export type WidthM = number;
+export type SpacingM = number;
+export type BurialDepthM = number;
+export type ConductorMm2 = number;
+/**
+ * Grid conductor diameter d (m) for Km; default from conductor_mm2 as a solid round conductor
+ */
+export type ConductorDiameterM = number | null;
+/**
+ * IEEE 80 Table 1 conductor material: copper_annealed, copper_hard, copper_clad_steel_40, copper_clad_steel_30, aluminum, steel_1020, stainless_clad_steel, zinc_coated_steel
+ */
+export type ConductorMaterial = string;
+/**
+ * Ambient temperature Ta for conductor sizing (C)
+ */
+export type AmbientTempC = number;
+export type Rods = number;
+export type RodLengthM = number;
+/**
+ * Rods along the perimeter/corners (IEEE 80 Kii=1 and the 1.55+1.22 LM form)
+ */
+export type RodsOnPerimeter = boolean;
+/**
+ * System X/R at the fault for the IEEE 80 decrement factor Df; omitted means Df = 1
+ */
+export type XRRatio = number | null;
+export type SoilResistivityOhmM = number;
+export type SurfaceLayerOhmM = number | null;
+export type SurfaceLayerM = number | null;
+export type FaultDurationS = number;
+export type BodyWeightKg = 50 | 70;
+export type SplitFactor = number;
+export type EarthingGrids = EarthingGrid[];
+export type Id20 = string;
 export type Text = string;
 export type X2 = number;
 export type Y2 = number;
@@ -214,9 +474,9 @@ export type Y2 = number;
  * Free-text diagram annotations pinned to canvas coordinates
  */
 export type Annotations = Annotation[];
-export type Id13 = string;
-export type Name11 = string;
-export type Bus8 = string;
+export type Id21 = string;
+export type Name19 = string;
+export type Bus10 = string;
 export type CtPrimaryA = number;
 export type CtSecondaryA = number;
 export type Curve = string;
@@ -229,7 +489,7 @@ export type Tms = number;
  * Overcurrent relays for TCC coordination (protection model, A2)
  */
 export type Relays = Relay[];
-export type Id14 = string;
+export type Id22 = string;
 export type UpstreamRelay = string;
 export type DownstreamRelay = string;
 export type RequiredCtiS = number;
@@ -250,7 +510,7 @@ export type VmPu2 = number;
 export type VaDegree1 = number;
 export type PMw5 = number;
 export type QMvar3 = number;
-export type LoadingPercent = number;
+export type LoadingPercent1 = number;
 export type IKa = number;
 export type PFromMw = number;
 export type QFromMvar = number;
@@ -281,8 +541,50 @@ export type Limit = number;
 export type Message = string;
 export type Violations = Violation[];
 export type Messages = string[];
+export type BusResults3Ph = {
+  [k: string]: BusResult3Ph;
+} | null;
+export type VmAPu = number;
+export type VaADegree = number;
+export type VmBPu = number;
+export type VaBDegree = number;
+export type VmCPu = number;
+export type VaCDegree = number;
+export type VufPercent = number | null;
+export type LvurPercent = number | null;
+export type PAMw1 = number;
+export type PBMw1 = number;
+export type PCMw1 = number;
+export type QAMvar1 = number;
+export type QBMvar1 = number;
+export type QCMvar1 = number;
+export type InKa = number | null;
+export type VnV1 = number;
+export type VMinV = number | null;
+export type VFloatV = number | null;
+export type IkKa = number | null;
+export type Messages1 = string[];
+export type Saifi = number | null;
+export type Saidi = number | null;
+export type Caidi = number | null;
+export type Asai = number | null;
+export type EnsMwh = number | null;
+export type AensMwh = number | null;
+export type LambdaPerYear = number;
+export type RH = number;
+export type UHPerYear = number;
+export type EnsMwhPerYear = number;
+export type DefaultedElements = string[];
+export type RgOhm = number;
+export type GprV = number;
+export type EmV = number;
+export type EsV = number;
+export type ETouchTolerableV = number;
+export type EStepTolerableV = number;
+export type MinConductorMm2 = number;
+export type Passed = boolean;
 
-export interface VoltGridV10 {
+export interface VoltGridV11 {
   schema_version?: SchemaVersion;
   id: Id;
   name?: Name;
@@ -294,12 +596,20 @@ export interface VoltGridV10 {
   external_grids?: ExternalGrids;
   lines?: Lines;
   transformers?: Transformers;
+  transformers3w?: Transformers3W;
   loads?: Loads;
   static_generators?: StaticGenerators;
   generators?: Generators;
+  motors?: Motors;
   storages?: Storages;
   shunts?: Shunts;
   switches?: Switches;
+  dc_buses?: DcBuses;
+  batteries?: Batteries;
+  chargers?: Chargers;
+  dc_loads?: DcLoads;
+  dc_lines?: DcLines;
+  earthing_grids?: EarthingGrids;
   annotations?: Annotations;
   relays?: Relays;
   coordination_pairs?: CoordinationPairs;
@@ -315,6 +625,7 @@ export interface Bus {
   in_service?: InService;
   catalog_ref?: CatalogRef;
   tags?: Tags;
+  reliability?: ReliabilityData | null;
   kind?: Kind;
   vn_kv: VnKv;
   zone?: Zone;
@@ -322,6 +633,15 @@ export interface Bus {
 }
 export interface Tags {
   [k: string]: string;
+}
+/**
+ * Component reliability data for distribution/system reliability analysis (v1.1).
+ */
+export interface ReliabilityData {
+  failure_rate_per_year?: FailureRatePerYear;
+  failure_rate_per_km_year?: FailureRatePerKmYear;
+  repair_time_h?: RepairTimeH;
+  switching_time_h?: SwitchingTimeH;
 }
 /**
  * Canvas placement of a symbol (diagram units, y grows downward).
@@ -341,6 +661,7 @@ export interface ExternalGrid {
   in_service?: InService1;
   catalog_ref?: CatalogRef1;
   tags?: Tags1;
+  reliability?: ReliabilityData | null;
   bus: Bus1;
   vm_pu?: VmPu;
   va_degree?: VaDegree;
@@ -364,6 +685,7 @@ export interface Line {
   in_service?: InService2;
   catalog_ref?: CatalogRef2;
   tags?: Tags2;
+  reliability?: ReliabilityData | null;
   kind?: Kind1;
   from_bus: FromBus;
   to_bus: ToBus;
@@ -398,6 +720,7 @@ export interface Transformer2W {
   in_service?: InService3;
   catalog_ref?: CatalogRef3;
   tags?: Tags3;
+  reliability?: ReliabilityData | null;
   hv_bus: HvBus;
   lv_bus: LvBus;
   sn_mva: SnMva1;
@@ -423,31 +746,89 @@ export interface Transformer2W {
 export interface Tags3 {
   [k: string]: string;
 }
-export interface Load {
+/**
+ * Three-winding transformer mirroring the pandapower ``trafo3w`` convention (v1.1).
+ */
+export interface Transformer3W {
   id: Id6;
   name?: Name5;
   in_service?: InService4;
   catalog_ref?: CatalogRef4;
   tags?: Tags4;
+  reliability?: ReliabilityData | null;
+  hv_bus: HvBus1;
+  mv_bus: MvBus;
+  lv_bus: LvBus1;
+  sn_hv_mva: SnHvMva;
+  sn_mv_mva: SnMvMva;
+  sn_lv_mva: SnLvMva;
+  vn_hv_kv: VnHvKv1;
+  vn_mv_kv: VnMvKv;
+  vn_lv_kv: VnLvKv1;
+  vk_hv_percent: VkHvPercent;
+  vk_mv_percent: VkMvPercent;
+  vk_lv_percent: VkLvPercent;
+  vkr_hv_percent: VkrHvPercent;
+  vkr_mv_percent: VkrMvPercent;
+  vkr_lv_percent: VkrLvPercent;
+  vk0_hv_percent?: Vk0HvPercent;
+  vk0_mv_percent?: Vk0MvPercent;
+  vk0_lv_percent?: Vk0LvPercent;
+  vkr0_hv_percent?: Vkr0HvPercent;
+  vkr0_mv_percent?: Vkr0MvPercent;
+  vkr0_lv_percent?: Vkr0LvPercent;
+  pfe_kw?: PfeKw1;
+  i0_percent?: I0Percent1;
+  vector_group?: VectorGroup1;
+  shift_mv_degree?: ShiftMvDegree;
+  shift_lv_degree?: ShiftLvDegree;
+  tap_side?: TapSide1;
+  tap_neutral?: TapNeutral1;
+  tap_min?: TapMin1;
+  tap_max?: TapMax1;
+  tap_pos?: TapPos1;
+  tap_step_percent?: TapStepPercent1;
+  layout?: NodeLayout;
+}
+export interface Tags4 {
+  [k: string]: string;
+}
+export interface Load {
+  id: Id7;
+  name?: Name6;
+  in_service?: InService5;
+  catalog_ref?: CatalogRef5;
+  tags?: Tags5;
+  reliability?: ReliabilityData | null;
   bus: Bus2;
   p_mw: PMw;
   q_mvar?: QMvar;
   scaling?: Scaling;
   kind?: Kind2;
+  phases?: Phases;
+  connection?: Connection;
+  p_a_mw?: PAMw;
+  p_b_mw?: PBMw;
+  p_c_mw?: PCMw;
+  q_a_mvar?: QAMvar;
+  q_b_mvar?: QBMvar;
+  q_c_mvar?: QCMvar;
+  customers?: Customers;
   layout?: NodeLayout;
 }
-export interface Tags4 {
+export interface Tags5 {
   [k: string]: string;
 }
 /**
  * Inverter-based / PQ generation: solar PV, wind, fuel cell.
  */
 export interface StaticGenerator {
-  id: Id7;
-  name?: Name6;
-  in_service?: InService5;
-  catalog_ref?: CatalogRef5;
-  tags?: Tags5;
+  id: Id8;
+  name?: Name7;
+  in_service?: InService6;
+  catalog_ref?: CatalogRef6;
+  tags?: Tags6;
+  reliability?: ReliabilityData | null;
   bus: Bus3;
   kind?: Kind3;
   p_mw: PMw1;
@@ -457,18 +838,19 @@ export interface StaticGenerator {
   scaling?: Scaling1;
   layout?: NodeLayout;
 }
-export interface Tags5 {
+export interface Tags6 {
   [k: string]: string;
 }
 /**
  * Synchronous machine (PV bus, or slack if ``slack`` is true).
  */
 export interface Generator {
-  id: Id8;
-  name?: Name7;
-  in_service?: InService6;
-  catalog_ref?: CatalogRef6;
-  tags?: Tags6;
+  id: Id9;
+  name?: Name8;
+  in_service?: InService7;
+  catalog_ref?: CatalogRef7;
+  tags?: Tags7;
+  reliability?: ReliabilityData | null;
   bus: Bus4;
   p_mw: PMw2;
   vm_pu?: VmPu1;
@@ -480,46 +862,90 @@ export interface Generator {
   min_q_mvar?: MinQMvar;
   max_q_mvar?: MaxQMvar;
   slack?: Slack;
-  layout?: NodeLayout;
-}
-export interface Tags6 {
-  [k: string]: string;
-}
-/**
- * Battery energy storage (BESS). p_mw > 0 = charging (load convention).
- */
-export interface Storage {
-  id: Id9;
-  name?: Name8;
-  in_service?: InService7;
-  catalog_ref?: CatalogRef7;
-  tags?: Tags7;
-  bus: Bus5;
-  p_mw?: PMw3;
-  max_e_mwh: MaxEMwh;
-  soc_percent?: SocPercent;
-  sn_mva?: SnMva4;
+  xd_pu?: XdPu;
+  xdp_pu?: XdpPu;
+  x2_pu?: X2Pu;
+  r2_pu?: R2Pu;
+  x0_pu?: X0Pu;
+  r0_pu?: R0Pu;
+  neutral_earthing?: NeutralEarthing;
+  earthing_r_ohm?: EarthingROhm;
+  earthing_x_ohm?: EarthingXOhm;
+  h_s?: HS;
+  d_pu?: DPu;
+  t_dp0_s?: TDp0S;
+  t_dpp0_s?: TDpp0S;
   layout?: NodeLayout;
 }
 export interface Tags7 {
   [k: string]: string;
 }
 /**
- * Capacitor / reactor bank. q_mvar > 0 = reactor (absorbs), < 0 = capacitor.
+ * Rotating induction or synchronous motor with short-circuit contribution (v1.1).
  */
-export interface Shunt {
+export interface Motor {
   id: Id10;
   name?: Name9;
   in_service?: InService8;
   catalog_ref?: CatalogRef8;
   tags?: Tags8;
-  bus: Bus6;
-  q_mvar: QMvar2;
-  p_mw?: PMw4;
+  reliability?: ReliabilityData | null;
+  bus: Bus5;
+  kind?: Kind4;
+  pn_mech_mw: PnMechMw;
   vn_kv?: VnKv2;
+  cos_phi?: CosPhi1;
+  efficiency_percent?: EfficiencyPercent;
+  loading_percent?: LoadingPercent;
+  lrc_pu?: LrcPu;
+  rx?: Rx;
+  poles?: Poles;
+  xdss_pu?: XdssPu1;
+  xdp_pu?: XdpPu1;
+  xd_pu?: XdPu1;
+  hp_override?: HpOverride;
   layout?: NodeLayout;
 }
 export interface Tags8 {
+  [k: string]: string;
+}
+/**
+ * Battery energy storage (BESS). p_mw > 0 = charging (load convention).
+ */
+export interface Storage {
+  id: Id11;
+  name?: Name10;
+  in_service?: InService9;
+  catalog_ref?: CatalogRef9;
+  tags?: Tags9;
+  reliability?: ReliabilityData | null;
+  bus: Bus6;
+  p_mw?: PMw3;
+  max_e_mwh: MaxEMwh;
+  soc_percent?: SocPercent;
+  sn_mva?: SnMva4;
+  layout?: NodeLayout;
+}
+export interface Tags9 {
+  [k: string]: string;
+}
+/**
+ * Capacitor / reactor bank. q_mvar > 0 = reactor (absorbs), < 0 = capacitor.
+ */
+export interface Shunt {
+  id: Id12;
+  name?: Name11;
+  in_service?: InService10;
+  catalog_ref?: CatalogRef10;
+  tags?: Tags10;
+  reliability?: ReliabilityData | null;
+  bus: Bus7;
+  q_mvar: QMvar2;
+  p_mw?: PMw4;
+  vn_kv?: VnKv3;
+  layout?: NodeLayout;
+}
+export interface Tags10 {
   [k: string]: string;
 }
 /**
@@ -529,13 +955,14 @@ export interface Tags8 {
  * ``element``. Ratings feed the breaker-duty check (Icu >= Ik'', Icm >= ip).
  */
 export interface Switch {
-  id: Id11;
-  name?: Name10;
-  in_service?: InService9;
-  catalog_ref?: CatalogRef9;
-  tags?: Tags9;
-  kind?: Kind4;
-  bus: Bus7;
+  id: Id13;
+  name?: Name12;
+  in_service?: InService11;
+  catalog_ref?: CatalogRef11;
+  tags?: Tags11;
+  reliability?: ReliabilityData | null;
+  kind?: Kind5;
+  bus: Bus8;
   element_type: ElementType;
   element: Element;
   closed?: Closed;
@@ -544,14 +971,158 @@ export interface Switch {
   rated_current_a?: RatedCurrentA;
   layout?: NodeLayout;
 }
-export interface Tags9 {
+export interface Tags11 {
+  [k: string]: string;
+}
+/**
+ * DC distribution bus (v1.1).
+ */
+export interface DcBus {
+  id: Id14;
+  name?: Name13;
+  in_service?: InService12;
+  catalog_ref?: CatalogRef12;
+  tags?: Tags12;
+  reliability?: ReliabilityData | null;
+  vn_v: VnV;
+  layout?: NodeLayout;
+}
+export interface Tags12 {
+  [k: string]: string;
+}
+/**
+ * Stationary battery bank for IEEE 485/1115 sizing and DC studies (v1.1).
+ */
+export interface Battery {
+  id: Id15;
+  name?: Name14;
+  in_service?: InService13;
+  catalog_ref?: CatalogRef13;
+  tags?: Tags13;
+  reliability?: ReliabilityData | null;
+  dc_bus: DcBus1;
+  chemistry: Chemistry;
+  cells: Cells;
+  capacity_ah: CapacityAh;
+  capacity_rate_h?: CapacityRateH;
+  v_cell_float: VCellFloat;
+  v_cell_end: VCellEnd;
+  internal_r_mohm?: InternalRMohm;
+  kt_curve?: KtCurve;
+  temperature_c?: TemperatureC;
+  aging_factor?: AgingFactor;
+  design_margin?: DesignMargin;
+  layout?: NodeLayout;
+}
+export interface Tags13 {
+  [k: string]: string;
+}
+/**
+ * Battery charger bridging an AC bus to a DC bus (v1.1).
+ */
+export interface Charger {
+  id: Id16;
+  name?: Name15;
+  in_service?: InService14;
+  catalog_ref?: CatalogRef14;
+  tags?: Tags14;
+  reliability?: ReliabilityData | null;
+  ac_bus: AcBus;
+  dc_bus: DcBus2;
+  rated_a: RatedA;
+  efficiency_percent: EfficiencyPercent1;
+  current_limit_percent?: CurrentLimitPercent;
+  layout?: NodeLayout;
+}
+export interface Tags14 {
+  [k: string]: string;
+}
+/**
+ * DC load with optional duty cycle profile (v1.1).
+ */
+export interface DcLoad {
+  id: Id17;
+  name?: Name16;
+  in_service?: InService15;
+  catalog_ref?: CatalogRef15;
+  tags?: Tags15;
+  reliability?: ReliabilityData | null;
+  dc_bus: DcBus3;
+  kind?: Kind6;
+  duty_cycle?: DutyCycle;
+  layout?: NodeLayout;
+}
+export interface Tags15 {
+  [k: string]: string;
+}
+/**
+ * Single step in a DC load duty cycle (v1.1).
+ */
+export interface DutyStep {
+  start_min: StartMin;
+  duration_min: DurationMin;
+  current_a?: CurrentA;
+  power_w?: PowerW;
+}
+/**
+ * DC feeder cable between two DC buses (v1.1).
+ */
+export interface DcLine {
+  id: Id18;
+  name?: Name17;
+  in_service?: InService16;
+  catalog_ref?: CatalogRef16;
+  tags?: Tags16;
+  reliability?: ReliabilityData | null;
+  from_dc_bus: FromDcBus;
+  to_dc_bus: ToDcBus;
+  length_m: LengthM;
+  r_ohm_per_km: ROhmPerKm1;
+  max_i_a: MaxIA;
+  layout?: EdgeLayout;
+}
+export interface Tags16 {
+  [k: string]: string;
+}
+/**
+ * IEEE 80 substation earthing grid specification (v1.1).
+ */
+export interface EarthingGrid {
+  id: Id19;
+  name?: Name18;
+  in_service?: InService17;
+  catalog_ref?: CatalogRef17;
+  tags?: Tags17;
+  reliability?: ReliabilityData | null;
+  bus: Bus9;
+  length_m: LengthM1;
+  width_m: WidthM;
+  spacing_m: SpacingM;
+  burial_depth_m?: BurialDepthM;
+  conductor_mm2: ConductorMm2;
+  conductor_diameter_m?: ConductorDiameterM;
+  conductor_material?: ConductorMaterial;
+  ambient_temp_c?: AmbientTempC;
+  rods?: Rods;
+  rod_length_m?: RodLengthM;
+  rods_on_perimeter?: RodsOnPerimeter;
+  x_r_ratio?: XRRatio;
+  soil_resistivity_ohm_m: SoilResistivityOhmM;
+  surface_layer_ohm_m?: SurfaceLayerOhmM;
+  surface_layer_m?: SurfaceLayerM;
+  fault_duration_s?: FaultDurationS;
+  body_weight_kg?: BodyWeightKg;
+  split_factor?: SplitFactor;
+  layout?: NodeLayout;
+}
+export interface Tags17 {
   [k: string]: string;
 }
 /**
  * Free-text note pinned to the diagram canvas (not an electrical element).
  */
 export interface Annotation {
-  id: Id12;
+  id: Id20;
   text?: Text;
   x?: X2;
   y?: Y2;
@@ -565,9 +1136,9 @@ export interface Annotation {
  * ``definitive_time`` curves.
  */
 export interface Relay {
-  id: Id13;
-  name?: Name11;
-  bus: Bus8;
+  id: Id21;
+  name?: Name19;
+  bus: Bus10;
   ct_primary_a?: CtPrimaryA;
   ct_secondary_a?: CtSecondaryA;
   curve?: Curve;
@@ -578,7 +1149,7 @@ export interface Relay {
  * Upstream/downstream relay pair checked for a minimum CTI margin.
  */
 export interface CoordinationPair {
-  id: Id14;
+  id: Id22;
   upstream_relay: UpstreamRelay;
   downstream_relay: DownstreamRelay;
   required_cti_s?: RequiredCtiS;
@@ -605,6 +1176,10 @@ export interface StudyResults {
   short_circuit?: ShortCircuit;
   violations?: Violations;
   messages?: Messages;
+  bus_results_3ph?: BusResults3Ph;
+  dc_results?: DcResults | null;
+  reliability_results?: ReliabilityResults | null;
+  earthing_results?: EarthingResults | null;
 }
 export interface Buses1 {
   [k: string]: BusResult;
@@ -619,7 +1194,7 @@ export interface Lines1 {
   [k: string]: BranchResult;
 }
 export interface BranchResult {
-  loading_percent: LoadingPercent;
+  loading_percent: LoadingPercent1;
   i_ka: IKa;
   p_from_mw: PFromMw;
   q_from_mvar: QFromMvar;
@@ -649,4 +1224,80 @@ export interface Violation {
   value: Value;
   limit: Limit;
   message: Message;
+}
+/**
+ * Per-phase bus result for unbalanced load flow (v1.1).
+ */
+export interface BusResult3Ph {
+  vm_a_pu: VmAPu;
+  va_a_degree: VaADegree;
+  vm_b_pu: VmBPu;
+  va_b_degree: VaBDegree;
+  vm_c_pu: VmCPu;
+  va_c_degree: VaCDegree;
+  vuf_percent?: VufPercent;
+  lvur_percent?: LvurPercent;
+  p_a_mw?: PAMw1;
+  p_b_mw?: PBMw1;
+  p_c_mw?: PCMw1;
+  q_a_mvar?: QAMvar1;
+  q_b_mvar?: QBMvar1;
+  q_c_mvar?: QCMvar1;
+  in_ka?: InKa;
+}
+export interface DcResults {
+  buses?: Buses2;
+  battery_required_ah?: BatteryRequiredAh;
+  charger_required_a?: ChargerRequiredA;
+  messages?: Messages1;
+}
+export interface Buses2 {
+  [k: string]: DcBusResult;
+}
+export interface DcBusResult {
+  vn_v: VnV1;
+  v_min_v?: VMinV;
+  v_float_v?: VFloatV;
+  ik_ka?: IkKa;
+}
+export interface BatteryRequiredAh {
+  [k: string]: number;
+}
+export interface ChargerRequiredA {
+  [k: string]: number;
+}
+export interface ReliabilityResults {
+  saifi?: Saifi;
+  saidi?: Saidi;
+  caidi?: Caidi;
+  asai?: Asai;
+  ens_mwh?: EnsMwh;
+  aens_mwh?: AensMwh;
+  load_points?: LoadPoints;
+  defaulted_elements?: DefaultedElements;
+}
+export interface LoadPoints {
+  [k: string]: LoadPointReliabilityResult;
+}
+export interface LoadPointReliabilityResult {
+  lambda_per_year: LambdaPerYear;
+  r_h: RH;
+  u_h_per_year: UHPerYear;
+  ens_mwh_per_year?: EnsMwhPerYear;
+}
+export interface EarthingResults {
+  grids?: Grids;
+}
+export interface Grids {
+  [k: string]: EarthingGridResult;
+}
+export interface EarthingGridResult {
+  rg_ohm: RgOhm;
+  gpr_v: GprV;
+  em_v: EmV;
+  es_v: EsV;
+  e_touch_tolerable_v: ETouchTolerableV;
+  e_step_tolerable_v: EStepTolerableV;
+  min_conductor_mm2: MinConductorMm2;
+  passed: Passed;
 }

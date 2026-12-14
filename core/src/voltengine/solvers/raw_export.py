@@ -390,7 +390,7 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
 
     | VoltGrid element | pandapower assumption | SEQ record |
     |---|---|---|
-    | Generator (xdss_pu, rdss_ohm) | Z2 = Z1 = R''+jX''; zero sequence 1000+j1000 pu shunt (isolated) | machine: ZPOS = ZNEG = R''+jX'' on MBASE; ZX0 = X'', earthed through ZRG = 9999 pu (isolated) |
+    | Generator (xdss_pu, rdss_ohm) | Z2 = Z1 = R''+jX''; zero sequence 1000+j1000 pu shunt (isolated) | machine: ZPOS = ZNEG = R''+jX'' on MBASE; ZX0 = X'', earthed through ZRG + jZXG = 9999 + j9999 pu (isolated in the R-only and X-only networks too, which ANSI reduces separately) |
     | External grid (S''k, rx, x0x, r0x0) | X0 = x0x*X1, R0 = r0x0*X0, Z2 = Z1 | equivalent swing machine on MBASE = S''k, solidly earthed |
     | Line (r0/x0/c0, fallback r/x/c) | as given | zero-seq non-transformer branch, system pu |
     | Transformer2W (vk0, vkr0, vector_group) | earthed star vs delta per group | zero-seq transformer, CZ0 = 1 (system pu), CC from :func:`_zero_seq_cc` |
@@ -420,7 +420,7 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
         zr = float(gen.rdss_ohm) * sn / (vn * vn) if gen.rdss_ohm is not None else 0.0
         out.append(
             f"{numbers[gen.bus]:>6},{ident},{zr:.8g},{zx:.8g},{zx:.8g},{zx:.8g},"
-            f"{zr:.8g},{zx:.8g},0,{zx:.8g},1,9999,0,0"
+            f"{zr:.8g},{zx:.8g},0,{zx:.8g},1,9999,9999,0"
         )
     for ext in grid.external_grids:
         if not ext.in_service:

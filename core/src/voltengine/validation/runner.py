@@ -389,6 +389,297 @@ def _run_hand_check_case(case: ValidationCase) -> CaseResult:
     )
 
 
+def _run_short_circuit_ansi_case(case: ValidationCase) -> CaseResult:
+    from voltengine.solvers.ansi_c37010 import run_c37010_short_circuit
+
+    tol_summary = "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003"
+    if case.reference_file is None or not case.reference_file.is_file():
+        return CaseResult(
+            case_id=case.id,
+            title=case.title,
+            study=case.study,
+            reference_source=case.reference_source,
+            status="NO REFERENCE",
+            converged=False,
+            n_compared=0,
+            worst_summary="-",
+            tolerance_summary=tol_summary,
+            messages=[f"Reference file not found: {case.reference_file}"],
+        )
+
+    ref = json.loads(case.reference_file.read_text(encoding="utf-8"))
+    ref_buses: dict[str, dict[str, Any]] = ref["buses"]
+    provenance = ref.get("provenance", {})
+
+    fault = str(case.extra.get("fault", "3ph"))
+    prefix = "lg_" if fault == "1ph" else ""
+    tol_symm = float(case.tolerances[f"{prefix}symm_ka"]["rel"])
+    tol_asym = float(case.tolerances[f"{prefix}asym_ka"]["rel"])
+    tol_mf = float(case.tolerances[f"{prefix}mf"]["abs"])
+    tol_xr_abs = float(case.tolerances[f"{prefix}xr"]["abs"])
+    tol_xr_rel = float(case.tolerances[f"{prefix}xr"]["rel"])
+
+    grid = case.grid_factory()
+    res = run_c37010_short_circuit(
+        grid,
+        fault=fault,  # type: ignore[arg-type]
+        prefault_voltage_pu=float(case.extra.get("prefault_voltage_pu", 1.0)),
+        contact_parting_s=float(case.extra.get("contact_parting_s", 0.05)),
+        impedance_method=case.extra.get("impedance_method", "e_over_z"),
+        basis=case.extra.get("basis", "total"),
+        decrement_mode=case.extra.get("decrement_mode", "local"),
+        include_motors=bool(case.extra.get("include_motors", False)),
+        branch_xr_default=float(case.extra.get("branch_xr_default", 40.0)),
+        machine_xr_default=float(case.extra.get("machine_xr_default", 80.0)),
+    )
+    if not res.converged:
+        return CaseResult(
+            case_id=case.id,
+            title=case.title,
+            study=case.study,
+            reference_source=case.reference_source,
+            status="FAIL",
+            converged=False,
+            n_compared=0,
+            worst_summary="did not converge",
+            tolerance_summary=tol_summary,
+            messages=list(res.messages),
+            diagnosis=case.known_diagnosis or "VoltEngine ANSI C37.010 solver failed.",
+            provenance=provenance,
+        )
+
+    rows: list[QuantityRow] = []
+    missing_ve = sorted(set(ref_buses) - set(res.buses))
+    missing_ref = sorted(set(res.buses) - set(ref_buses))
+    messages = list(res.messages)
+    if missing_ve:
+        messages.append(f"Buses missing in VoltEngine: {missing_ve}")
+    if missing_ref:
+        messages.append(f"Buses missing in reference: {missing_ref}")
+
+    for bus_id in sorted(set(ref_buses) & set(res.buses)):
+        r_data = ref_buses[bus_id]
+        ve = res.buses[bus_id]
+        symm_key = f"{prefix}symm_ka"
+        xr_key = f"{prefix}xr"
+        mf_key = f"{prefix}mf"
+        asym_key = f"{prefix}asym_ka"
+        if r_data.get(symm_key) is None:
+            continue
+
+        ref_symm = float(r_data[symm_key])
+        ref_asym = float(r_data[asym_key])
+        ref_xr = abs(float(r_data[xr_key]))
+        ref_mf = float(r_data[mf_key])
+
+        if fault == "1ph" and ref_symm <= 0.005:
+            # Ungrounded zero-sequence islands (or delta LV windings with ZRG=9999 ~ 1 A leakage in PSS/E).
+            for qname, ve_v, ref_v in (
+                (symm_key, ve.interrupting_sym_ka, ref_symm),
+                (asym_key, ve.interrupting_asym_ka, ref_asym),
+            ):
+                row = _make_row(bus_id, qname, ve_v, ref_v, _NEAR_ZERO_FLOOR_KA, "abs")
+                row.tolerance_kind = "abs-floor"
+                rows.append(row)
+            # X/R is undefined with no zero-sequence path (PSS/E prints a 1.0
+            # placeholder, VoltEngine 0.0): not compared. The factor is 1.0 in both.
+            rows.append(_make_row(bus_id, mf_key, ve.multiplying_factor, ref_mf, tol_mf, "abs"))
+            continue
+
+        rows.append(_make_row(bus_id, symm_key, ve.interrupting_sym_ka, ref_symm, tol_symm, "rel"))
+        if tol_xr_rel * abs(ref_xr) > tol_xr_abs:
+            rows.append(_make_row(bus_id, xr_key, ve.interrupting_xr, ref_xr, tol_xr_rel, "rel"))
+        else:
+            rows.append(_make_row(bus_id, xr_key, ve.interrupting_xr, ref_xr, tol_xr_abs, "abs"))
+        rows.append(_make_row(bus_id, mf_key, ve.multiplying_factor, ref_mf, tol_mf, "abs"))
+        rows.append(_make_row(bus_id, asym_key, ve.interrupting_asym_ka, ref_asym, tol_asym, "rel"))
+
+    cur_rel_rows = [
+        r for r in rows if r.quantity in (f"{prefix}symm_ka", f"{prefix}asym_ka") and r.tolerance_kind == "rel"
+    ]
+    xr_rows = [r for r in rows if r.quantity == f"{prefix}xr"]
+    mf_rows = [r for r in rows if r.quantity == f"{prefix}mf"]
+    floor_rows = [r for r in rows if r.tolerance_kind == "abs-floor"]
+
+    parts: list[str] = []
+    if cur_rel_rows:
+        w_cur = max(cur_rel_rows, key=lambda r: r.rel_delta or 0.0)
+        parts.append(f"max I |rel| {(w_cur.rel_delta or 0.0) * 100:.3f}% ({w_cur.element})")
+    if xr_rows:
+        w_xr = max(xr_rows, key=lambda r: r.abs_delta)
+        parts.append(f"d(X/R) {w_xr.abs_delta:.4f} ({w_xr.element})")
+    if mf_rows:
+        w_mf = max(mf_rows, key=lambda r: r.abs_delta)
+        parts.append(f"dMF {w_mf.abs_delta:.4f} ({w_mf.element})")
+    if floor_rows:
+        w_fl = max(floor_rows, key=lambda r: r.abs_delta)
+        parts.append(f"{len(floor_rows) // 2} zero-seq island bus(es) max |d| {w_fl.abs_delta * 1000:.1f} A")
+
+    passed = bool(rows) and not missing_ve and not missing_ref and all(r.passed for r in rows)
+    return CaseResult(
+        case_id=case.id,
+        title=case.title,
+        study=case.study,
+        reference_source=case.reference_source,
+        status="PASS" if passed else "FAIL",
+        converged=True,
+        n_compared=len(rows),
+        worst_summary="; ".join(parts) if parts else "-",
+        tolerance_summary=tol_summary,
+        rows=rows,
+        messages=messages,
+        diagnosis=None if passed else case.known_diagnosis,
+        provenance=provenance,
+    )
+
+
+def _run_ansi_mf_sweep_case(case: ValidationCase) -> CaseResult:
+    from voltengine.solvers.ansi_c37010 import ansi_multiplying_factor
+
+    tol_abs = float(case.tolerances["mf"]["abs"])
+    tol_summary = f"|dMF| <= {tol_abs:g}"
+    if case.reference_file is None or not case.reference_file.is_file():
+        return CaseResult(
+            case_id=case.id,
+            title=case.title,
+            study=case.study,
+            reference_source=case.reference_source,
+            status="NO REFERENCE",
+            converged=False,
+            n_compared=0,
+            worst_summary="-",
+            tolerance_summary=tol_summary,
+            messages=[f"Reference file not found: {case.reference_file}"],
+        )
+
+    ref = json.loads(case.reference_file.read_text(encoding="utf-8"))
+    provenance = ref.get("provenance", {})
+    rows: list[QuantityRow] = []
+    for pt in ref["points"]:
+        ve_mf = ansi_multiplying_factor(
+            xr=float(pt["xr"]),
+            contact_parting_cycles=float(pt["cpt_cycles"]),
+            decrement=pt["decrement"],
+            basis=pt["basis"],
+            fault="3ph",
+        )
+        label = f"{pt['decrement']}/{pt['basis']}/cpt={pt['cpt_cycles']:g}/xr={pt['xr_in']}"
+        rows.append(_make_row(label, "mf", ve_mf, float(pt["mf"]), tol_abs, "abs"))
+        if pt.get("lg_mf") is not None:
+            ve_lg = ansi_multiplying_factor(
+                xr=float(pt["xr"]),
+                contact_parting_cycles=float(pt["cpt_cycles"]),
+                decrement=pt["decrement"],
+                basis=pt["basis"],
+                fault="1ph",
+            )
+            rows.append(_make_row(label, "lg_mf", ve_lg, float(pt["lg_mf"]), tol_abs, "abs"))
+
+    worst = max(rows, key=lambda r: r.abs_delta)
+    passed = bool(rows) and all(r.passed for r in rows)
+    return CaseResult(
+        case_id=case.id,
+        title=case.title,
+        study=case.study,
+        reference_source=case.reference_source,
+        status="PASS" if passed else "FAIL",
+        converged=True,
+        n_compared=len(rows),
+        worst_summary=f"max |dMF| {worst.abs_delta:.6f} ({worst.element})",
+        tolerance_summary=tol_summary,
+        rows=rows,
+        provenance=provenance,
+    )
+
+
+def _run_ansi_motor_hand_case(case: ValidationCase) -> CaseResult:
+    """Analytical IEEE C37.010 hand check on a 13.8 kV bus with utility + 3 motor brackets."""
+    from voltengine.cgm.models import Bus, ExternalGrid, Load, VoltGrid
+    from voltengine.solvers.ansi_c37010 import ansi_multiplying_factor, run_c37010_short_circuit
+
+    # 13.8 kV, 60 Hz bus fed by:
+    # - Utility: S_sc = 500 MVA, X/R = 15 (rx = 1/15) -> Z = 100/500 = 0.20 pu,
+    #   X_u = 0.20 / sqrt(1 + (1/15)^2), R_u = X_u / 15.
+    # - Motor 1 (>1000 hp, bracket 1.0/1.5): tags={"ansi_hp": "1500"}, P=1.2 MW, Q=0 -> S=1.2/0.85,
+    #   X''1 = (1/6)*(100/S), X/R = 30.
+    # - Motor 2 (50-1000 hp, bracket 1.2/3.0): tags={"ansi_hp": "300"}, P=0.25 MW, Q=0.15 Mvar -> S=hypot(0.25,0.15),
+    #   X''2 = (1/6)*(100/S), X/R = 20.
+    # - Motor 3 (<50 hp, bracket 1.67/neglected): tags={"ansi_hp": "30"}, P=0.025 MW, Q=0.018 Mvar -> S=hypot(0.025,0.018),
+    #   X''3 = (1/6)*(100/S), X/R = 5.
+    grid = VoltGrid(
+        id="ansi-motor-hand",
+        frequency_hz=60,
+        buses=[Bus(id="B1", vn_kv=13.8)],
+        external_grids=[ExternalGrid(id="EG", bus="B1", vm_pu=1.0, s_sc_max_mva=500.0, rx_max=1.0 / 15.0)],
+        loads=[
+            Load(id="M_1500", bus="B1", p_mw=1.2, q_mvar=0.0, kind="motor", tags={"ansi_hp": "1500"}),
+            Load(id="M_300", bus="B1", p_mw=0.25, q_mvar=0.15, kind="motor", tags={"ansi_hp": "300"}),
+            Load(id="M_30", bus="B1", p_mw=0.025, q_mvar=0.018, kind="motor", tags={"ansi_hp": "30"}),
+        ],
+    )
+    res = run_c37010_short_circuit(grid, contact_parting_cycles=3.0, basis="total", decrement_mode="auto")
+    b = res.buses["B1"]
+
+    i_base = 100.0 / (math.sqrt(3.0) * 13.8)
+    x_u = (100.0 / 500.0) / math.sqrt(1.0 + (1.0 / 15.0) ** 2)
+    r_u = x_u / 15.0
+
+    s1 = 1.2 / 0.85
+    x1_sub = (1.0 / 6.0) * (100.0 / s1)
+    x1_m, r1_m = 1.0 * x1_sub, (1.0 * x1_sub) / 30.0
+    x1_i, r1_i = 1.5 * x1_sub, (1.5 * x1_sub) / 30.0
+
+    s2 = math.hypot(0.25, 0.15)
+    x2_sub = (1.0 / 6.0) * (100.0 / s2)
+    x2_m, r2_m = 1.2 * x2_sub, (1.2 * x2_sub) / 20.0
+    x2_i, r2_i = 3.0 * x2_sub, (3.0 * x2_sub) / 20.0
+
+    s3 = math.hypot(0.025, 0.018)
+    x3_sub = (1.0 / 6.0) * (100.0 / s3)
+    x3_m, r3_m = 1.67 * x3_sub, (1.67 * x3_sub) / 5.0
+
+    # Separate X-only and R-only parallel equivalents per duty
+    x_m = 1.0 / (1.0 / x_u + 1.0 / x1_m + 1.0 / x2_m + 1.0 / x3_m)
+    r_m = 1.0 / (1.0 / r_u + 1.0 / r1_m + 1.0 / r2_m + 1.0 / r3_m)
+    x_int = 1.0 / (1.0 / x_u + 1.0 / x1_i + 1.0 / x2_i)  # <50 hp neglected
+    r_int = 1.0 / (1.0 / r_u + 1.0 / r1_i + 1.0 / r2_i)
+
+    i_m_ex = i_base / x_m
+    xr_m = x_m / r_m
+    i_m_1_6 = 1.6 * i_m_ex
+    i_m_peak = math.sqrt(2.0) * i_m_ex * (1.0 + math.exp(-math.pi / xr_m))
+
+    i_int_ex = i_base / x_int
+    xr_int = x_int / r_int
+    # Utility + induction motors have no synchronous local AC-decay sources -> NACD = 1.0 -> remote MF
+    mf_ref = ansi_multiplying_factor(xr_int, 3.0, "remote_dc_only", "total")
+    i_int_asym = mf_ref * i_int_ex
+
+    rows = [
+        _make_row("B1 (momentary E/X)", "momentary_ex_ka", b.momentary_ex_ka, i_m_ex, 1e-6, "rel"),
+        _make_row("B1 (momentary 1.6x)", "momentary_asym_1_6_ka", b.momentary_asym_1_6_ka, i_m_1_6, 1e-6, "rel"),
+        _make_row("B1 (momentary peak exact)", "momentary_peak_exact_ka", b.momentary_peak_exact_ka, i_m_peak, 1e-6, "rel"),
+        _make_row("B1 (interrupting E/X)", "interrupting_ex_ka", b.interrupting_ex_ka, i_int_ex, 1e-6, "rel"),
+        _make_row("B1 (interrupting X/R)", "interrupting_xr", b.interrupting_xr, xr_int, 1e-6, "rel"),
+        _make_row("B1 (interrupting MF)", "mf", b.multiplying_factor, mf_ref, 1e-9, "abs"),
+        _make_row("B1 (interrupting asym)", "interrupting_asym_ka", b.interrupting_asym_ka, i_int_asym, 1e-6, "rel"),
+    ]
+    worst_rel = max((r.rel_delta or 0.0) for r in rows)
+    return CaseResult(
+        case_id=case.id,
+        title=case.title,
+        study=case.study,
+        reference_source=case.reference_source,
+        status="PASS" if res.converged and all(r.passed for r in rows) else "FAIL",
+        converged=res.converged,
+        n_compared=len(rows),
+        worst_summary=f"max rel {worst_rel * 100:.6f}%",
+        tolerance_summary="rel <= 1e-6 / MF abs <= 1e-9",
+        rows=rows,
+        messages=list(res.messages),
+    )
+
+
 def _run_arc_flash_case(case: ValidationCase) -> CaseResult:
     from voltengine.checks.arc_flash_2018 import arc_flash_2018, intermediate_arcing_current
 
@@ -495,7 +786,13 @@ def run_case(case: ValidationCase) -> CaseResult:
     if case.study == "short_circuit_iec":
         return _run_short_circuit_iec_case(case)
     if case.study == "hand_check":
+        if case.extra.get("hand_kind") == "ansi_motor":
+            return _run_ansi_motor_hand_case(case)
         return _run_hand_check_case(case)
+    if case.study == "short_circuit_ansi":
+        return _run_short_circuit_ansi_case(case)
+    if case.study == "ansi_mf_sweep":
+        return _run_ansi_mf_sweep_case(case)
     if case.study == "arc_flash":
         return _run_arc_flash_case(case)
     if case.study == "consistency":

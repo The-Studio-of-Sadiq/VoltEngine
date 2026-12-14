@@ -62,16 +62,30 @@ try {
         if ($Task.use_raw_in) {
             $RunArgs += "--raw-in"
         }
+        if ($Task.seq_path) {
+            $RunArgs += @("--seq", $Task.seq_path)
+        }
         if ($Task.iecs_json) {
             $RunArgs += @("--iecs", $Task.iecs_json)
             if ($Task.fault) {
                 $RunArgs += @("--fault", [string]$Task.fault)
             }
-            if ($Task.seq_path) {
-                $RunArgs += @("--seq", $Task.seq_path)
-            }
             if ($null -ne $Task.iecs_options -and $null -ne $Task.iecs_options.tpunty) {
                 $RunArgs += @("--tpunty", [string]$Task.iecs_options.tpunty)
+            }
+        }
+        if ($Task.ansi_json) {
+            $RunArgs += @("--ansi", $Task.ansi_json)
+            if ($null -ne $Task.ansi_options) {
+                if ($null -ne $Task.ansi_options.cpt) {
+                    $RunArgs += @("--ansi-cpt", [string]$Task.ansi_options.cpt)
+                }
+                if ($Task.ansi_options.decrement) {
+                    $RunArgs += @("--ansi-decrement", [string]$Task.ansi_options.decrement)
+                }
+                if ($Task.ansi_options.basis) {
+                    $RunArgs += @("--ansi-basis", [string]$Task.ansi_options.basis)
+                }
             }
         }
 

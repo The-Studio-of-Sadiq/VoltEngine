@@ -1,4 +1,4 @@
-"""A6: ANSI C37.010 decrement / interrupting duty + thermal ith."""
+"""IEEE C37.010 decrement / multiplying-factor / NACD / thermal ith tests."""
 
 import math
 
@@ -6,16 +6,24 @@ import pytest
 from fastapi.testclient import TestClient
 
 from voltengine.api.app import app
-from voltengine.cgm.models import VoltGrid
-from voltengine.solvers.ansi_sc import _machine_decrement, run_ansi_short_circuit
+from voltengine.cgm.models import Bus, ExternalGrid, Line, VoltGrid
+from voltengine.solvers.ansi_c37010 import ansi_multiplying_factor
+from voltengine.solvers.ansi_sc import run_ansi_short_circuit
 
 client = TestClient(app)
 
 
-def test_machine_decrement_monotonic():
-    assert _machine_decrement(0.0) == pytest.approx(1.0)
-    assert _machine_decrement(0.05) < 1.0
-    assert _machine_decrement(0.5) < _machine_decrement(0.05) > 0.62
+def test_c37010_multiplying_factor_monotonic():
+    # Replaces old screening `_machine_decrement` curve fit test with C37.010 curve checks.
+    assert ansi_multiplying_factor(40.0, 2.0, "local_ac_dc", "total") < ansi_multiplying_factor(
+        40.0, 2.0, "remote_dc_only", "total"
+    )
+    assert ansi_multiplying_factor(40.0, 4.0, "local_ac_dc", "total") < ansi_multiplying_factor(
+        40.0, 2.0, "local_ac_dc", "total"
+    )
+    assert ansi_multiplying_factor(60.0, 3.0, "remote_dc_only", "total") > ansi_multiplying_factor(
+        20.0, 3.0, "remote_dc_only", "total"
+    )
 
 
 def _remote_only():
@@ -47,12 +55,13 @@ def _machine_only():
 def test_remote_only_no_decrement():
     out = run_ansi_short_circuit(_remote_only())
     row = out.short_circuit["B1"]
-    assert row.ikss_ka == pytest.approx(250 / (math.sqrt(3) * 11), rel=1e-6)
+    # Old screening expectation used complex E/|Z| = 250/(sqrt(3)*11) and analytic asym fit;
+    # true C37.010 uses E/X and C37.010 Fig. 8 remote DC-only total-basis curve.
+    expected_ex = (250.0 / (math.sqrt(3.0) * 11.0)) * math.sqrt(1.01)
+    assert row.ikss_ka == pytest.approx(expected_ex, rel=1e-6)
     assert row.local_generation_fraction == pytest.approx(0.0, abs=1e-9)
-    # Interrupting = Ik * asymmetry factor only (X/R = 10 from rx_max).
-    ta = 10 / (2 * math.pi * 60)
-    asym = math.sqrt(1 + 2 * math.exp(-2 * (3 / 60) / ta))
-    assert row.interrupting_ka == pytest.approx(row.ikss_ka * asym, rel=1e-9)
+    mf = ansi_multiplying_factor(10.0, 3.0, "remote_dc_only", "total")
+    assert row.interrupting_ka == pytest.approx(row.ikss_ka * mf, rel=1e-9)
     assert row.ith_ka > row.ikss_ka  # DC offset adds thermal duty
 
 
@@ -60,19 +69,18 @@ def test_machine_only_full_decrement():
     out = run_ansi_short_circuit(_machine_only(), contact_parting_cycles=3.0)
     row = out.short_circuit["B1"]
     assert row.local_generation_fraction == pytest.approx(1.0, abs=1e-6)
-    ta = 10 / (2 * math.pi * 60)  # documented default X/R = 10 for machines
-    asym = math.sqrt(1 + 2 * math.exp(-2 * (3 / 60) / ta))
-    expected = row.ikss_ka * asym * _machine_decrement(3 / 60)
-    assert row.interrupting_ka == pytest.approx(expected, rel=1e-9)
-    assert row.interrupting_ka < row.ikss_ka * asym  # decrement bites
-    # ith: m = Ta/tk * (1 - exp(-2tk/Ta)), tk = 1 s
+    # Old screening defaulted R=0 machines to X/R = 10 and used an analytic AC-decay fit;
+    # true C37.010 defaults R=0 machines to X/R = 80 (PSS/E aligned) and Fig. 6/7 local curve.
+    mf_local = ansi_multiplying_factor(80.0, 3.0, "local_ac_dc", "total")
+    mf_remote = ansi_multiplying_factor(80.0, 3.0, "remote_dc_only", "total")
+    assert row.interrupting_ka == pytest.approx(row.ikss_ka * mf_local, rel=1e-9)
+    assert row.interrupting_ka < row.ikss_ka * mf_remote  # local AC decrement bites
+    ta = 80.0 / (2 * math.pi * 60)
     m = ta * (1 - math.exp(-2 / ta))
     assert row.ith_ka == pytest.approx(row.ikss_ka * math.sqrt(1 + m), rel=1e-9)
 
 
 def test_mixed_sources_split_between_zero_and_one():
-    from voltengine.cgm.models import Bus, ExternalGrid, Line
-
     grid = _machine_only()
     grid.buses.append(Bus(id="B2", vn_kv=11.0))
     grid.external_grids.append(

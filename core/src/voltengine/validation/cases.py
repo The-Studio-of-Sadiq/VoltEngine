@@ -7,7 +7,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-StudyKind = Literal["load_flow", "short_circuit_iec", "arc_flash", "hand_check", "consistency"]
+StudyKind = Literal[
+    "load_flow",
+    "short_circuit_iec",
+    "short_circuit_ansi",
+    "ansi_mf_sweep",
+    "arc_flash",
+    "hand_check",
+    "consistency",
+]
 
 VALIDATION_DIR = Path(__file__).resolve().parent
 REFERENCES_DIR = VALIDATION_DIR / "references"
@@ -154,6 +162,29 @@ def _factory_unbalanced_factory():
 
 _LF_TOLERANCES = {"vm_pu": {"abs": 1e-3}, "va_degree": {"abs": 0.05}}
 _SC_TOLERANCES = {"ikss_ka": {"rel": 0.02}}
+_ANSI_TOLERANCES = {
+    "symm_ka": {"rel": 0.005},
+    "xr": {"abs": 0.02, "rel": 0.005},
+    "mf": {"abs": 0.003},
+    "asym_ka": {"rel": 0.005},
+}
+_ANSI_1PH_TOLERANCES = {
+    "lg_symm_ka": {"rel": 0.005},
+    "lg_xr": {"abs": 0.02, "rel": 0.005},
+    "lg_mf": {"abs": 0.003},
+    "lg_asym_ka": {"rel": 0.005},
+}
+_ANSI_PSSE_SETTINGS = {
+    "fault": "3ph",
+    "impedance_method": "e_over_z",
+    "decrement_mode": "local",
+    "basis": "total",
+    "contact_parting_s": 0.05,
+    "prefault_voltage_pu": 1.0,
+    "include_motors": False,
+    "branch_xr_default": 40.0,
+    "machine_xr_default": 80.0,
+}
 
 CASES: tuple[ValidationCase, ...] = (
     ValidationCase(
@@ -364,6 +395,143 @@ CASES: tuple[ValidationCase, ...] = (
             "loading_percent": {"abs": 1e-4},
         },
         extra={"benchmarks": ("ieee9", "ieee14", "ieee30", "ieee33bw", "ieee39")},
+    ),
+    *tuple(
+        ValidationCase(
+            id=f"{net}_ansi_3ph",
+            title=f"{title} ANSI C37.010 3ph SC",
+            study="short_circuit_ansi",
+            grid_factory=factory,
+            reference_file=REFERENCES_DIR / f"{net}_ansi_3ph.json",
+            reference_source=source,
+            compared_quantities=("symm_ka", "xr", "mf", "asym_ka"),
+            tolerances=_ANSI_TOLERANCES,
+            psse_source_kind="savnw" if net == "savnw" else "raw_export",
+            extra=dict(_ANSI_PSSE_SETTINGS),
+        )
+        for net, title, factory, source in (
+            (
+                "savnw",
+                "PSS/E savnw 23-bus",
+                load_savnw_sc_grid,
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3) on savnw.sav; VoltEngine aligned: "
+                "decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee14",
+                "IEEE 14-bus",
+                _ieee_unbalanced_factory("ieee14"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3) on case14 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee30",
+                "IEEE 30-bus",
+                _ieee_unbalanced_factory("ieee30"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3) on case30 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee39",
+                "IEEE 39-bus",
+                _ieee_unbalanced_factory("ieee39"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3) on case39 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "factory",
+                "Factory substation",
+                load_factory_sc_grid,
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); "
+                "VoltEngine aligned: decrement_mode=local, basis=total, contact_parting_s=0.05 (2.5 cyc @ 50 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+        )
+    ),
+    ValidationCase(
+        id="ansi_mf_sweep",
+        title="ANSI C37.010 multiplying factor sweep (1,132 pts, 600 off-grid incl. SLG)",
+        study="ansi_mf_sweep",
+        grid_factory=None,
+        reference_file=REFERENCES_DIR / "ansi_mf_sweep.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 ANSI (ansi_3) 532-point sweep over X/R 2..120, CPT 1.5..8 cyc @ 60 Hz, "
+            "remote_dc_only/local_ac_dc, total/symmetrical basis, plus 600 random off-grid points "
+            "(3ph and SLG factors) that the interpolation grid was not built from"
+        ),
+        compared_quantities=("mf", "lg_mf"),
+        tolerances={"mf": {"abs": 0.003}},
+    ),
+    ValidationCase(
+        id="ansi_motor_hand",
+        title="ANSI C37.010 induction motor hand check",
+        study="hand_check",
+        grid_factory=None,
+        reference_file=None,
+        reference_source=(
+            "IEEE C37.010 hand calculation: 13.8 kV, 60 Hz, 500 MVA X/R=15 utility + "
+            "1500 hp (>1000: 1.0/1.5) + 300 hp (50-1000: 1.2/3.0) + 30 hp (<50: 1.67/neglected) motors"
+        ),
+        compared_quantities=("momentary_ex_ka", "interrupting_ex_ka", "interrupting_xr", "mf", "interrupting_asym_ka"),
+        tolerances={
+            "momentary_ex_ka": {"rel": 1e-6},
+            "interrupting_ex_ka": {"rel": 1e-6},
+            "interrupting_xr": {"rel": 1e-6},
+            "mf": {"abs": 1e-9},
+            "interrupting_asym_ka": {"rel": 1e-6},
+        },
+        extra={"hand_kind": "ansi_motor"},
+    ),
+    *tuple(
+        ValidationCase(
+            id=f"{net}_ansi_1ph",
+            title=f"{title} ANSI C37.010 1ph (SLG) SC",
+            study="short_circuit_ansi",
+            grid_factory=factory,
+            reference_file=REFERENCES_DIR / f"{net}_ansi_3ph.json",
+            reference_source=source,
+            compared_quantities=("lg_symm_ka", "lg_xr", "lg_mf", "lg_asym_ka"),
+            tolerances=_ANSI_1PH_TOLERANCES,
+            extra={**_ANSI_PSSE_SETTINGS, "fault": "1ph"},
+        )
+        for net, title, factory, source in (
+            (
+                "factory",
+                "Factory substation",
+                _factory_unbalanced_factory,
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on factory RAW+SEQ (50 Hz, PV out of service); "
+                "VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (2.5 cyc @ 50 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee14",
+                "IEEE 14-bus",
+                _ieee_unbalanced_factory("ieee14"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case14 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee30",
+                "IEEE 30-bus",
+                _ieee_unbalanced_factory("ieee30"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case30 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+            (
+                "ieee39",
+                "IEEE 39-bus",
+                _ieee_unbalanced_factory("ieee39"),
+                "PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case39 RAW+SEQ with typical SC data; "
+                "VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), "
+                "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
+            ),
+        )
     ),
 )
 

@@ -64,6 +64,10 @@ def main() -> int:
     parser.add_argument("--iecs", default=None, help="Optional path to write IEC 60909 SC JSON")
     parser.add_argument("--fault", choices=("3ph", "2ph", "1ph"), default="3ph", help="IECS fault type")
     parser.add_argument("--tpunty", type=int, choices=(0, 1), default=None, help="Override IECS tpunty option (0=keep taps, 1=ignore taps)")
+    parser.add_argument("--ansi", default=None, help="Optional path to write ANSI C37.010 (activity ANSI) JSON")
+    parser.add_argument("--ansi-cpt", type=float, default=0.05, help="ANSI contact parting time in seconds (default 0.05 = 3 cycles at 60 Hz)")
+    parser.add_argument("--ansi-decrement", choices=("local", "remote"), default="local", help="local = ac+dc decrement (ANSI tables 1-2); remote = dc only (table 3)")
+    parser.add_argument("--ansi-basis", choices=("total", "symmetrical"), default="total", help="Breaker rating basis")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
     args = parser.parse_args()
 
@@ -193,6 +197,77 @@ def main() -> int:
         with open(iecs_out, "w", encoding="utf-8") as fh:
             json.dump(sc_payload, fh, indent=2)
         print(f"Wrote {len(sc_buses)} IECS buses to {iecs_out}")
+
+    if args.ansi:
+        ansi_out = os.path.abspath(args.ansi)
+        rpt = os.path.join(workdir, "_ansi_report.txt")
+        if os.path.exists(rpt):
+            os.remove(rpt)
+        bus_list = [int(n) for n in numbers[0]]
+        nb = len(bus_list)
+        options = [0, 1, 1 if args.ansi_decrement == "local" else 0, 5, 1 if args.ansi_basis == "symmetrical" else 0]
+        values = [40.0, 80.0, 40.0, 80.0]
+        psspy.report_output(2, rpt, [0, 0])
+        ierr = psspy.ansi_3(options, values, nb, bus_list, [0] * nb, [1.0] * nb, [args.ansi_cpt] * nb, "")
+        psspy.report_output(1, "", [0, 0])
+        if ierr != 0:
+            print(f"PSS(R)E ansi_3 failed with ierr={ierr}", file=sys.stderr)
+            return 1
+        base_kv_map = {int(num): float(bkv) for num, bkv in zip(numbers[0], base_kvs[0])}
+        ansi_buses = []
+        with open(rpt, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                fields = [f.strip() for f in line.split(",")]
+                if len(fields) < 20 or not fields[0].isdigit():
+                    continue
+                num = int(fields[0])
+                if num not in base_kv_map:
+                    continue
+                # 0 bus, 1 section, 2 name+basekv, 3 max V, 4 CPT, 5 3ph MVA, 6 3ph symm kA,
+                # 7 3ph asym kA, 8 3ph X/R, 9 3ph factor, 10 LG symm, 11 LG asym, 12 LG X/R,
+                # 13 LG factor, 14 LLG phase, 15 LLG 3I0, 16 Rpos, 17 Xpos, 18 Rzero, 19 Xzero (pu)
+                def num_or_none(x):
+                    try:
+                        return float(x)
+                    except ValueError:
+                        return None
+                ansi_buses.append({
+                    "number": num,
+                    "base_kv": base_kv_map[num],
+                    "flt_mva": num_or_none(fields[5]),
+                    "symm_ka": num_or_none(fields[6]),
+                    "asym_ka": num_or_none(fields[7]),
+                    "xr": num_or_none(fields[8]),
+                    "mf": num_or_none(fields[9]),
+                    "lg_symm_ka": num_or_none(fields[10]),
+                    "lg_asym_ka": num_or_none(fields[11]),
+                    "lg_xr": num_or_none(fields[12]),
+                    "lg_mf": num_or_none(fields[13]),
+                    "rpos_pu": num_or_none(fields[16]),
+                    "xpos_pu": num_or_none(fields[17]),
+                })
+        os.remove(rpt)
+        ansi_payload = {
+            "source_case": case_name,
+            "input_kind": "raw" if args.raw_in else "sav",
+            "seq_file": os.path.basename(seq_path) if seq_path else None,
+            "psse_version": psse_version,
+            "sbase_mva": float(psspy.sysmva()),
+            "ansi_options": {
+                "activity": "ANSI (ansi_3)",
+                "generator_reactance": "subtransient",
+                "decrement": "local (ac+dc, tables 1-2)" if args.ansi_decrement == "local" else "remote (dc only, table 3)",
+                "basis": args.ansi_basis,
+                "contact_parting_s": args.ansi_cpt,
+                "prefault_pu": 1.0,
+                "r_from_x_divisors": values,
+                "report": "R and X considered (option 4 = 5)",
+            },
+            "buses": ansi_buses,
+        }
+        with open(ansi_out, "w", encoding="utf-8") as fh:
+            json.dump(ansi_payload, fh, indent=2)
+        print(f"Wrote {len(ansi_buses)} ANSI buses to {ansi_out}")
     return 0
 
 

@@ -32,8 +32,12 @@ def test_unbalanced_cases_registered():
     ids = {case.id for case in CASES}
     for net in ("savnw", "ieee14", "ieee30", "ieee39", "factory"):
         assert f"{net}_sc_2ph" in ids
+        assert f"{net}_ansi_3ph" in ids
     for net in ("ieee14", "ieee30", "ieee39", "factory"):
         assert f"{net}_sc_1ph" in ids
+        assert f"{net}_ansi_1ph" in ids
+    assert "ansi_mf_sweep" in ids
+    assert "ansi_motor_hand" in ids
 
 
 def test_missing_reference_reports_no_reference_without_failing(tmp_path):

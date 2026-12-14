@@ -44,6 +44,7 @@ _PSSE_CASE_IDS = (
     "factory_sc_3ph",
     "savnw_sc_2ph", "ieee14_sc_2ph", "ieee30_sc_2ph", "ieee39_sc_2ph", "factory_sc_2ph",
     "factory_sc_1ph", "ieee14_sc_1ph", "ieee30_sc_1ph", "ieee39_sc_1ph",
+    "savnw_ansi_3ph", "ieee14_ansi_3ph", "ieee30_ansi_3ph", "ieee39_ansi_3ph", "factory_ansi_3ph",
 )
 
 
@@ -64,6 +65,7 @@ def prepare(workdir: Path) -> int:
         seq_path = workdir / f"{case_id}.seq"
         lf_json = workdir / f"{case_id}_lf.json"
         iecs_json = workdir / f"{case_id}_iecs.json"
+        ansi_json = workdir / f"{case_id}_ansi.json"
         meta_path = workdir / f"{case_id}_meta.json"
 
         if case.psse_source_kind == "savnw":
@@ -92,14 +94,26 @@ def prepare(workdir: Path) -> int:
             "input_path": input_path,
             "lf_json": str(lf_json),
             "iecs_json": str(iecs_json) if case.study == "short_circuit_iec" else None,
+            "ansi_json": str(ansi_json) if case.study == "short_circuit_ansi" else None,
             "seq_path": (
                 str(seq_path)
-                if case.study == "short_circuit_iec"
-                and case.psse_source_kind != "savnw"
-                and case.id.endswith(("_1ph", "_2ph"))
+                if case.psse_source_kind != "savnw"
+                and (
+                    (case.study == "short_circuit_iec" and case.id.endswith(("_1ph", "_2ph")))
+                    or case.study == "short_circuit_ansi"
+                )
                 else None
             ),
             "iecs_options": dict(case.extra.get("psse_iecs_options") or {}),
+            "ansi_options": (
+                {
+                    "cpt": float(case.extra.get("contact_parting_s", 0.05)),
+                    "decrement": str(case.extra.get("decrement_mode", "local")),
+                    "basis": str(case.extra.get("basis", "total")),
+                }
+                if case.study == "short_circuit_ansi"
+                else None
+            ),
         }
         meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         tasks.append(meta)
@@ -221,6 +235,51 @@ def assemble(workdir: Path, out_dir: Path) -> int:
                     "input_kind": psse.get("input_kind"),
                     "sbase_mva": psse.get("sbase_mva"),
                     "iecs_options": psse.get("iecs_options"),
+                    "date": today,
+                },
+                "buses": buses,
+            }
+        elif study == "short_circuit_ansi":
+            ansi_path = Path(meta["ansi_json"])
+            if not ansi_path.is_file():
+                print(f"SKIP {case_id}: missing {ansi_path}")
+                continue
+            psse = json.loads(ansi_path.read_text(encoding="utf-8"))
+            buses = {}
+            for entry in psse["buses"]:
+                bus_id = num_to_id.get(int(entry["number"]))
+                if bus_id is None:
+                    continue
+                buses[bus_id] = {
+                    k: entry[k]
+                    for k in (
+                        "base_kv",
+                        "flt_mva",
+                        "symm_ka",
+                        "asym_ka",
+                        "xr",
+                        "mf",
+                        "lg_symm_ka",
+                        "lg_asym_ka",
+                        "lg_xr",
+                        "lg_mf",
+                        "rpos_pu",
+                        "xpos_pu",
+                    )
+                    if k in entry
+                }
+            buses = dict(sorted(buses.items()))
+            ref = {
+                "case_id": case_id,
+                "study": "short_circuit_ansi",
+                "provenance": {
+                    "tool": "PSS/E Xplore",
+                    "version": ".".join(psse.get("psse_version", [])),
+                    "source": meta["reference_source"],
+                    "input_kind": psse.get("input_kind"),
+                    "sbase_mva": psse.get("sbase_mva"),
+                    "ansi_options": psse.get("ansi_options"),
+                    "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
                     "date": today,
                 },
                 "buses": buses,

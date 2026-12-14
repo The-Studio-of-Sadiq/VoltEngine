@@ -1,16 +1,35 @@
 # VoltEngine
 
 An open-core, AI-native, local-first **power systems IDE**. Draw a single-line diagram, run
-deterministic load flow and IEC 60909 short circuit, check the results against a pluggable
-regional **Standards Pack**, and export a multi-currency BOM and a compliance report.
+deterministic power-system studies, check the results against a pluggable regional
+**Standards Pack**, and export a multi-currency BOM and a compliance report.
 
-> Status: **Milestone 1–2 foundation** (December 2026). See `docs/` for the full product spec.
+> Status: **pre-alpha** (December 2026). VoltGrid v1.1; all 34 validation cases
+> passing. See `docs/` for the full product spec.
+
+## What it can do today
+
+| Area | Studies and checks |
+|---|---|
+| Steady state | AC load flow, DC load flow, unbalanced three-phase load flow (cross-checked against OpenDSS), OPF and security-constrained OPF, contingency (N-1), time series, PV/QV curves, sensitivities, hosting capacity |
+| Faults | IEC 60909 (3-phase, 1-phase, 2-phase) and ANSI C37.010 E/X (first-cycle and interrupting duty, 30-cycle), including 3-winding transformers and motor contributions; breaker duty report |
+| Protection and safety | Arc flash (IEEE 1584) and labels, TCC, IEEE 80-2013 earthing grid design, motor starting, cable sizing |
+| DC systems | IEEE 485 battery sizing (section method with the maker's Kt table), IEEE 946 charger sizing, DC voltage drop and fault current |
+| Reliability | Distribution reliability (FMECA with protection zones and normally-open ties, IEEE 1366 SAIFI/SAIDI/CAIDI/ENS) |
+| Power quality | Harmonics, IEEE 519 compliance |
+| Dynamics | Classical-model transient stability (RMS); ANDES through a separate runtime (`tools/andes_runtime/install.ps1`) |
+| Exchange | PSS/E RAW v33+ import and v36 export (incl. 3-winding), CGMES import, DXF import/export, pandapower, PDF/DOCX/XLSX reports |
+
+How the numbers are checked: [docs/validation/REPORT.md](docs/validation/REPORT.md) lists every
+validation case (PSS/E 36.7 reference runs, IEEE 80 Annex B, hand calculations) and its result.
+Known limits: earthing uses uniform soil only; reliability is checked against hand calculations,
+not yet against the published RBTS results.
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `core/` | Python 3.12 package `voltengine`: VoltGrid v1.0 Canonical Grid Model, pandapower solver bridge, rule checks, FastAPI sidecar |
+| `core/` | Python 3.12 package `voltengine`: VoltGrid v1.1 Canonical Grid Model (additive over v1.0, see `docs/design/voltgrid-v1.1.md`), pandapower solver bridge, rule checks, FastAPI sidecar |
 | `standards/` | `voltengine-standards`: pack schemas, `pack-iec-global`, `pack-ansi-us`, registry |
 | `apps/web/` | React 19 + React Flow IDE (SLD canvas, inspector, results) |
 | `apps/desktop/` | Tauri v2 offline desktop shell bundling `apps/web`, `standards/`, and the Python solver sidecar |

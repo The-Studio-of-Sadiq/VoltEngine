@@ -23,7 +23,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 1. **Claude is the "general"**: split work, delegate to other AIs, review, integrate. Playbook: `C:\Users\rashe\Documents\prompts\orchestration\PLAYBOOK.md`; log results in `SCORECARD.md` next to it.
 2. **Coding routing:** Antigravity first (`ask_antigravity`, gemini-4-hydrogen for everyday code). It failed in session 1 ("agy not found") but **works again as of 2026-12-09** (ping OK). Fallbacks that built the current code: **ChatGPT (`ask_chatgpt`, Codex)** for Python/core, **Copilot (`ask_copilot`)** for the web app. Kimi/Mistral are manual relays only.
 3. **The lead (not the delegate) commits.** Delegates are told "Do NOT git commit". Review every delegated diff and run the tests before committing.
-4. **VoltGrid v1.0 is FROZEN**: `core/src/voltengine/cgm/models.py` + `standards/schemas/voltgrid.v1.schema.json`. Don't rename/remove fields; minimal bug fixes only, and list them in the commit message.
+4. **VoltGrid is additive-only** (v1.1 since 2026-12-14, design in `docs/design/voltgrid-v1.1.md`): `core/src/voltengine/cgm/models.py` + `standards/schemas/voltgrid.v1.schema.json`. Don't rename/remove fields; new fields must be optional; list changes in the commit message.
 5. GitHub issues taken → assign `princekhan7748` (`gh issue edit <n> --add-assignee princekhan7748`).
 6. Never send secrets to free models (OpenCode / OmniRoute free providers).
 
@@ -31,7 +31,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 
 | Thing | Value |
 |---|---|
-| Repo | `C:\Users\rashe\Documents\voltengine` (git, branch `main`) → **private** GitHub https://github.com/princekhan7748/voltengine (`origin`) |
+| Repo | `C:\Users\rashe\Documents\voltengine` (git, branch `main`) → **private** GitHub https://github.com/The-Studio-of-Sadiq/VoltEngine (`origin`) |
 | Python | repo-root `.venv` (Python 3.12.10), core installed editable (`pip install -e core[dev]`), pandapower 3.5.6, pydantic 2, fastapi, httpx, pytest |
 | Core tests | `.venv\Scripts\python -m pytest core -q -p no:cacheprovider` (the `-p no:cacheprovider` avoids a WinError 5 on `core/.pytest_cache`) |
 | Pack CLI | `.venv\Scripts\volt-pack validate standards\packs\<id>` · `volt-pack lock` · `volt-pack list` |
@@ -43,7 +43,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 
 ```
 core/src/voltengine/
-  cgm/models.py            VoltGrid v1.0 pydantic models (FROZEN contract)
+  cgm/models.py            VoltGrid v1.1 pydantic models (additive-only contract)
   solvers/pandapower_bridge.py   VoltGrid -> pandapower (to_pandapower, IdMap)
   solvers/import_pandapower.py   pandapower -> VoltGrid (from_pandapower)
   solvers/studies.py       run_load_flow / run_short_circuit -> StudyResults

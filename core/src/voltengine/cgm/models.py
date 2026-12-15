@@ -454,12 +454,28 @@ class EarthingGrid(_Element):
         description="System X/R at the fault for the IEEE 80 decrement factor Df; omitted means Df = 1",
     )
     soil_resistivity_ohm_m: Positive
+    soil_resistivity2_ohm_m: Positive | None = Field(
+        default=None,
+        description="Second (lower) layer resistivity rho2 (ohm·m) for the two-layer soil model; set together with soil_layer_depth_m",
+    )
+    soil_layer_depth_m: Positive | None = Field(
+        default=None,
+        description="Thickness d (m) of the upper soil layer for the two-layer model; set together with soil_resistivity2_ohm_m",
+    )
     surface_layer_ohm_m: Positive | None = None
     surface_layer_m: NonNeg | None = None
     fault_duration_s: Positive = 0.5
     body_weight_kg: Literal[50, 70] = 70
     split_factor: Annotated[float, Field(gt=0, le=1)] = 1.0
     layout: NodeLayout = Field(default_factory=NodeLayout)
+
+    @model_validator(mode="after")
+    def _two_layer_pair(self):
+        if (self.soil_resistivity2_ohm_m is None) != (self.soil_layer_depth_m is None):
+            raise ValueError(
+                "Two-layer soil needs both soil_resistivity2_ohm_m (rho2) and soil_layer_depth_m (upper-layer thickness d)."
+            )
+        return self
 
 
 # --------------------------------------------------------------------------- results
@@ -575,6 +591,9 @@ class EarthingGridResult(_Base):
     e_step_tolerable_v: float
     min_conductor_mm2: float
     passed: bool
+    soil_model: str | None = None  # "uniform" | "two-layer"
+    rho_eq_ohm_m: float | None = None  # equivalent resistivity used for Rg (two-layer)
+    reflection_k: float | None = None  # (rho2-rho1)/(rho2+rho1) (two-layer)
 
 
 class EarthingResults(_Base):

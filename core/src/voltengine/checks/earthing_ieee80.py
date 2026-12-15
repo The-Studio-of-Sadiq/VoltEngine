@@ -12,7 +12,15 @@ Equations (IEEE Std 80-2013 clause numbers):
 * Decrement factor Df (Eq. 79) from the system X/R; IG = Df Sf 3I0 (Eq. 64).
 * Minimum conductor size (Eq. 37) with the IEEE 80 Table 1 material constants.
 
-Limits: uniform soil only (no two-layer model), rectangular grid with equal
+Two-layer soil (EN 50522 Annex L / IEEE 81 soil model): when ``EarthingGrid``
+carries ``soil_resistivity2_ohm_m`` (rho2) and ``soil_layer_depth_m`` (upper-layer
+thickness d), the grid resistance uses the Sullivan-type equivalent resistivity
+rho_eq = rho1 (1+K) / (1 + K exp(-(d+2h)/2h)) with reflection coefficient
+K = (rho2-rho1)/(rho2+rho1) and burial depth h, while mesh/step voltages keep
+rho1 (the layer the grid conductors sit in). Validated against the EPRI BEM
+result of IEEE Std 80 Annex B.5 (see tests/test_earthing_two_layer.py).
+
+Limits: rectangular grid with equal
 spacing, rods credited by total length. Results are screening values that the
 standard itself presents for preliminary design.
 """
@@ -41,6 +49,48 @@ MATERIAL["steel_clad"] = MATERIAL["copper_clad_steel_30"]
 MATERIAL["copper_clad_steel"] = MATERIAL["copper_clad_steel_30"]
 
 _H0_M = 1.0  # reference burial depth (m)
+
+
+def reflection_coefficient(rho1: float, rho2: float) -> float:
+    """Two-layer reflection factor K = (rho2 - rho1)/(rho2 + rho1), in (-1, 1)."""
+    return (rho2 - rho1) / (rho2 + rho1)
+
+
+def equivalent_resistivity(rho1: float, rho2: float, depth_m: float, burial_m: float) -> float:
+    """Sullivan-type equivalent resistivity for a grid buried at ``burial_m``
+    in the upper layer (thickness ``depth_m``) over a lower layer rho2.
+
+    rho_eq = rho1 (1+K) / (1 + K exp(-(d+2h)/2h)). Limits: K -> 0 gives rho1;
+    a thick upper layer tends to the harmonic mean rho1 (1+K) = 2 rho1 rho2/(rho1+rho2).
+    """
+    if rho1 <= 0 or rho2 <= 0 or depth_m <= 0 or burial_m < 0:
+        raise ValueError("Equivalent resistivity needs rho1, rho2, layer depth > 0 and burial depth >= 0.")
+    k = reflection_coefficient(rho1, rho2)
+    if burial_m == 0:
+        return rho1 * (1.0 + k)  # exp(-(d+2h)/2h) -> 0 as h -> 0+
+    return rho1 * (1.0 + k) / (1.0 + k * math.exp(-(depth_m + 2.0 * burial_m) / (2.0 * burial_m)))
+
+
+def wenner_apparent_resistivity(rho1: float, rho2: float, depth_m: float, spacing_m: float) -> float:
+    """Exact two-layer Wenner apparent resistivity at electrode spacing a (m).
+
+    rho_a = rho1 {1 + 4 sum_{n>=1} K^n [1/sqrt(1+(2nh/a)^2) - 1/sqrt(4+(2nh/a)^2)]}
+    (Sunde image series; EN 50522 Annex L two-layer interpretation). Tends to
+    rho1 as a -> 0 and rho2 as a -> infinity.
+    """
+    if rho1 <= 0 or rho2 <= 0 or depth_m <= 0 or spacing_m <= 0:
+        raise ValueError("Wenner apparent resistivity needs rho1, rho2, depth and spacing > 0.")
+    k = reflection_coefficient(rho1, rho2)
+    total = 1.0
+    kn = 1.0
+    for n in range(1, 500):
+        kn *= k
+        t = 2.0 * n * depth_m / spacing_m
+        term = 4.0 * kn * (1.0 / math.sqrt(1.0 + t * t) - 1.0 / math.sqrt(4.0 + t * t))
+        total += term
+        if abs(term) < 1e-12 * max(1.0, abs(total)):
+            break
+    return rho1 * total
 
 
 def surface_layer_factor(rho: float, rho_s: float | None, h_s: float | None) -> float:
@@ -95,7 +145,14 @@ def _geometry(g: EarthingGrid) -> dict[str, float]:
 
 
 def _design(g: EarthingGrid, i3i0_a: float, frequency_hz: float) -> dict[str, Any]:
-    rho = float(g.soil_resistivity_ohm_m)
+    rho = float(g.soil_resistivity_ohm_m)  # rho1: layer containing the grid conductors
+    two_layer = g.soil_resistivity2_ohm_m is not None and g.soil_layer_depth_m is not None
+    rho_eq = (
+        equivalent_resistivity(rho, float(g.soil_resistivity2_ohm_m or rho), float(g.soil_layer_depth_m or 0.0), float(g.burial_depth_m))
+        if two_layer
+        else rho
+    )
+    refl_k = reflection_coefficient(rho, float(g.soil_resistivity2_ohm_m)) if two_layer else None
     h = float(g.burial_depth_m)
     t = float(g.fault_duration_s)
     geo = _geometry(g)
@@ -106,7 +163,7 @@ def _design(g: EarthingGrid, i3i0_a: float, frequency_hz: float) -> dict[str, An
     df = decrement_factor(t, g.x_r_ratio, frequency_hz)
     ig = df * float(g.split_factor) * i3i0_a
 
-    rg = rho * (1.0 / lt + 1.0 / math.sqrt(20.0 * area) * (1.0 + 1.0 / (1.0 + h * math.sqrt(20.0 / area))))
+    rg = rho_eq * (1.0 / lt + 1.0 / math.sqrt(20.0 * area) * (1.0 + 1.0 / (1.0 + h * math.sqrt(20.0 / area))))
     e_touch, e_step, cs = tolerable_voltages(rho, g.surface_layer_ohm_m, g.surface_layer_m, t, g.body_weight_kg)
 
     rods_credited = g.rods > 0 and g.rod_length_m > 0 and g.rods_on_perimeter
@@ -155,12 +212,22 @@ def _design(g: EarthingGrid, i3i0_a: float, frequency_hz: float) -> dict[str, An
         "lc_m": lc,
         "lm_m": lm,
         "ls_m": ls,
+        "soil_model": "two-layer" if two_layer else "uniform",
+        "rho_eq_ohm_m": rho_eq if two_layer else None,
+        "reflection_k": refl_k,
         "assumptions": [
             "IEEE 80-2013 uniform-soil equations (Eq. 27-100); rectangular equally spaced grid",
             f"conductor diameter d = {d * 1000:.2f} mm"
             + ("" if g.conductor_diameter_m else " (solid round from conductor_mm2)"),
             "Df = 1 (no X/R given)" if not g.x_r_ratio else f"Df = {df:.3f} from X/R {g.x_r_ratio:g}",
             f"conductor sized for Df*3I0 with Ta = {g.ambient_temp_c:g} C ({g.conductor_material})",
+            (
+                f"two-layer soil: rho1 = {rho:g} ohm·m to d = {float(g.soil_layer_depth_m or 0):g} m over "
+                f"rho2 = {float(g.soil_resistivity2_ohm_m or 0):g} ohm·m; K = {refl_k:.3f}, "
+                f"rho_eq = {rho_eq:.1f} ohm·m for grid resistance (Sullivan-type form), rho1 for mesh/step voltages"
+                if two_layer
+                else "uniform soil (single-layer resistivity)"
+            ),
         ],
     }
 

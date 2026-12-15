@@ -24,6 +24,8 @@ from pydantic import BaseModel, Field
 
 class EarthingRequest(BaseModel):
     soil_resistivity_ohm_m: float = Field(..., gt=0)
+    soil_resistivity2_ohm_m: float | None = Field(default=None, gt=0, description="Lower-layer rho2 for two-layer soil; set with soil_layer_depth_m")
+    soil_layer_depth_m: float | None = Field(default=None, gt=0, description="Upper-layer thickness d (m) for two-layer soil")
     grid_length_m: float = Field(default=0.0, ge=0, description="Total buried grid conductor length")
     grid_area_m2: float = Field(default=0.0, ge=0)
     burial_depth_m: float = Field(default=0.5, ge=0)
@@ -70,10 +72,26 @@ def earthing_screening(req: EarthingRequest) -> dict:
     }
 
     candidates: list[float] = []
-    if req.grid_length_m > 0:
-        r_grid = grid_resistance_ohm(
-            req.soil_resistivity_ohm_m, req.grid_length_m, req.grid_area_m2, req.burial_depth_m
+    two_layer = req.soil_resistivity2_ohm_m is not None and req.soil_layer_depth_m is not None
+    if (req.soil_resistivity2_ohm_m is None) != (req.soil_layer_depth_m is None):
+        raise ValueError("Two-layer soil needs both soil_resistivity2_ohm_m and soil_layer_depth_m.")
+    rho_grid = req.soil_resistivity_ohm_m
+    if two_layer:
+        from voltengine.checks.earthing_ieee80 import equivalent_resistivity
+
+        rho_grid = equivalent_resistivity(
+            req.soil_resistivity_ohm_m, float(req.soil_resistivity2_ohm_m), float(req.soil_layer_depth_m), req.burial_depth_m
         )
+        result["soil_model"] = "two-layer"
+        result["rho_eq_ohm_m"] = rho_grid
+        notes.append(
+            f"Two-layer soil: grid resistance uses equivalent resistivity {rho_grid:.1f} ohm·m "
+            f"(rho1 {req.soil_resistivity_ohm_m:g} to {req.soil_layer_depth_m:g} m over rho2 {float(req.soil_resistivity2_ohm_m):g})."
+        )
+    else:
+        result["soil_model"] = "uniform"
+    if req.grid_length_m > 0:
+        r_grid = grid_resistance_ohm(rho_grid, req.grid_length_m, req.grid_area_m2, req.burial_depth_m)
         result["grid_resistance_ohm"] = r_grid
         candidates.append(r_grid)
     else:

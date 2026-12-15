@@ -464,6 +464,14 @@ export type RodsOnPerimeter = boolean;
  */
 export type XRRatio = number | null;
 export type SoilResistivityOhmM = number;
+/**
+ * Second (lower) layer resistivity rho2 (ohm·m) for the two-layer soil model; set together with soil_layer_depth_m
+ */
+export type SoilResistivity2OhmM = number | null;
+/**
+ * Thickness d (m) of the upper soil layer for the two-layer model; set together with soil_resistivity2_ohm_m
+ */
+export type SoilLayerDepthM = number | null;
 export type SurfaceLayerOhmM = number | null;
 export type SurfaceLayerM = number | null;
 export type FaultDurationS = number;
@@ -595,6 +603,9 @@ export type ETouchTolerableV = number;
 export type EStepTolerableV = number;
 export type MinConductorMm2 = number;
 export type Passed = boolean;
+export type SoilModel = string | null;
+export type RhoEqOhmM = number | null;
+export type ReflectionK = number | null;
 
 export interface VoltGridV11 {
   schema_version?: SchemaVersion;
@@ -1121,6 +1132,8 @@ export interface EarthingGrid {
   rods_on_perimeter?: RodsOnPerimeter;
   x_r_ratio?: XRRatio;
   soil_resistivity_ohm_m: SoilResistivityOhmM;
+  soil_resistivity2_ohm_m?: SoilResistivity2OhmM;
+  soil_layer_depth_m?: SoilLayerDepthM;
   surface_layer_ohm_m?: SurfaceLayerOhmM;
   surface_layer_m?: SurfaceLayerM;
   fault_duration_s?: FaultDurationS;
@@ -1315,4 +1328,7 @@ export interface EarthingGridResult {
   e_step_tolerable_v: EStepTolerableV;
   min_conductor_mm2: MinConductorMm2;
   passed: Passed;
+  soil_model?: SoilModel;
+  rho_eq_ohm_m?: RhoEqOhmM;
+  reflection_k?: ReflectionK;
 }

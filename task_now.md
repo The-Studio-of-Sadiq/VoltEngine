@@ -41,7 +41,7 @@ Tracking issue: https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/3 (note
 
 ## 5. Earthing and dynamics depth
 
-- [ ] **Two-layer soil earthing (EN 50522 / IEEE 80 two-layer).** Add two-layer soil resistivity and design to it, validated against a published example.
+- [x] **Two-layer soil earthing (EN 50522 / IEEE 80 two-layer).** Add two-layer soil resistivity and design to it, validated against a published example. — `EarthingGrid.soil_resistivity2_ohm_m` + `soil_layer_depth_m`; Sullivan-type equivalent resistivity for Sverak Rg, ρ1 kept for mesh/step; exact Wenner two-layer series helper. Validated vs IEEE 80 Annex B.5 BEM (Rg 1.299 vs 1.353 Ω, Em 47.6% vs 49.66% GPR, Es 21.6% vs 18.33% GPR); note `docs/reference-data/earthing-two-layer.md`.
 - [ ] **Detailed RMS and EMT dynamics.** Detailed machine, exciter and governor models for RMS simulation, then an EMT engine path; validated against a reference tool.
 
 ## 6. Build the app release

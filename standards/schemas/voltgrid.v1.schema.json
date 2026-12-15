@@ -1157,6 +1157,34 @@
           "title": "Soil Resistivity Ohm M",
           "type": "number"
         },
+        "soil_resistivity2_ohm_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Second (lower) layer resistivity rho2 (ohm\u00b7m) for the two-layer soil model; set together with soil_layer_depth_m",
+          "title": "Soil Resistivity2 Ohm M"
+        },
+        "soil_layer_depth_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thickness d (m) of the upper soil layer for the two-layer model; set together with soil_resistivity2_ohm_m",
+          "title": "Soil Layer Depth M"
+        },
         "surface_layer_ohm_m": {
           "anyOf": [
             {
@@ -1255,6 +1283,42 @@
         "passed": {
           "title": "Passed",
           "type": "boolean"
+        },
+        "soil_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Soil Model"
+        },
+        "rho_eq_ohm_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rho Eq Ohm M"
+        },
+        "reflection_k": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reflection K"
         }
       },
       "required": [

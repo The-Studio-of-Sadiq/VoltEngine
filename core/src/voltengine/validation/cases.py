@@ -15,6 +15,7 @@ StudyKind = Literal[
     "arc_flash",
     "hand_check",
     "consistency",
+    "reliability",
 ]
 
 VALIDATION_DIR = Path(__file__).resolve().parent
@@ -383,6 +384,126 @@ def load_ansi_30cycle_grid():
             "id": "g", "bus": "bus-mv", "p_mw": 10.0, "sn_mva": 25.0, "vn_kv": 13.8,
             "xdss_pu": 0.15, "xdp_pu": 0.25, "rdss_ohm": 0.014283, "cos_phi": 0.9,
         }],
+    })
+
+
+def load_rbts_grid():
+    """RBTS Bus 2 distribution system (Allan et al. 1991), configuration C3.
+
+    11 kV source bus with four radial feeders (22 load points, 1908 customers,
+    12.291 MW average). Laterals are fused, main sections separated by
+    disconnectors, and normally-open ties join the F1-F2 and F3-F4 ends.
+    LP8/LP9 are small users without load-point transformers, per Allan et al.
+    Fuses are modelled as CBs: the reliability solver has no fuse kind, and a
+    CB at the lateral head gives the same protection zone.
+    """
+    from voltengine.cgm.models import VoltGrid
+
+    # Allan et al. section lengths (km), sections numbered 1..36 in diagram
+    # order (per feeder: main section, then that node's laterals, ...).
+    sec_len = {
+        1: 0.75, 2: 0.60, 3: 0.80, 4: 0.75, 5: 0.80, 6: 0.60, 7: 0.75, 8: 0.80,
+        9: 0.75, 10: 0.60, 11: 0.80, 12: 0.75, 13: 0.80, 14: 0.60, 15: 0.80, 16: 0.75,
+        17: 0.60, 18: 0.80, 19: 0.75, 20: 0.80, 21: 0.60, 22: 0.75, 23: 0.80, 24: 0.75,
+        25: 0.60, 26: 0.80, 27: 0.75, 28: 0.60, 29: 0.75, 30: 0.60, 31: 0.80, 32: 0.75,
+        33: 0.80, 34: 0.60, 35: 0.75, 36: 0.80,
+    }
+    line_rel = {"failure_rate_per_km_year": 0.065, "repair_time_h": 5.0, "switching_time_h": 1.0}
+
+    def line(eid, a, b, sec):
+        return {"id": eid, "from_bus": a, "to_bus": b, "length_km": sec_len[sec],
+                "r_ohm_per_km": 0.14, "x_ohm_per_km": 0.412, "max_i_ka": 10.0,
+                "reliability": dict(line_rel)}
+
+    # (main sections [(id, from, to, sec)], laterals [(lp, node, sec)]) per feeder
+    feeders = {
+        "f1": ([("ml1", "bus-src", "n1", 1), ("ml2", "n1", "n2", 4),
+                ("ml3", "n2", "n3", 7), ("ml4", "n3", "n4", 10)],
+               [(1, "n1", 2), (2, "n1", 3), (3, "n2", 5), (4, "n2", 6),
+                (5, "n3", 8), (6, "n3", 9), (7, "n4", 11)]),
+        "f2": ([("ml5", "bus-src", "g1", 12), ("ml6", "g1", "g2", 14)],
+               [(8, "g1", 13), (9, "g2", 15)]),
+        "f3": ([("ml7", "bus-src", "m1", 16), ("ml8", "m1", "m2", 18),
+                ("ml9", "m2", "m3", 21), ("ml10", "m3", "m4", 24)],
+               [(10, "m1", 17), (11, "m2", 19), (12, "m2", 20), (13, "m3", 22),
+                (14, "m3", 23), (15, "m4", 25)]),
+        "f4": ([("ml11", "bus-src", "k1", 26), ("ml12", "k1", "k2", 29),
+                ("ml13", "k2", "k3", 32), ("ml14", "k3", "k4", 34)],
+               [(16, "k1", 27), (17, "k1", 28), (18, "k2", 30), (19, "k2", 31),
+                (20, "k3", 33), (21, "k4", 35), (22, "k4", 36)]),
+    }
+    # (average load MW, customers) per load point, Allan et al.
+    lp_data = {
+        1: (0.535, 210), 2: (0.535, 210), 3: (0.535, 210), 4: (0.566, 1),
+        5: (0.566, 1), 6: (0.454, 10), 7: (0.454, 10), 8: (1.0, 1), 9: (1.15, 1),
+        10: (0.535, 210), 11: (0.535, 210), 12: (0.45, 200), 13: (0.566, 1),
+        14: (0.566, 1), 15: (0.454, 10), 16: (0.454, 10), 17: (0.45, 200),
+        18: (0.45, 200), 19: (0.45, 200), 20: (0.566, 1), 21: (0.566, 1),
+        22: (0.454, 10),
+    }
+
+    buses = [{"id": "bus-src", "vn_kv": 11.0}]
+    for mains, _lats in feeders.values():
+        for _eid, a, b, _sec in mains:
+            for n in (a, b):
+                if n != "bus-src" and all(x["id"] != n for x in buses):
+                    buses.append({"id": n, "vn_kv": 11.0})
+    for i in range(1, 23):
+        buses.append({"id": f"bus-lp{i}", "vn_kv": 11.0 if i in (8, 9) else 0.415})
+        if i not in (8, 9):
+            buses.append({"id": f"bus-dt{i}", "vn_kv": 11.0})
+
+    lines: list[dict] = []
+    transformers: list[dict] = []
+    loads: list[dict] = []
+    switches: list[dict] = []
+    for _f, (mains, laterals) in feeders.items():
+        for eid, a, b, sec in mains:
+            lines.append(line(eid, a, b, sec))
+        for lp_no, node_bus, sec in laterals:
+            dt_bus = f"bus-dt{lp_no}" if lp_no not in (8, 9) else f"bus-lp{lp_no}"
+            lines.append(line(f"lat{lp_no}", node_bus, dt_bus, sec))
+            switches.append({"id": f"fuse{lp_no}", "kind": "CB", "bus": node_bus,
+                             "element_type": "line", "element": f"lat{lp_no}"})
+            if lp_no not in (8, 9):
+                transformers.append({
+                    "id": f"dt{lp_no}", "hv_bus": dt_bus, "lv_bus": f"bus-lp{lp_no}",
+                    "sn_mva": 2.0, "vn_hv_kv": 11.0, "vn_lv_kv": 0.415,
+                    "vk_percent": 4.0, "vkr_percent": 1.0,
+                    "reliability": {"failure_rate_per_year": 0.015,
+                                    "repair_time_h": 200.0, "switching_time_h": 1.0},
+                })
+            avg_mw, cust = lp_data[lp_no]
+            loads.append({"id": f"lp{lp_no}", "bus": f"bus-lp{lp_no}", "p_mw": avg_mw,
+                          "q_mvar": avg_mw * 0.4843, "customers": cust})
+    # Feeder-head breakers and main-feeder disconnectors (C3).
+    for eid, a, _b, _sec in [m for mains, _l in feeders.values() for m in mains]:
+        if a == "bus-src":
+            switches.append({"id": f"cb-{eid}", "kind": "CB", "bus": a,
+                             "element_type": "line", "element": eid})
+        else:
+            switches.append({"id": f"ds-{eid}", "kind": "DS", "bus": a,
+                             "element_type": "line", "element": eid})
+    # Normally-open ties between feeder ends (failure rate zero: switch only).
+    for eid, a, b in (("tie12", "n4", "g2"), ("tie34", "m4", "k4")):
+        lines.append({"id": eid, "from_bus": a, "to_bus": b, "length_km": 0.6,
+                      "r_ohm_per_km": 0.14, "x_ohm_per_km": 0.412, "max_i_ka": 10.0,
+                      "reliability": {"failure_rate_per_year": 0.0,
+                                      "repair_time_h": 5.0, "switching_time_h": 1.0}})
+        switches.append({"id": f"ts-{eid}", "kind": "DS", "bus": a,
+                         "element_type": "line", "element": eid, "closed": False})
+
+    return VoltGrid.model_validate({
+        "schema_version": "1.1", "id": "rbts-bus2", "frequency_hz": 50, "sn_mva": 20.0,
+        "buses": buses,
+        "external_grids": [{
+            "id": "src", "bus": "bus-src", "s_sc_max_mva": 1000.0, "s_sc_min_mva": 1000.0,
+            "rx_max": 0.1, "rx_min": 0.1, "x0x_max": 1.0, "r0x0_max": 0.1,
+        }],
+        "lines": lines,
+        "transformers": transformers,
+        "loads": loads,
+        "switches": switches,
     })
 
 
@@ -904,6 +1025,36 @@ CASES: tuple[ValidationCase, ...] = (
             "If this case fails, check that SEQ carries X'd in ZXPPDV "
             "(transient_machine_reactance=True in build_references.prepare) and that "
             "the PSS/E run used OPTIONS(1)=transient (meta ansi_options.reactance)."
+        ),
+    ),
+    ValidationCase(
+        id="rbts_bus2_reliability",
+        title="RBTS Bus 2 distribution reliability (Allan et al. 1991, C3)",
+        study="reliability",
+        grid_factory=load_rbts_grid,
+        reference_file=REFERENCES_DIR / "rbts_bus2_reliability.json",
+        reference_source=(
+            "Allan, Billinton, Sjarief, Goel & So, 'A reliability test system for "
+            "educational purposes — basic distribution system data and results', "
+            "IEEE Trans. Power Systems 6(2), 1991 (RBTS Bus 2, configuration C3: "
+            "lateral fuses, main disconnectors, alternate supply, load-point "
+            "transformers repaired). System SAIFI 0.248, SAIDI 3.61 h, ENS "
+            "38.4 MWh/yr and per-feeder indices as published; load-point failure "
+            "rates from Allan's FMEA component sums (LP1 0.240/yr, LP8/LP9 "
+            "0.140/yr published; LP1 U = 3.58 h/yr published)"
+        ),
+        compared_quantities=("saifi", "saidi", "ens_mwh", "lambda_per_year", "u_h_per_year"),
+        tolerances={
+            "saifi": {"rel": 0.03},
+            "saidi": {"rel": 0.04},
+            "ens_mwh": {"rel": 0.06},
+            "lambda_per_year": {"rel": 0.03},
+            "u_h_per_year": {"rel": 0.05},
+        },
+        known_diagnosis=(
+            "If SAIDI/ENS drift, check the disconnect-isolation restoration model "
+            "(solvers/reliability.py restored_energized) and the DS placement in "
+            "load_rbts_grid; if SAIFI drifts, check section lengths and DT data."
         ),
     ),
 )

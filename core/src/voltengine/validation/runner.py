@@ -631,6 +631,91 @@ def _run_ansi_mf_sweep_case(case: ValidationCase) -> CaseResult:
     )
 
 
+def _run_reliability_case(case: ValidationCase) -> CaseResult:
+    """RBTS Bus 2: compare system/feeder SAIFI, SAIDI, ENS and load-point
+    failure rates with Allan et al. (1991) published C3-configuration values."""
+    from voltengine.solvers.reliability import run_reliability
+
+    tol_summary = "saifi<=3%, saidi<=4%, ens<=6%, lambda<=3%, lp1 U<=5%"
+    if case.reference_file is None or not case.reference_file.is_file():
+        return CaseResult(
+            case_id=case.id,
+            title=case.title,
+            study=case.study,
+            reference_source=case.reference_source,
+            status="NO REFERENCE",
+            converged=False,
+            n_compared=0,
+            worst_summary="-",
+            tolerance_summary=tol_summary,
+            messages=[f"Reference file not found: {case.reference_file}"],
+        )
+
+    ref = json.loads(case.reference_file.read_text(encoding="utf-8"))
+    provenance = ref.get("provenance", {})
+    tol = {k: float(v["rel"]) for k, v in case.tolerances.items() if "rel" in v}
+    grid = case.grid_factory()
+    res = run_reliability(grid)
+    loads = {ld.id: ld for ld in grid.loads}
+    rows: list[QuantityRow] = [
+        _make_row("system", "saifi", float(res["saifi"]), float(ref["system"]["saifi"]), tol["saifi"], "rel"),
+        _make_row("system", "saidi", float(res["saidi"]), float(ref["system"]["saidi"]), tol["saidi"], "rel"),
+        _make_row("system", "ens_mwh", float(res["ens_mwh"]), float(ref["system"]["ens_mwh"]), tol["ens_mwh"], "rel"),
+    ]
+    feeders = {
+        "f1": [f"lp{i}" for i in range(1, 8)],
+        "f2": ["lp8", "lp9"],
+        "f3": [f"lp{i}" for i in range(10, 16)],
+        "f4": [f"lp{i}" for i in range(16, 23)],
+    }
+    for fname, lp_ids in feeders.items():
+        ref_f = ref["feeders"][fname]
+        cust = sum(loads[i].customers or 0 for i in lp_ids)
+        saifi = sum(res["load_points"][i]["lambda_per_year"] * (loads[i].customers or 0) for i in lp_ids) / cust
+        saidi = sum(res["load_points"][i]["u_h_per_year"] * (loads[i].customers or 0) for i in lp_ids) / cust
+        ens = sum(res["load_points"][i]["ens_mwh_per_year"] for i in lp_ids)
+        rows.append(_make_row(fname, "saifi", saifi, float(ref_f["saifi"]), tol["saifi"], "rel"))
+        if "saidi" in ref_f:
+            rows.append(_make_row(fname, "saidi", saidi, float(ref_f["saidi"]), tol["saidi"], "rel"))
+        if "ens_mwh" in ref_f:
+            rows.append(_make_row(fname, "ens_mwh", ens, float(ref_f["ens_mwh"]), tol["ens_mwh"], "rel"))
+    for lp_id, ref_lp in ref["load_points"].items():
+        rows.append(_make_row(lp_id, "lambda_per_year",
+                              float(res["load_points"][lp_id]["lambda_per_year"]),
+                              float(ref_lp["lambda_per_year"]), tol["lambda_per_year"], "rel"))
+        if "u_h_per_year" in ref_lp:
+            rows.append(_make_row(lp_id, "u_h_per_year",
+                                  float(res["load_points"][lp_id]["u_h_per_year"]),
+                                  float(ref_lp["u_h_per_year"]), tol["u_h_per_year"], "rel"))
+
+    worst = max(rows, key=lambda r: (r.rel_delta or 0.0))
+    passed = bool(rows) and all(r.passed for r in rows)
+    return CaseResult(
+        case_id=case.id,
+        title=case.title,
+        study=case.study,
+        reference_source=case.reference_source,
+        status="PASS" if passed else "FAIL",
+        converged=True,
+        n_compared=len(rows),
+        worst_summary=f"max rel dev {(worst.rel_delta or 0.0) * 100:.2f}% ({worst.element} {worst.quantity})",
+        tolerance_summary=tol_summary,
+        rows=rows,
+        messages=[
+            "F2 SAIDI/ENS not compared: Allan's FMEA counts LP9's immediately upstream "
+            "section at repair; VoltEngine credits tie backfeed at the feeder-end node "
+            "(F2 has 2 of 1908 customers; system effect <0.5%).",
+            "Busbar failures (Allan 0.001/yr per load point) are not modelled; "
+            "effect <0.5% on load-point lambda.",
+            "LP8/LP9 are small users without load-point transformers in Allan's data, "
+            "matching the published lambda of 0.140/yr.",
+            "ENS reference 38.4 MWh/yr is Allan's published value; recomputation from "
+            "his per-feeder table gives 37.7 MWh/yr (1.8% spread, inside tolerance).",
+        ],
+        provenance=provenance,
+    )
+
+
 # IEEE Std 80 Annex B, Example 1 (square grid, no rods): published results.
 # Es is the exception: the example prints 548.9 V, which its own printed factors
 # do not give (400 * 0.406 * 2.272 * 1908 / 1155 = 609.6 V), so Es is checked
@@ -896,6 +981,8 @@ def run_case(case: ValidationCase) -> CaseResult:
         return _run_arc_flash_case(case)
     if case.study == "consistency":
         return _run_consistency_case(case)
+    if case.study == "reliability":
+        return _run_reliability_case(case)
     raise ValueError(f"Unsupported validation study: {case.study!r}")
 
 

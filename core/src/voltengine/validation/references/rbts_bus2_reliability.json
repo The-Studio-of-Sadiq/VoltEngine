@@ -1,0 +1,40 @@
+{
+  "case_id": "rbts_bus2_reliability",
+  "study": "reliability",
+  "provenance": {
+    "source": "Allan, Billinton, Sjarief, Goel & So, IEEE Trans. Power Systems 6(2), May 1991, pp. 813-820: RBTS Bus 2, configuration C3 (lateral fuses, main-feeder disconnectors, alternate supply, load-point transformers repaired 200 h). System indices SAIFI 0.248 interruptions/customer-yr, SAIDI 3.61 h/customer-yr, ENS 38.4 MWh/yr (Allan's published ENS; recomputation from his per-feeder table gives 37.7 MWh/yr). Per-feeder C3 indices as published. Load-point failure rates are Allan's FMEA component sums (all feeder main sections + own lateral + load-point transformer; LP1 0.240/yr and LP8/LP9 0.140/yr as published, others by the same sums rounded to 3 dp); LP1 annual unavailability U = 3.58 h/yr as published. LP8/LP9 small users have no load-point transformer (Allan et al.). Busbar failures (0.001/yr) are not in this reference's sums beyond the published rounding.",
+    "configuration": "C3: disconnectors + fuses + alternate supply + transformer repair",
+    "date": "2026-12-15"
+  },
+  "system": {"saifi": 0.248, "saidi": 3.61, "ens_mwh": 38.4},
+  "feeders": {
+    "f1": {"saifi": 0.248, "saidi": 3.62, "ens_mwh": 13.172},
+    "f2": {"saifi": 0.140},
+    "f3": {"saifi": 0.250, "saidi": 3.62, "ens_mwh": 11.203},
+    "f4": {"saifi": 0.247, "saidi": 3.61, "ens_mwh": 12.248}
+  },
+  "load_points": {
+    "lp1": {"lambda_per_year": 0.239, "u_h_per_year": 3.58},
+    "lp2": {"lambda_per_year": 0.252},
+    "lp3": {"lambda_per_year": 0.252},
+    "lp4": {"lambda_per_year": 0.239},
+    "lp5": {"lambda_per_year": 0.252},
+    "lp6": {"lambda_per_year": 0.249},
+    "lp7": {"lambda_per_year": 0.252},
+    "lp8": {"lambda_per_year": 0.140},
+    "lp9": {"lambda_per_year": 0.140},
+    "lp10": {"lambda_per_year": 0.243},
+    "lp11": {"lambda_per_year": 0.252},
+    "lp12": {"lambda_per_year": 0.256},
+    "lp13": {"lambda_per_year": 0.252},
+    "lp14": {"lambda_per_year": 0.256},
+    "lp15": {"lambda_per_year": 0.243},
+    "lp16": {"lambda_per_year": 0.252},
+    "lp17": {"lambda_per_year": 0.243},
+    "lp18": {"lambda_per_year": 0.243},
+    "lp19": {"lambda_per_year": 0.256},
+    "lp20": {"lambda_per_year": 0.256},
+    "lp21": {"lambda_per_year": 0.252},
+    "lp22": {"lambda_per_year": 0.256}
+  }
+}

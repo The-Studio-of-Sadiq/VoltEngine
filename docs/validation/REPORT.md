@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `b996bb3`)
+- **VoltEngine:** `0.1.0` (git `22538e1`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-15T16:54:23+00:00`
-- **Summary:** 40 PASS, 0 FAIL, 0 NO REFERENCE (40 total)
+- **Generated (UTC):** `2026-12-15T17:17:42+00:00`
+- **Summary:** 41 PASS, 0 FAIL, 0 NO REFERENCE (41 total)
 
 ## Summary
 
@@ -49,6 +49,7 @@
 | `ansi_3w_3ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV) | 12 | max I |rel| 0.029% (bus-mv); d(X/R) 0.0045 (bus-mv); dMF 0.0004 (bus-mv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ansi_motors_momentary` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid. | 9 | max I |rel| 0.004% (bus-synmt); d(X/R) 0.0037 (bus-indmt); dMF 0.0044 (bus-synmt) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [momentary comparison] | **PASS** |
 | `ansi_30cycle_delayed` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted). | 6 | max I |rel| 0.003% (bus-mv); d(X/R) 0.0046 (bus-lv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [delayed comparison] | **PASS** |
+| `rbts_bus2_reliability` | `reliability` | Allan, Billinton, Sjarief, Goel & So, 'A reliability test system for educational purposes — basic distribution system data and results', IEEE Trans. Power Systems 6(2), 1991 (RBTS Bus 2, configuration C3: lateral fuses, main disconnectors, alternate supply, load-point transformers repaired). System SAIFI 0.248, SAIDI 3.61 h, ENS 38.4 MWh/yr and per-feeder indices as published; load-point failure rates from Allan's FMEA component sums (LP1 0.240/yr, LP8/LP9 0.140/yr published; LP1 U = 3.58 h/yr published) | 36 | max rel dev 2.99% (system ens_mwh) | saifi<=3%, saidi<=4%, ens<=6%, lambda<=3%, lp1 U<=5% | **PASS** |
 
 ## Known convention differences vs PSS/E defaults
 
@@ -3552,3 +3553,49 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-lv` | `delayed_xr` | 30.534649 | 30.53 | 0.004649 | 0.015% | 0.5% rel | PASS |
 | `bus-mv` | `delayed_sym_ka` | 15.104521 | 15.105 | 4.791e-04 | 0.003% | 0.5% rel | PASS |
 | `bus-mv` | `delayed_xr` | 54.419017 | 54.42 | 9.833e-04 | 0.002% | 0.5% rel | PASS |
+
+### `rbts_bus2_reliability` — RBTS Bus 2 distribution reliability (Allan et al. 1991, C3) (PASS)
+
+- **Study:** `reliability`
+- **Reference:** Allan, Billinton, Sjarief, Goel & So, 'A reliability test system for educational purposes — basic distribution system data and results', IEEE Trans. Power Systems 6(2), 1991 (RBTS Bus 2, configuration C3: lateral fuses, main disconnectors, alternate supply, load-point transformers repaired). System SAIFI 0.248, SAIDI 3.61 h, ENS 38.4 MWh/yr and per-feeder indices as published; load-point failure rates from Allan's FMEA component sums (LP1 0.240/yr, LP8/LP9 0.140/yr published; LP1 U = 3.58 h/yr published)
+- **Provenance:** configuration=C3: disconnectors + fuses + alternate supply + transformer repair, date=2026-12-15
+- **Messages:** F2 SAIDI/ENS not compared: Allan's FMEA counts LP9's immediately upstream section at repair; VoltEngine credits tie backfeed at the feeder-end node (F2 has 2 of 1908 customers; system effect <0.5%).; Busbar failures (Allan 0.001/yr per load point) are not modelled; effect <0.5% on load-point lambda.; LP8/LP9 are small users without load-point transformers in Allan's data, matching the published lambda of 0.140/yr.; ENS reference 38.4 MWh/yr is Allan's published value; recomputation from his per-feeder table gives 37.7 MWh/yr (1.8% spread, inside tolerance).
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `system` | `saifi` | 0.248255 | 0.248 | 2.555e-04 | 0.103% | 3% rel | PASS |
+| `system` | `saidi` | 3.609878 | 3.61 | 1.222e-04 | 0.003% | 4% rel | PASS |
+| `system` | `ens_mwh` | 37.250208 | 38.4 | 1.149792 | 2.994% | 6% rel | PASS |
+| `f1` | `saifi` | 0.248014 | 0.248 | 1.445e-05 | 0.006% | 3% rel | PASS |
+| `f1` | `saidi` | 3.616028 | 3.62 | 0.003972 | 0.110% | 4% rel | PASS |
+| `f1` | `ens_mwh` | 13.101674 | 13.172 | 0.070326 | 0.534% | 6% rel | PASS |
+| `f2` | `saifi` | 0.139787 | 0.14 | 2.127e-04 | 0.152% | 3% rel | PASS |
+| `f3` | `saifi` | 0.249936 | 0.25 | 6.389e-05 | 0.026% | 3% rel | PASS |
+| `f3` | `saidi` | 3.620789 | 3.62 | 7.890e-04 | 0.022% | 4% rel | PASS |
+| `f3` | `ens_mwh` | 11.11546 | 11.203 | 0.08754 | 0.781% | 6% rel | PASS |
+| `f4` | `saifi` | 0.247149 | 0.247 | 1.493e-04 | 0.060% | 3% rel | PASS |
+| `f4` | `saidi` | 3.60252 | 3.61 | 0.00748 | 0.207% | 4% rel | PASS |
+| `f4` | `ens_mwh` | 12.090197 | 12.248 | 0.157803 | 1.288% | 6% rel | PASS |
+| `lp1` | `lambda_per_year` | 0.23925 | 0.239 | 2.500e-04 | 0.105% | 3% rel | PASS |
+| `lp1` | `u_h_per_year` | 3.57525 | 3.58 | 0.00475 | 0.133% | 5% rel | PASS |
+| `lp2` | `lambda_per_year` | 0.25225 | 0.252 | 2.500e-04 | 0.099% | 3% rel | PASS |
+| `lp3` | `lambda_per_year` | 0.252309 | 0.252 | 3.086e-04 | 0.122% | 3% rel | PASS |
+| `lp4` | `lambda_per_year` | 0.239311 | 0.239 | 3.107e-04 | 0.130% | 3% rel | PASS |
+| `lp5` | `lambda_per_year` | 0.252323 | 0.252 | 3.226e-04 | 0.128% | 3% rel | PASS |
+| `lp6` | `lambda_per_year` | 0.249074 | 0.249 | 7.362e-05 | 0.030% | 3% rel | PASS |
+| `lp7` | `lambda_per_year` | 0.252325 | 0.252 | 3.247e-04 | 0.129% | 3% rel | PASS |
+| `lp8` | `lambda_per_year` | 0.13975 | 0.14 | 2.500e-04 | 0.179% | 3% rel | PASS |
+| `lp9` | `lambda_per_year` | 0.139825 | 0.14 | 1.753e-04 | 0.125% | 3% rel | PASS |
+| `lp10` | `lambda_per_year` | 0.2425 | 0.243 | 5.000e-04 | 0.206% | 3% rel | PASS |
+| `lp11` | `lambda_per_year` | 0.252316 | 0.252 | 3.161e-04 | 0.125% | 3% rel | PASS |
+| `lp12` | `lambda_per_year` | 0.255566 | 0.256 | 4.342e-04 | 0.170% | 3% rel | PASS |
+| `lp13` | `lambda_per_year` | 0.252393 | 0.252 | 3.928e-04 | 0.156% | 3% rel | PASS |
+| `lp14` | `lambda_per_year` | 0.255642 | 0.256 | 3.581e-04 | 0.140% | 3% rel | PASS |
+| `lp15` | `lambda_per_year` | 0.242705 | 0.243 | 2.947e-04 | 0.121% | 3% rel | PASS |
+| `lp16` | `lambda_per_year` | 0.25225 | 0.252 | 2.500e-04 | 0.099% | 3% rel | PASS |
+| `lp17` | `lambda_per_year` | 0.2425 | 0.243 | 5.000e-04 | 0.206% | 3% rel | PASS |
+| `lp18` | `lambda_per_year` | 0.242599 | 0.243 | 4.010e-04 | 0.165% | 3% rel | PASS |
+| `lp19` | `lambda_per_year` | 0.255597 | 0.256 | 4.030e-04 | 0.157% | 3% rel | PASS |
+| `lp20` | `lambda_per_year` | 0.255649 | 0.256 | 3.507e-04 | 0.137% | 3% rel | PASS |
+| `lp21` | `lambda_per_year` | 0.252455 | 0.252 | 4.553e-04 | 0.181% | 3% rel | PASS |
+| `lp22` | `lambda_per_year` | 0.255705 | 0.256 | 2.947e-04 | 0.115% | 3% rel | PASS |

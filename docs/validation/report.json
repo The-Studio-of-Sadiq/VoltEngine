@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.1.0",
-  "git_sha": "b996bb3",
+  "git_sha": "22538e1",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-15T16:54:23+00:00",
+  "generated_at": "2026-12-15T17:17:42+00:00",
   "summary": {
-    "total": 40,
-    "pass": 40,
+    "total": 41,
+    "pass": 41,
     "fail": 0,
     "no_reference": 0
   },
@@ -35592,6 +35592,427 @@
           "report": "R and X considered (option 4 = 5)"
         },
         "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "case_id": "rbts_bus2_reliability",
+      "title": "RBTS Bus 2 distribution reliability (Allan et al. 1991, C3)",
+      "study": "reliability",
+      "reference_source": "Allan, Billinton, Sjarief, Goel & So, 'A reliability test system for educational purposes \u2014 basic distribution system data and results', IEEE Trans. Power Systems 6(2), 1991 (RBTS Bus 2, configuration C3: lateral fuses, main disconnectors, alternate supply, load-point transformers repaired). System SAIFI 0.248, SAIDI 3.61 h, ENS 38.4 MWh/yr and per-feeder indices as published; load-point failure rates from Allan's FMEA component sums (LP1 0.240/yr, LP8/LP9 0.140/yr published; LP1 U = 3.58 h/yr published)",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 36,
+      "worst_summary": "max rel dev 2.99% (system ens_mwh)",
+      "tolerance_summary": "saifi<=3%, saidi<=4%, ens<=6%, lambda<=3%, lp1 U<=5%",
+      "rows": [
+        {
+          "element": "system",
+          "quantity": "saifi",
+          "voltengine_value": 0.24825548629392852,
+          "reference_value": 0.248,
+          "abs_delta": 0.0002554862939285196,
+          "rel_delta": 0.0010301866690666114,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "system",
+          "quantity": "saidi",
+          "voltengine_value": 3.6098778404727665,
+          "reference_value": 3.61,
+          "abs_delta": 0.00012215952723337864,
+          "rel_delta": 3.383920421977248e-05,
+          "tolerance": 0.04,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "system",
+          "quantity": "ens_mwh",
+          "voltengine_value": 37.25020836273366,
+          "reference_value": 38.4,
+          "abs_delta": 1.1497916372663397,
+          "rel_delta": 0.02994249055381093,
+          "tolerance": 0.06,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f1",
+          "quantity": "saifi",
+          "voltengine_value": 0.24801444724313756,
+          "reference_value": 0.248,
+          "abs_delta": 1.4447243137566401e-05,
+          "rel_delta": 5.8255012651477424e-05,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f1",
+          "quantity": "saidi",
+          "voltengine_value": 3.6160280659606046,
+          "reference_value": 3.62,
+          "abs_delta": 0.003971934039395553,
+          "rel_delta": 0.001097219347899324,
+          "tolerance": 0.04,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f1",
+          "quantity": "ens_mwh",
+          "voltengine_value": 13.101673962469143,
+          "reference_value": 13.172,
+          "abs_delta": 0.07032603753085809,
+          "rel_delta": 0.005339055384972524,
+          "tolerance": 0.06,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f2",
+          "quantity": "saifi",
+          "voltengine_value": 0.13978733047945208,
+          "reference_value": 0.14,
+          "abs_delta": 0.00021266952054793675,
+          "rel_delta": 0.0015190680039138338,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f3",
+          "quantity": "saifi",
+          "voltengine_value": 0.24993610564237614,
+          "reference_value": 0.25,
+          "abs_delta": 6.389435762385598e-05,
+          "rel_delta": 0.0002555774304954239,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f3",
+          "quantity": "saidi",
+          "voltengine_value": 3.6207890378401175,
+          "reference_value": 3.62,
+          "abs_delta": 0.0007890378401174125,
+          "rel_delta": 0.0002179662541760808,
+          "tolerance": 0.04,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f3",
+          "quantity": "ens_mwh",
+          "voltengine_value": 11.115459916375393,
+          "reference_value": 11.203,
+          "abs_delta": 0.08754008362460652,
+          "rel_delta": 0.007813985863126531,
+          "tolerance": 0.06,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f4",
+          "quantity": "saifi",
+          "voltengine_value": 0.24714928427548122,
+          "reference_value": 0.247,
+          "abs_delta": 0.0001492842754812207,
+          "rel_delta": 0.0006043897792761972,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f4",
+          "quantity": "saidi",
+          "voltengine_value": 3.6025197139041376,
+          "reference_value": 3.61,
+          "abs_delta": 0.007480286095862265,
+          "rel_delta": 0.0020721014115961953,
+          "tolerance": 0.04,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "f4",
+          "quantity": "ens_mwh",
+          "voltengine_value": 12.090197333632277,
+          "reference_value": 12.248,
+          "abs_delta": 0.1578026663677221,
+          "rel_delta": 0.012883953818396646,
+          "tolerance": 0.06,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp1",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.23925000000000002,
+          "reference_value": 0.239,
+          "abs_delta": 0.000250000000000028,
+          "rel_delta": 0.0010460251046026275,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp1",
+          "quantity": "u_h_per_year",
+          "voltengine_value": 3.57525,
+          "reference_value": 3.58,
+          "abs_delta": 0.004750000000000032,
+          "rel_delta": 0.0013268156424581096,
+          "tolerance": 0.05,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp2",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25225000000000003,
+          "reference_value": 0.252,
+          "abs_delta": 0.000250000000000028,
+          "rel_delta": 0.000992063492063603,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp3",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2523085881135845,
+          "reference_value": 0.252,
+          "abs_delta": 0.0003085881135844737,
+          "rel_delta": 0.001224556006287594,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp4",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.23931066202910958,
+          "reference_value": 0.239,
+          "abs_delta": 0.00031066202910959295,
+          "rel_delta": 0.0012998411259815606,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp5",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.252322587043379,
+          "reference_value": 0.252,
+          "abs_delta": 0.0003225870433790079,
+          "rel_delta": 0.001280107314996063,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp6",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.24907362400114155,
+          "reference_value": 0.249,
+          "abs_delta": 7.362400114155343e-05,
+          "rel_delta": 0.0002956787194439897,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp7",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2523246609589041,
+          "reference_value": 0.252,
+          "abs_delta": 0.0003246609589040994,
+          "rel_delta": 0.001288337138508331,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp8",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.13975,
+          "reference_value": 0.14,
+          "abs_delta": 0.0002500000000000002,
+          "rel_delta": 0.0017857142857142872,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp9",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.1398246609589041,
+          "reference_value": 0.14,
+          "abs_delta": 0.00017533904109590104,
+          "rel_delta": 0.0012524217221135787,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp10",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2425,
+          "reference_value": 0.243,
+          "abs_delta": 0.0005000000000000004,
+          "rel_delta": 0.0020576131687242817,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp11",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25231608797089045,
+          "reference_value": 0.252,
+          "abs_delta": 0.00031608797089044405,
+          "rel_delta": 0.0012543173448033493,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp12",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25556576241438356,
+          "reference_value": 0.256,
+          "abs_delta": 0.0004342375856164482,
+          "rel_delta": 0.0016962405688142508,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp13",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25239276255707765,
+          "reference_value": 0.252,
+          "abs_delta": 0.00039276255707765273,
+          "rel_delta": 0.0015585815757049712,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp14",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2556418702910959,
+          "reference_value": 0.256,
+          "abs_delta": 0.0003581297089040869,
+          "rel_delta": 0.0013989441754065895,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp15",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2427053176369863,
+          "reference_value": 0.243,
+          "abs_delta": 0.000294682363013693,
+          "rel_delta": 0.0012126846214555267,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp16",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25225000000000003,
+          "reference_value": 0.252,
+          "abs_delta": 0.000250000000000028,
+          "rel_delta": 0.000992063492063603,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp17",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2425,
+          "reference_value": 0.243,
+          "abs_delta": 0.0005000000000000004,
+          "rel_delta": 0.0020576131687242817,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp18",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2425990294663242,
+          "reference_value": 0.243,
+          "abs_delta": 0.0004009705336757985,
+          "rel_delta": 0.0016500845007234506,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp19",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2555969555507991,
+          "reference_value": 0.256,
+          "abs_delta": 0.00040304444920091775,
+          "rel_delta": 0.001574392379691085,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp20",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25564932191780826,
+          "reference_value": 0.256,
+          "abs_delta": 0.00035067808219174657,
+          "rel_delta": 0.00136983625856151,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp21",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.2524553176369863,
+          "reference_value": 0.252,
+          "abs_delta": 0.00045531763698630767,
+          "rel_delta": 0.0018068160197869353,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "lp22",
+          "quantity": "lambda_per_year",
+          "voltengine_value": 0.25570531763698634,
+          "reference_value": 0.256,
+          "abs_delta": 0.00029468236301366524,
+          "rel_delta": 0.0011511029805221298,
+          "tolerance": 0.03,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "F2 SAIDI/ENS not compared: Allan's FMEA counts LP9's immediately upstream section at repair; VoltEngine credits tie backfeed at the feeder-end node (F2 has 2 of 1908 customers; system effect <0.5%).",
+        "Busbar failures (Allan 0.001/yr per load point) are not modelled; effect <0.5% on load-point lambda.",
+        "LP8/LP9 are small users without load-point transformers in Allan's data, matching the published lambda of 0.140/yr.",
+        "ENS reference 38.4 MWh/yr is Allan's published value; recomputation from his per-feeder table gives 37.7 MWh/yr (1.8% spread, inside tolerance)."
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "source": "Allan, Billinton, Sjarief, Goel & So, IEEE Trans. Power Systems 6(2), May 1991, pp. 813-820: RBTS Bus 2, configuration C3 (lateral fuses, main-feeder disconnectors, alternate supply, load-point transformers repaired 200 h). System indices SAIFI 0.248 interruptions/customer-yr, SAIDI 3.61 h/customer-yr, ENS 38.4 MWh/yr (Allan's published ENS; recomputation from his per-feeder table gives 37.7 MWh/yr). Per-feeder C3 indices as published. Load-point failure rates are Allan's FMEA component sums (all feeder main sections + own lateral + load-point transformer; LP1 0.240/yr and LP8/LP9 0.140/yr as published, others by the same sums rounded to 3 dp); LP1 annual unavailability U = 3.58 h/yr as published. LP8/LP9 small users have no load-point transformer (Allan et al.). Busbar failures (0.001/yr) are not in this reference's sums beyond the published rounding.",
+        "configuration": "C3: disconnectors + fuses + alternate supply + transformer repair",
         "date": "2026-12-15"
       }
     }

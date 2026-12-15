@@ -7,9 +7,15 @@ For each component outage (lines, two- and three-winding transformers):
    component without passing a CB. Every bus that then has no path to a source
    is interrupted (failure rate lambda counts for its loads).
 2. **Restore.** After the switching time the faulted component is isolated
-   (assumed possible at its own terminals) and normally-open points (open
-   switches) are closed; loads that are again connected to a source see the
-   switching time, the rest wait for the repair time.
+   and normally-open points (open switches) are closed; loads that are again
+   connected to a source see the switching time, the rest wait for the repair
+   time. Isolation opens the closed disconnectors (Switch kind "DS"/"LBS")
+   terminating at the faulted component's buses, as a crew must to sectionalize
+   the fault; if such a disconnector sits on a neighbouring element at that bus,
+   opening it can block backfeed into the bus, so its loads wait for repair.
+   This is the sectionalizing convention used in Allan et al.'s RBTS Bus 2
+   reference results (a load point whose immediately upstream main section
+   faults waits for repair).
 3. **Overlapping outages.** Pairs of components that only together cut a load
    off in the restored network add lambda = l1 l2 (r1 + r2) / 8760 with
    r = r1 r2 / (r1 + r2) (independent overlapping repairs).
@@ -53,6 +59,7 @@ class _Net:
                     self.kind[e.id] = kind
                     self.terms[e.id] = _terminals(e)
         self.cb_at: set[tuple[str, str]] = set()  # (element, bus) with a closed CB
+        self.ds_at: set[tuple[str, str]] = set()  # (element, bus) with a closed disconnector
         self.open_at: set[tuple[str, str]] = set()  # (element, bus) open: normally-open point
         for s in grid.switches:
             if not s.in_service:
@@ -70,17 +77,22 @@ class _Net:
                 self.open_at.add(key)
             elif s.kind == "CB":
                 self.cb_at.add(key)
+            elif s.element_type != "bus":
+                self.ds_at.add(key)
         self.buses = {b.id for b in grid.buses}
 
-    def connected_terms(self, eid: str, ties_closed: bool) -> list[str]:
-        return [b for b in self.terms[eid] if ties_closed or (eid, b) not in self.open_at]
+    def connected_terms(self, eid: str, ties_closed: bool,
+                        extra_open: frozenset[tuple[str, str]] = frozenset()) -> list[str]:
+        return [b for b in self.terms[eid]
+                if (eid, b) not in extra_open and (ties_closed or (eid, b) not in self.open_at)]
 
-    def energized(self, removed: set[str], ties_closed: bool) -> set[str]:
+    def energized(self, removed: set[str], ties_closed: bool,
+                  extra_open: frozenset[tuple[str, str]] = frozenset()) -> set[str]:
         adj: dict[str, list[str]] = {b: [] for b in self.buses}
         for eid in self.terms:
             if eid in removed:
                 continue
-            ts = self.connected_terms(eid, ties_closed)
+            ts = self.connected_terms(eid, ties_closed, extra_open)
             for a, b in combinations(ts, 2):
                 adj.setdefault(a, []).append(b)
                 adj.setdefault(b, []).append(a)
@@ -93,6 +105,18 @@ class _Net:
                     seen.add(y)
                     q.append(y)
         return seen
+
+    def restored_energized(self, faulted: set[str]) -> set[str]:
+        """Buses live after isolating the faulted component(s).
+
+        The faulted components are removed, normally-open ties are closed,
+        and closed disconnectors terminating at their buses are opened to
+        isolate them (a disconnector on a neighbouring element at such a bus
+        blocks backfeed through that element's end at the bus).
+        """
+        buses = {b for eid in faulted for b in self.terms[eid]}
+        blocked = frozenset(p for p in self.ds_at if p[1] in buses and p[0] not in faulted)
+        return self.energized(set(faulted), ties_closed=True, extra_open=blocked)
 
     def protection_zone(self, eid: str) -> set[str]:
         """Elements reachable from the faulted one without passing a closed CB."""
@@ -154,7 +178,7 @@ def run_reliability(grid: VoltGrid) -> dict[str, Any]:
         lam, repair, switching = data[eid]
         zone = net.protection_zone(eid)
         after_trip = net.energized(zone, ties_closed=False)
-        restored = net.energized({eid}, ties_closed=True)
+        restored = net.restored_energized({eid})
         for ld in loads:
             if ld.bus not in normal or ld.bus in after_trip:
                 continue
@@ -166,8 +190,9 @@ def run_reliability(grid: VoltGrid) -> dict[str, Any]:
                               "interruption_h": repair, "restoration_mode": "repair"})
 
     cut_sets: list[dict[str, Any]] = []
+    restored_by_eid = {eid: net.restored_energized({eid}) for eid in elements}
     first_order_cut = {(ld.id, eid) for ld in loads for eid in elements
-                       if ld.bus in normal and ld.bus not in net.energized({eid}, ties_closed=True)}
+                       if ld.bus in normal and ld.bus not in restored_by_eid[eid]}
     ids = list(elements)
     if len(ids) > 200:
         messages.append("more than 200 components: second-order overlapping outages skipped")
@@ -178,7 +203,7 @@ def run_reliability(grid: VoltGrid) -> dict[str, Any]:
             if ld.bus not in normal or (ld.id, a) in first_order_cut or (ld.id, b) in first_order_cut:
                 continue
             if reach is None:
-                reach = net.energized({a, b}, ties_closed=True)
+                reach = net.restored_energized({a, b})
             if ld.bus in reach:
                 continue
             la, ra, _ = data[a]

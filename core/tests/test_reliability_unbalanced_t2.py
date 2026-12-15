@@ -77,17 +77,24 @@ def test_reliability_protection_zone_and_isolation_hand_calculation():
 
 
 def test_reliability_normally_open_tie_restores_by_switching():
-    # With the tie, every single outage is restored in 1 h; l3 never interrupts (it is open).
+    # With the tie, l2 faults restore in 1 h and lp2 is restored for every
+    # single outage. But isolating an l1 fault opens ds2 at b2 (the closed
+    # disconnector at the faulted element's bus), which blocks backfeed into
+    # b2 through l2, so lp1 waits for the l1 repair — the sectionalizing
+    # convention of Allan et al.'s RBTS Bus 2 FMEA. l3 never interrupts (open).
     r = run_reliability(_feeder(with_tie=True))
     first = [m for m in r["failure_modes"] if "+" not in m["component"]]
     assert {(m["load_point"], m["component"], m["restoration_mode"]) for m in first} == {
-        ("lp1", "l1", "switching"), ("lp2", "l1", "switching"),
-        ("lp1", "l2", "switching"), ("lp2", "l2", "switching"),
+        ("lp1", "l1", "repair"), ("lp1", "l2", "switching"),
+        ("lp2", "l1", "switching"), ("lp2", "l2", "switching"),
     }
-    # Overlapping outages l1+l2, l1+l3 (lp1) and l1+l3, l2+l3 (lp2).
+    # lp1 U = l1 repair (0.1 x 5 h) + l2 switching (0.2 x 1 h); l1 is a
+    # first-order cut for lp1, so only lp2 has overlapping outages:
+    # l1+l3 leaves b3 reachable only through the faulted l1, l2+l3 isolates b3.
+    assert r["load_points"]["lp1"]["u_h_per_year"] == pytest.approx(0.1 * 5 + 0.2 * 1)
     pairs = {(c["load_point"], tuple(c["components"])) for c in r["minimal_cut_sets"]}
-    assert pairs == {("lp1", ("l1", "l2")), ("lp1", ("l1", "l3")), ("lp2", ("l1", "l3")), ("lp2", ("l2", "l3"))}
-    l1l3 = next(c for c in r["minimal_cut_sets"] if c["components"] == ["l1", "l3"])
+    assert pairs == {("lp2", ("l1", "l3")), ("lp2", ("l2", "l3"))}
+    l1l3 = next(c for c in r["minimal_cut_sets"] if c["load_point"] == "lp2" and c["components"] == ["l1", "l3"])
     assert l1l3["lambda_per_year"] == pytest.approx(0.1 * 0.05 * (5 + 3) / 8760)
     assert l1l3["interruption_h"] == pytest.approx(5 * 3 / 8)
 

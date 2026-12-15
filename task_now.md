@@ -46,8 +46,8 @@ Tracking issue: https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/3 (note
 
 ## 6. Build the app release
 
-- [ ] Version bump, changelog, final full test run (core, web, e2e, validation).
-- [ ] Rebuild sidecar and installer, smoke-test the installer.
+- [x] Version bump, changelog, final full test run (core, web, e2e, validation). — Packages bumped 0.1.0 → 0.2.0 (core pyproject/`__init__`/MCP info, web + desktop package.json, tauri.conf.json, Cargo.toml) and `CHANGELOG.md` added (0.2.0-alpha.1 section since `v0.1.0-alpha.1`). Final run at release HEAD: core **492 passed + 1 skipped**, web lint clean + **119 passed** + build, Playwright e2e **26 passed**, validation suite **42/42 PASS** (report regenerated: `docs/validation/REPORT.md`).
+- [x] Rebuild sidecar and installer, smoke-test the installer. — `build-sidecar.ps1` rebuilt the onedir sidecar (410.8 MB, smoke: health v0.2.0, LF converged, ieee9/14/30/33bw) and bundled the **0.2.0** core wheel (found + fixed a stale-wheel pick: script took the first `voltengine-*.whl` alphabetically, i.e. the old 0.1.0 — now newest-first in both `.ps1`/`.sh`); `npm --prefix apps/desktop run build` → `VoltEngine_0.2.0_x64-setup.exe` (120.22 MiB). Smoke: silent install (/S exit 0) → launched app (sidecar spawned) → installed sidecar answered `/health` (0.2.0), `POST /studies/emt-smib` (converged, δ0 29.25°) and ANDES status (frozen, 2.0.0) → silent uninstall removed the dir.
 - [ ] Publish the GitHub release with the installer attached.
 
 Code signing and macOS/Linux builds stay deferred (GitHub issue #2).

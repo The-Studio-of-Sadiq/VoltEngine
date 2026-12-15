@@ -1,0 +1,53 @@
+# VoltEngine — task_now
+
+> Work order the owner set on 2026-12-15. Do the steps in this order and tick items `[x]` only with evidence (a commit, a test, a validation case or a release).
+> Baseline: `main` @ `bec8a97`, pre-alpha. The full gap list is in `remaining_task.md`; this file is the short, ordered plan.
+> Steps 1–5 must be done **before showing VoltEngine to pilot users** (pilots come at the last stage of alpha).
+
+---
+
+## 1. Validation gaps
+
+- [ ] **IEC TR 60909-4 test network.** Build the TR 60909-4 reference network by hand from the report (pandapower's installed package does not include its test data) and add it as a validation case for 3ph, 1ph and 2ph faults. The grid model now supports its three-winding transformers and motors.
+- [ ] **PSS/E check of the new ANSI parts.** Add cases for motors (induction and synchronous), three-winding transformers and the 30-cycle network, with PSS/E 36.7 reference runs (local machine only; PSS/E files are never committed).
+- [ ] **RBTS reliability comparison.** Model the RBTS distribution test system and compare SAIFI, SAIDI and ENS with the published results.
+- [ ] **ANSI two-phase faults.** Implement and validate against PSS/E.
+
+Done when: each item is a passing case in `docs/validation/REPORT.md` and the suite runs in CI.
+
+## 2. Missing UI
+
+- [ ] **ANSI results view:** first-cycle, interrupting and 30-cycle duty per bus, with the breaker duty check.
+- [ ] **ANDES installer in the app:** install, detect and remove the separate ANDES runtime from inside the app (today it is `tools/andes_runtime/install.ps1`).
+- [ ] **Transient stability results in the UI:** plots of rotor angle, speed and voltage, using the classical model or ANDES.
+
+Done when: each view works in the browser and in the desktop app, with web tests.
+
+## 3. Rebuild and hand testing
+
+- [ ] Rebuild the Python sidecar (ANDES stays out of the bundle) and the NSIS installer.
+- [ ] Hand-test the installed desktop app end to end: draw a grid, run every study type, use import/export and reports, then install and uninstall the app.
+- [ ] Log what was tested and any bugs found (GitHub issues for the bugs).
+
+## 4. Reference data: researched values or defaults
+
+Search online for published values; where none can be found, use clearly labelled typical defaults. Record every value with its source in a `.md` note, and track the work in a GitHub issue (see the issue linked below).
+
+- [ ] **Manufacturer libraries:** relay, breaker and fuse curves and cable data, mapped into the Standards Pack catalog.
+- [ ] **Battery Kt tables** for common lead-acid, Ni-Cd and Li-ion cells, so IEEE 485 sizing does not fall back to the rough estimate.
+- [ ] **Bangladesh substation threshold:** BNBC text says 50 kW, 80 kW was reported; find the authoritative value.
+
+Tracking issue: https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/3 (notes go in `docs/reference-data/`).
+
+## 5. Earthing and dynamics depth
+
+- [ ] **Two-layer soil earthing (EN 50522 / IEEE 80 two-layer).** Add two-layer soil resistivity and design to it, validated against a published example.
+- [ ] **Detailed RMS and EMT dynamics.** Detailed machine, exciter and governor models for RMS simulation, then an EMT engine path; validated against a reference tool.
+
+## 6. Build the app release
+
+- [ ] Version bump, changelog, final full test run (core, web, e2e, validation).
+- [ ] Rebuild sidecar and installer, smoke-test the installer.
+- [ ] Publish the GitHub release with the installer attached.
+
+Code signing and macOS/Linux builds stay deferred (GitHub issue #2).

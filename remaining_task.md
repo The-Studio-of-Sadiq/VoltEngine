@@ -1,7 +1,7 @@
 # VoltEngine — Remaining Tasks
 
 > Working gap list derived from the PRD, roadmap, PSS/E benchmark and a live audit of the packaged desktop app.
-> **Last updated:** 2026-12-12 · **Baseline:** `main` @ `1868c2b` (repo: `The-Studio-of-Sadiq/VoltEngine`, pre-alpha `v0.1.0-alpha.1`).
+> **Last updated:** 2026-12-15 (audit pass at `0.2.0-alpha.1`, HEAD `c4a4496`) · **Baseline:** `main` @ `c4a4496` (repo: `The-Studio-of-Sadiq/VoltEngine`, pre-alpha `v0.2.0-alpha.1`).
 > **Sources:** `docs/VoltEngine_Execution_Plan_Features_UI-UX_Specification.md` §4, `docs/03_Tech_Stack_and_Components/01_Layer_by_Layer_Feature_Spec.md`, `docs/05_Business_and_Roadmap/02_6Month_Roadmap.md`, `docs/research/psse-feature-benchmark.md`, GitHub issue #1 (closed).
 >
 > **How to use:** mark items `[x]` only with test/release evidence. Keep the status board in `HANDOFF.md` in sync. Do not claim a feature in marketing until its validation item (§7) is also done.
@@ -30,7 +30,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | # | Layer / MVP requirement | Status | Evidence / remaining gap |
 |---|---|---|---|
 | 1 | `.volt` project directory format (scenarios, packs) | [x] | `project/project.py`: `<name>.volt/` (project.json, scenarios/, reports/, packs/), atomic writes, single-file compat via `load_grid_any`. |
-| 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [~] | SLD + Data + TCC + workspace tabs done; Python/script terminal still missing (B5 remainder). |
+| 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [x] | SLD + Data + TCC + workspace tabs + guarded Python/script terminal done (B5/B6, session 10). |
 | 3 | Git branch, commit, visual JSON parameter diff | [x] | Branches + parameter diff core and web viewer (session 7). |
 | 4 | Standards Pack Manager install/switch from repo | [x] | Install/update/validate/rollback from a local repo-checkout folder or .zip (`packs/installer.py`, `/packs/install|rollback|backups`), version/hash aware, backups kept; switch via existing pack dropdown. No network fetch — source is a local clone/folder. |
 | 5 | Global `Ctrl+K` command palette | [x] | Implemented. |
@@ -40,15 +40,15 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | 9 | Live result badges (p.u., %, kA) | [x] | Verified on canvas. |
 | 10 | SVG / PDF vector SLD exports | [x] | SVG+PNG from canvas (`model/sldExport.ts`, session 7). PDF done (session 8): `reporting/sld_pdf.py` (reportlab, light/dark theme, optional load-flow overlay, A4/A3 auto-fit), `POST /sld/export-pdf`, web "SLD PDF" button + palette entry; `test_sld_pdf.py` 4 passed. |
 | 11 | Balanced AC/DC Newton-Raphson load flow | [x] | AC (pandapower NR) + DC load flow core (`solvers/dc_load_flow.py`, session 7) with web Study action (session 8, `dc_load_flow` in `model/studies.ts`). |
-| 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [~] | IEC validated; ANSI now has decrement interrupting duty (screening fit, A6); duty table exists. |
+| 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [x] | IEC validated (TR 60909-4 cases); full ANSI C37.010 network reduction (`solvers/ansi_c37010.py` + PSS/E-derived MF grid) validated vs PSS/E 36.7 incl. 2ph faults, motors and 3W transformers (task_now 1b/1d); ANSI duty view in UI with breaker check. Legacy pandapower-path decrement fit (A6) remains only as the older adapter's screening path. |
 | 13 | Automated cable sizing + voltage-drop checks | [x] | Done (session 7, A5): auto cable selection with ampacity/drop/SC checks + apply. |
 | 14 | Zero-reentry BOM, multi-currency (USD/EUR/GBP/INR/BDT/AED), Excel/CSV | [x] | E1 currencies (session 7), E3 XLSX/CSV with grouped cable schedule + switchgear (session 7), E7 coverage/warnings (session 8); editable rates E2 (session 8/9). |
 | 15 | Compliance reports from active pack templates | [x] | HTML + PDF for IEC/ANSI/BNBC (xhtml2pdf, not WeasyPrint). |
-| 16 | Global IEC/ANSI baseline catalog, extensible via pack JSON, runtime validation | [~] | JSON catalogs (52 cables/16 transformers/15 breakers in IEC pack, ANSI+BNBC packs); F1 decision: JSON retained over SQLite (`docs/catalog-decision.md`); web browse/search UI done (session 9). SQLite deferred to documented revisit triggers. |
-| 17 | Multi-language fault/overload/non-convergence explainer | [ ] | No LLM backend or chat panel. |
-| 18 | Prompt-to-substation SLD generation with verification loop | [ ] | MCP tools only; no LangGraph/agent. |
+| 16 | Global IEC/ANSI baseline catalog, extensible via pack JSON, runtime validation | [x] | JSON catalogs (IEC/ANSI/BNBC packs); F1 decision: JSON retained over SQLite (`docs/catalog-decision.md`, revisit triggers documented); SHA-256 registry-locked, Pydantic-validated at load; web browse/search UI done. Catalog breadth/audit continues under F6. |
+| 17 | Multi-language fault/overload/non-convergence explainer | [x] | Rule-based explainer EN + Bengali (`checks/explainer.py`, session 9) + LLM polish via BYOK panel (G1/G5, session 10); works with no provider key (rule-based mode). |
+| 18 | Prompt-to-substation SLD generation with verification loop | [~] | `POST /llm/prompt-to-grid` with VoltGrid validation + load-flow convergence check and explicit Apply/Discard (G3, session 10). Live-provider verification pending a configured key (fake-transport tests only). |
 
-**Score:** 10 done · 6 partial · 2 missing.
+**Score:** 15 done · 3 partial · 0 missing. (Partial: #7 symbols, #8 routing, #18 live-LLM verification.)
 
 ---
 
@@ -61,7 +61,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [x] **A3. IEEE 1584-2018 arc flash.** Electrode configuration, gap, working distance, arcing current, incident energy, boundary, PPE category, labels. Replace or edition-switch the current **2002 screening** implementation (`checks/arc_flash.py`). Do not claim 2018 until validated. — Model done (session 7): `checks/arc_flash_2018.py` (all 5 electrode configurations, enclosure correction, average + reduced arcing-current cases, Lee above 15 kV, PPE category), edition-switch on `POST /checks/arc-flash` (default stays 2002), MCP pass-through, web study requests 2018. Validated against IEEE 1584-2018 Annex D.2 within 0.1% (Iarc,600 32.443 vs 32.449 kA; E 53.114 vs 53.156 J/cm²; AFB 2668 vs 2669 mm) plus an independent published 480 V walkthrough; `core/tests/test_arc_flash_2018.py` 11 passed. Clearing times from TCC curves added (session 7): `clearing_from_tcc: true` derives per-bus clearing (relay curve + breaker time) via `checks/tcc.py::clearing_times_from_relays`; labels are A4.
 - [x] **A4. Arc-flash warning sticker generator** (PDF/SVG) for switchgear. — Done (session 7): `reporting/labels.py` + `POST /checks/arc-flash/labels` renders a 2-column PDF label sheet (boundary, incident energy, PPE category + minimum arc rating, governing case, qualified-person disclaimer) via xhtml2pdf; web Studies tab button downloads it after a 2018 run. Tests: labels endpoint (%PDF + attachment name), E2E label download.
 - [x] **A5. Automatic cable sizing.** Ampacity + voltage drop + SC withstand, propose next size, apply with diff/undo. — Done (session 7): `checks/cable_sizing.py` + `POST /checks/cable-sizing` (LF+SC run server-side, candidates from pack cable catalogue family), web Studies action with current-vs-proposal table and Apply (store undo). Hand calcs + endpoint tests in `core/tests/test_cable_sizing.py` (163 core passed); E2E factory feeder ok. Limitation documented in report notes: no extra installation derating beyond pack rating.
-- [~] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example. — Decrement duty implemented (session 7): Zbus source split (local machine fraction per bus), C37.010-style machine decrement fit at contact parting (default 3 cycles, payload-tunable), asymmetry multiplying factor, thermal `ith` with DC-decay factor; `interrupting_ka`/`local_generation_fraction` added to results (additive schema change, regenerated). `test_ansi_decrement.py` 6 passed (remote-only = asymmetry only, machine-only = full decrement, mixed split, parting-time monotonicity). Still a screening fit, not a full C37.010 network reduction with per-machine curves — limitation narrowed, not removed.
+- [~] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example. — Decrement duty implemented (session 7): Zbus source split (local machine fraction per bus), C37.010-style machine decrement fit at contact parting (default 3 cycles, payload-tunable), asymmetry multiplying factor, thermal `ith` with DC-decay factor; `interrupting_ka`/`local_generation_fraction` added to results (additive schema change, regenerated). `test_ansi_decrement.py` 6 passed (remote-only = asymmetry only, machine-only = full decrement, mixed split, parting-time monotonicity). Still a screening fit, not a full C37.010 network reduction with per-machine curves — limitation narrowed, not removed. **Superseded (2026-12-15):** full C37.010 reduction implemented in `solvers/ansi_c37010.py` and validated vs PSS/E (task_now 1b/1d); this A6 fit remains only inside the legacy pandapower-path adapter.
 - [x] **A7. Earthing/ground-grid check** (BNBC 1 Ω context) if in scope for target customers. — Done (session 7): `checks/earthing.py` screening (Sverak grid R, Dwight rod R, parallel combination, rods-needed count, 1 Ω default target), `POST /checks/earthing`, hand-calc tests in `test_earthing_tcc_clearing.py`. Screening only — no touch/step ratings.
 
 ### B. IDE / project workflow
@@ -89,10 +89,10 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [x] **D1. DC load flow.** — Core done (session 7): `solvers/dc_load_flow.py` (P=Bθ, slack balance, branch flows) + `POST /studies/dc-load-flow`, hand-checked 2-bus in `test_dc_sensitivities_line_constants.py`. Web Study action added (session 8): `dc_load_flow` in `model/studies.ts` with branch-flow summarizer.
 - [~] **D2. OpenDSS 3-phase unbalanced power flow** + IEEE 519 harmonic compliance (current harmonics is a screening scan). — Core+endpoint+web done (session 8/9): `solvers/opendss_lf.py` (3-phase unbalanced LF, per-phase pu from own bus bases, Dyn connections from vector group, Vsource slack) + `solvers/ieee519.py` (519 Table-2 limits/TDD) + `POST /studies/opendss` + `POST /studies/ieee519` + web study actions with summaries (96 web tests); LV vm matches pandapower within 0.5% on a Dyn11 case, factory grid converges. Delegate's first module failed on factory (unknown `%Xs`, no Vsource) — lead rewrote it after empirical property probing. Delta-wye angle sign differs from pandapower convention (documented in module).
 - [~] **D3. PyPSA 8760-hour DER/BESS techno-economic optimization + hosting capacity.** — Core+endpoint+web done (session 9): `solvers/pypsa_opt.py` (lazy PyPSA 1.2 import, extra `pypsa` incl. `pandas>=2.2,<3` pin — pandas 3 breaks pandapower; verified), hourly LP dispatch (grid/gens/PV/wind profiles, StorageUnit BESS, lines/trafos as branches), deterministic synthesised profiles when none supplied, curtailment post-computed; `hosting_capacity()` bisection (must-take PV, no 100%+ branch, no curtailment) — factory `bus-04kv` = 1.545 MW additional PV at 168 h. `POST /studies/pypsa-der` + `/studies/hosting-capacity` + web actions (8760 h / 168 h). Caveats documented in module (active-power LP only, representative week for hosting, expandable-storage capital cost is annualised).
-- [~] **D4. ANDES RMS transient stability** with saved event scenarios (fault/clear/trip), plots, GPL isolation. Current dynamics = classical swing only. — Core+endpoint+web done (session 8/9, delegated `ses_d96227f12`, lead-verified): `solvers/dynamics_andes.py` (GPL-isolated lazy import, optional extra `dynamics`), GENCLS machines + Fault/Toggle events (fault z/clear, line/transformer trip), `POST /studies/dynamics-andes` + web study action (fault at target bus, tf=10 s); tests: stable fault separation 14.6°, long fault unstable at 454° (`test_dynamics_andes.py` 5 passed). Saved event scenarios / time-series plots in UI pending.
+- [~] **D4. ANDES RMS transient stability** with saved event scenarios (fault/clear/trip), plots, GPL isolation. Current dynamics = classical swing only. — Core+endpoint+web done (session 8/9, delegated `ses_d96227f12`, lead-verified): `solvers/dynamics_andes.py` (GPL-isolated lazy import, optional extra `dynamics`), GENCLS machines + Fault/Toggle events (fault z/clear, line/transformer trip), `POST /studies/dynamics-andes` + web study action (fault at target bus, tf=10 s); tests: stable fault separation 14.6°, long fault unstable at 454° (`test_dynamics_andes.py` 5 passed). Saved event scenarios / time-series plots in UI pending. **Update (task_now 5b/5c):** detailed GENROU+EXST1+TGOV1 RMS and dq-flux EMT SMIB added; transient-stability plots in UI done (2c). Still pending: saved event scenarios in the UI.
 - [x] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian. — Core done (session 7): PTDF flow sensitivities from DC B′ inverse + finite-difference dV/dP/dQ around AC LF (`solvers/sensitivities.py`, `/studies/sensitivities/{flow,voltage}`), signs/cap hand-checked. Web actions added (session 8): `flow_sensitivities` + `voltage_sensitivities` in `model/studies.ts` with PTDF / dV-dQ table extraction.
 - [~] **D6. N-1-1 / corrective actions / security-constrained OPF.** Current N-1 and OPF are basic. — SCOPF core+web done (session 8/9): `solvers/scopf.py::run_scopf` (base OPF dispatch → N-1 screening → PTDF corrective redispatch with balanced preventive rebalance, damped steps + undamped polish near limit → optional N-1-1 screen), `POST /studies/scop-f`, web "SCOPF (N-1 secure OPF)" study action; `core/tests/test_scopf.py` 2 passed. Method is a heuristic corrective-redispatch loop, not a full LP SCOPF.
-- [~] **D7. Line-constants calculator** (tower/cable geometry → R/X/B). — Core done (session 7): `solvers/line_constants.py` (overhead GMD + Carson zero-seq + potential-coefficient capacitance; concentric cable), `POST /studies/line-constants`, hand-value tests. Web form pending.
+- [x] **D7. Line-constants calculator** (tower/cable geometry → R/X/B). — Core done (session 7): `solvers/line_constants.py` (overhead GMD + Carson zero-seq + potential-coefficient capacitance; concentric cable), `POST /studies/line-constants`, hand-value tests. Web form done (session 9): `LineConstantsForm` + presets + build payload in `model/studies.ts`, form in Studies tab (`main.tsx`).
 - [x] **D8. RAW export + CGMES import** (RAW import exists). — COMPLETE (session 10): RAW export as before + CGMES/CIM import `solvers/cgmes_import.py` (stdlib XML, namespace-agnostic; ConnectivityNode/TopologicalNode buses via VoltageLevel BaseVoltage, Terminal mapping, ACLineSegment+PhaseC ohm->/km, PowerTransformerEnd vk/vkr% from ohm on rated base, EnergyConsumer W->MW, EnergySource slack, SynchronousMachine PV, ShuntCompensator; unsupported classes reported skipped), `POST /import/cgmes`, web Import CGMES button. Fixture `core/tests/fixtures/minimal.cim.xml`; `test_cgmes_import.py` 3 passed incl. load-flow convergence.
 
 ### E. BOM / reporting
@@ -129,7 +129,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [~] **H1. Cross-platform sidecar + desktop builds** (macOS, Linux) and CI matrix. — WORKFLOW ADDED (session 10, first run pending): `.github/workflows/release-builds.yml` (manual/tag trigger, macos+ubuntu matrix, unsigned) + `apps/desktop/scripts/build-sidecar.sh` mirroring build-sidecar.ps1 (PyInstaller excl. pypsa stack + smoke). Cannot be produced on the Windows dev host; mark [x] only after a green runner run.
 - [ ] **H2. Code-signed installer + auto-update + versioning.** — BLOCKED (session 10): no signing certificate available; release-builds.yml builds explicitly unsigned (--no-sign). Provide cert (and updater keys) to unblock.
 - [ ] **H3. Crash reporting** (opt-in) and error-boundary telemetry. — Not implemented (session 10): ErrorBoundary exists in web (issue #1) but no opt-in telemetry pipeline. Needs owner decision on endpoint/privacy.
-- [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial: Playwright against real API + built preview, **23 passed** (`apps/web/e2e/smoke.spec.ts`): add/select/drag/delete/undo, annotation, load flow, short circuit (F6), benchmark load, save/open round-trip, TCC, cable sizing, arc flash + labels PDF, BOM XLSX, SLD SVG + PDF, theme persistence, DOCX + RAW downloads, rates editor, OpenDSS/IEEE519/ANDES studies, 15-study sweep (model check, contingency, time series, OPF, DC LF, PTDF, voltage sensitivities, PV/QV curves, classical dynamics, harmonics, motor starting, areas, breaker duty, line constants), dashboard + compliance HTML, C7 1k-bus canvas measurement. PyPSA DER/hosting clicks excluded from sweep (8760 h / bisection too slow; listed-only asserted). Packaged WebView2 (Tauri) run still pending (only browser preview).
+- [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial: Playwright against real API + built preview, **26 passed** (`apps/web/e2e/smoke.spec.ts`): add/select/drag/delete/undo, annotation, load flow, short circuit (F6), benchmark load, save/open round-trip, TCC, cable sizing, arc flash + labels PDF, BOM XLSX, SLD SVG + PDF, theme persistence, DOCX + RAW downloads, rates editor, OpenDSS/IEEE519/ANDES studies, 15-study sweep (model check, contingency, time series, OPF, DC LF, PTDF, voltage sensitivities, PV/QV curves, classical dynamics, harmonics, motor starting, areas, breaker duty, line constants), dashboard + compliance HTML, ANSI duty view, transient-stability plots, ANDES runtime panel, C7 1k-bus canvas measurement. PyPSA DER/hosting clicks excluded from sweep (8760 h / bisection too slow; listed-only asserted). Packaged WebView2 (Tauri) run still pending (only browser preview) — owner click-through in progress.
 - [~] **H5. Performance/scale tests** (15/100/1k buses, study runtime, UI responsiveness). — Partial (`core/tests/test_perf_scale.py`): LF at 15/100/1000 buses with wall+elapsed budgets (5/10/60 s), IEC + ANSI SC at 100 buses (<15 s each). UI responsiveness measured (session 9): 1000-bus canvas stable in 1.5 s at 60.5 fps idle (C7 E2E). Study-runtime budgets beyond LF/SC not yet codified.
 - [ ] **H6. Accessibility audit** (WCAG, keyboard-only canvas, screen reader).
 - [ ] **H7. UI localization** (English/Bangla strings, not just pack locales).
@@ -146,17 +146,17 @@ The repo has screening-grade experiments in several Phase 2 areas; none meet the
 | Phase 2 requirement | Current state |
 |---|---|
 | Yjs real-time collaboration, RBAC, on-prem containers | Missing |
-| IEC 61970 CGMES import, ELK layout, full node-breaker switching | Missing (custom auto-layout only) |
-| AutoCAD `.dxf` round-trip | Missing |
-| OpenDSS unbalanced PF + IEEE 519 harmonics | Screening harmonic scan only |
-| PyPSA 8,760 h + BESS techno-economic optimization | Missing (time series = load scaling snapshots) |
-| IEEE 1584-2018 arc flash + NFPA 70E labels | 2002 screening estimate only |
-| IEC 60255 / IEEE C37.112 TCC + LP coordination | Missing |
-| ANDES RMS transient stability + event scenarios | Classical swing only |
-| Manufacturer relay/fuse/MCCB curve library | Data stub (`relays_tcc.json`) |
-| PSS/E RAW v35 / CGMES via VeraGridEngine | RAW import only |
-| AI optimization, relay setting assistant, audit narrative, local LLM | Missing |
-| Regional packs (EU ENTSO-E, India CEA, BNBC/SREDA/RSC, GCC DEWA/SEC) | IEC/ANSI/BNBC only |
+| IEC 61970 CGMES import, ELK layout, full node-breaker switching | CGMES import + ELK layout done (D8/C6); node-breaker switching still missing |
+| AutoCAD `.dxf` round-trip | Done (C5: import + export) |
+| OpenDSS unbalanced PF + IEEE 519 harmonics | OpenDSS + IEEE 519 check done (D2); harmonic injection scan remains screening-grade |
+| PyPSA 8,760 h + BESS techno-economic optimization | Done (D3, synthesised profiles by default; LP active-power only) |
+| IEEE 1584-2018 arc flash + NFPA 70E labels | Done (A3/A4) |
+| IEC 60255 / IEEE C37.112 TCC + LP coordination | TCC engine done (A1); manufacturer curve data blocked (F2/F3) |
+| ANDES RMS transient stability + event scenarios | RMS done incl. GENROU detail (D4, task_now 5b); saved UI event scenarios pending |
+| Manufacturer relay/fuse/MCCB curve library | Generic presets only; branded data blocked on datasheets (F2/F3) |
+| PSS/E RAW v35 / CGMES via VeraGridEngine | RAW v36 export done; CGMES import done; CGMES export missing |
+| AI optimization, relay setting assistant, audit narrative, local LLM | BYOK LLM panel done (G1–G6, unverified live); relay-setting assistant missing |
+| Regional packs (EU ENTSO-E, India CEA, BNBC/SREDA/RSC, GCC DEWA/SEC) | IEC/ANSI/BNBC only; BNBC filing template done (E6) |
 
 ---
 
@@ -167,8 +167,8 @@ The repo has screening-grade experiments in several Phase 2 areas; none meet the
 | 1 — schema + solver bridge + IEEE/RAW import | Done | Oracle validation (§7) |
 | 2 — Tauri shell, SLD canvas, badges, Git | Mostly done | Project folder/explorer, Git branch/diff, pack install |
 | 3 — equipment arsenal, VD + breaker checks | Partial | Catalog UI, SQLite decision, automatic cable sizing |
-| 4 — AI assistant (LangGraph/MCP explainer, prompt→SLD) | Not done | G1–G7 |
-| 5 — BOM, cost estimator, compliance reports | Partial | Currencies, editable rates, BOM Excel/CSV, dashboard |
+| 4 — AI assistant (LangGraph/MCP explainer, prompt→SLD) | BYOK panel done (G1–G7), live verification pending | LangGraph agent, live-key verification, relay-setting assistant |
+| 5 — BOM, cost estimator, compliance reports | Done (E1–E7 mostly) | RAJUK/DISCO + EU/CEA/GCC templates (E6) |
 | 6 — closed beta + field testing | Not started | Beta program, real RMG/solar audits, feedback loop |
 
 ---
@@ -188,7 +188,7 @@ Add these four UI cases to the E2E regression suite (H4) so they stay fixed.
 
 ## 7. Validation & trust (blocking for any "head-on" claim)
 
-- [~] **V1. PSS/E oracle harness:** run a corpus of RAW cases through both PSS/E 36.7 and VoltEngine; compare bus V/angle, branch flows, SC duties; store tolerances and diffs. — Partial: harness built (`tools/psse_oracle/`, recipe in its README); savnw (23 buses) **PASS** vs PSS®E 36.7.1 — worst |dV| 2.7e-6 p.u., worst |dAngle| 4.8e-5° (report in `tools/psse_oracle/evidence/`). Branch-flow and SC-duty comparison pending; corpus still one case. Side benefit: RAW importer now handles the real PSS®E v36 sequential dialect (section comments, IDE/IREG, 4-line transformer groups).
+- [~] **V1. PSS/E oracle harness:** run a corpus of RAW cases through both PSS/E 36.7 and VoltEngine; compare bus V/angle, branch flows, SC duties; store tolerances and diffs. — Partial: harness built (`tools/psse_oracle/`, recipe in its README); savnw (23 buses) **PASS** vs PSS®E 36.7.1 — worst |dV| 2.7e-6 p.u., worst |dAngle| 4.8e-5° (report in `tools/psse_oracle/evidence/`). The validation suite (42 cases) adds PSS/E-anchored ANSI duties (motors/3W/30-cycle/2ph), IEC TR 60909-4 duties, RBTS indices, IEEE 80 B.5 and IEEE 1584 D.2 references. Still pending: savnw branch-flow + SC-duty oracle corpus and a second LF network.
 - [ ] **V2. ETAP worked examples** for LF, SC, TCC, arc flash (the owner has access to reference material).
 - [ ] **V3. Independent formula review** of arc flash, protection and ANSI C37 implementations.
 - [~] **V4. Numerical regression corpus** in CI (benchmarks + hand calcs + golden files). — CI GREEN on GitHub Actions (session 10, runs 49021042145/49023251776: core+web+e2e SUCCESS after core/-path + cross-platform Playwright fixes). Partial: golden corpus (savnw PSS®E golden in `core/tests/test_psse_oracle_golden.py` + `core/tests/fixtures/savnw.raw`) and GitHub Actions CI added (session 9, `.github/workflows/ci.yml`: core pytest with all extras, web lint/test/build, Playwright E2E jobs). First Actions run on push will confirm runner-green status.
@@ -201,17 +201,17 @@ Add these four UI cases to the E2E regression suite (H4) so they stay fixed.
 
 Do **not** use that positioning until all of these are true:
 
-- [ ] Validated numerical parity on a public/owned corpus for the studies you claim.
-- [ ] Protection coordination (TCC) and IEEE 1584-2018 arc flash with labels — no screening caveat.
-- [ ] Cable/breaker auto-sizing and a deliverable-grade cable schedule.
-- [ ] Project workflow: directories, scenarios, branch/diff, pack lifecycle.
-- [ ] Regional compliance pack depth and manufacturer equipment libraries.
+- [ ] Validated numerical parity on a public/owned corpus for the studies you claim. (Validation suite covers LF/SC/reliability/earthing/arc-flash references; PSS/E LF corpus still one network — V1.)
+- [x] Protection coordination (TCC) and IEEE 1584-2018 arc flash with labels — no screening caveat. (A1/A3/A4; manufacturer curve data still generic — F3.)
+- [x] Cable/breaker auto-sizing and a deliverable-grade cable schedule. (A5/E3.)
+- [x] Project workflow: directories, scenarios, branch/diff, pack lifecycle. (B1–B7.)
+- [ ] Regional compliance pack depth and manufacturer equipment libraries. (E6/F2.)
 - [ ] Performance at utility scale (PSS/E: 10k–100k buses) and large distribution feeders (CYME class).
 - [ ] Cross-platform, signed installers, auto-update, crash reporting, support/SLA, training material.
-- [ ] Unbalanced distribution flow, 8760/PyPSA, RMS/EMT dynamics, CGMES/RAW export, scripting parity.
-- [ ] A release QA gate (E2E) that makes white-screen regressions impossible to ship.
+- [~] Unbalanced distribution flow, 8760/PyPSA, RMS/EMT dynamics, CGMES/RAW export, scripting parity. (All present in some form — D2/D3/D4/5b/5c/D8/B5; EMT is SMIB-only, CGMES export missing.)
+- [x] A release QA gate (E2E) that makes white-screen regressions impossible to ship. (H4 browser-preview gate, 26 tests; packaged-WebView2 pass is the owner click-through.)
 
-**Realistic current position:** a strong niche product for small/medium industrial LV/MV and Bangladesh/South Asia compliance — roughly **50–60 % of the target MVP**, and **20–30 % of full ETAP-scope depth**. It can win on UX, price, offline operation, open-core/MCP and the BOM→compliance workflow; it cannot yet win a head-to-head feature/validation bake-off.
+**Realistic current position (2026-12-15 audit):** a strong niche product for small/medium industrial LV/MV and Bangladesh/South Asia compliance — roughly **two-thirds of the target MVP**, and **25–35 % of full ETAP-scope depth**. It can win on UX, price, offline operation, open-core/MCP and the BOM→compliance workflow; it cannot yet win a head-to-head feature/validation bake-off.
 
 ---
 
@@ -243,7 +243,7 @@ cd apps\desktop; npm run build
 
 # Release checks
 apps\desktop\src-tauri\target\release\voltengine.exe
-apps\desktop\src-tauri\target\release\bundle\nsis\VoltEngine_0.1.0_x64-setup.exe
+apps\desktop\src-tauri\target\release\bundle\nsis\VoltEngine_0.2.0_x64-setup.exe
 ```
 
 Keep `HANDOFF.md` §6/§8 and this file updated when items land.

@@ -25,9 +25,9 @@ Done when: each view works in the browser and in the desktop app, with web tests
 
 ## 3. Rebuild and hand testing
 
-- [ ] Rebuild the Python sidecar (ANDES stays out of the bundle) and the NSIS installer.
-- [ ] Hand-test the installed desktop app end to end: draw a grid, run every study type, use import/export and reports, then install and uninstall the app.
-- [ ] Log what was tested and any bugs found (GitHub issues for the bugs).
+- [x] Rebuild the Python sidecar (ANDES stays out of the bundle) and the NSIS installer. — Done 2026-12-15: `build-sidecar.ps1` rebuilt the onedir sidecar (410.78 MB; `_internal/voltengine-core.whl` bundled per 2b; no `andes` package in `_internal`; built-in smoke tests pass: health, load flow, ieee9/14/30/33bw benchmarks) and `npm --prefix apps/desktop run build` produced `VoltEngine_0.1.0_x64-setup.exe` (120.20 MiB).
+- [~] Hand-test the installed desktop app end to end: draw a grid, run every study type, use import/export and reports, then install and uninstall the app. — Partially done 2026-12-15: silent NSIS install (/S, exit 0) → launched installed app → its spawned frozen sidecar answered `/health` (ok, pandapower 3.5.6), `/studies/dynamics-andes/status` (frozen=true, external ANDES 2.0.0 detected) and a factory-grid load flow (converged) → silent uninstall (/S) removed the install dir. Browser-side workflows (draw/run/import/export/reports) are covered by the Playwright suite in CI. Still needs a human GUI click-through pass in the installed app (incl. visually checking the 2a ANSI duty table and the graceful-close sidecar shutdown).
+- [x] Log what was tested and any bugs found (GitHub issues for the bugs). — Logged in HANDOFF §8 (2026-12-15 Step 3 entry). No new bugs found; notes: NSIS reuses the previously registered install dir (stale Dec-11 onefile install under `%LOCALAPPDATA%\VoltEngine` predates the onedir layout), and force-killing the app leaves the sidecar running (graceful close path untested — human pass).
 
 ## 4. Reference data: researched values or defaults
 

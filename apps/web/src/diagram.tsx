@@ -46,11 +46,15 @@ export function SymbolIcon({ kind, size = 38, symbolStyle, subtype }: { kind: El
   const symbol = equipmentSymbols[kind];
   const isMotor = subtype === "motor";
   const sw = subtype?.toUpperCase();
+  const [swKind, swInstrument] = (sw ?? "").split("+");
+  const is3w = kind === "transformer3w" || subtype === "3w";
   return (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 48 48" {...common}>
       {symbol === "bus" && <path d="M5 24h38M8 19v10M40 19v10" strokeWidth="3" />}
       {symbol === "grid" && <><rect x="10" y="9" width="28" height="28" rx="2" /><path d="m11 18 10-8m-8 17 20-16m-9 25 13-11M18 37l20-17" /><path d="M24 37v6" /></>}
-      {symbol === "transformer" && (style === "ieee"
+      {symbol === "transformer" && (is3w
+        ? <><circle cx="24" cy="14" r="10" /><circle cx="16" cy="29" r="10" /><circle cx="32" cy="29" r="10" /><path d="M24 4V0M10 36l-3 5m34-5 3 5" /></>
+        : style === "ieee"
         ? <><circle cx="18" cy="24" r="11" /><circle cx="30" cy="24" r="11" /><path d="M7 24H2m39 0h5" /></>
         : <><circle cx="24" cy="17" r="11" /><circle cx="24" cy="31" r="11" /><path d="M24 3V0M24 48v-3" /></>)}
       {symbol === "load" && (isMotor
@@ -62,13 +66,17 @@ export function SymbolIcon({ kind, size = 38, symbolStyle, subtype }: { kind: El
       {symbol === "generator" && <><circle cx="24" cy="24" r="18" /><path d="M32 17a10 10 0 1 0 1 14M30 14v7h7" /><text x="24" y="29" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12">G</text></>}
       {symbol === "battery" && <><rect x="7" y="13" width="34" height="25" rx="2" /><path d="M17 13V9h14v4M23 18l-4 8h6l-2 7 7-10h-6l3-5" /></>}
       {symbol === "capacitor" && <><path d="M24 3v15m-14 0h28M10 23h28M24 23v22" /><path d="M10 18v5m28-5v5" /></>}
-      {symbol === "breaker" && (sw === "LBS"
+      {symbol === "breaker" && (swKind === "FUSE"
+        ? <><path d="M24 4v8m0 24v8" /><rect x="13" y="14" width="22" height="20" rx="1" /><path d="M15 16l18 16m0-16-18 16" /></>
+        : swKind === "LBS"
         ? <><path d="M24 4v6m0 28v6" /><rect x="15" y="14" width="18" height="20" rx="2" />{style === "ieee" ? <path d="M24 31V19" /> : <path d="M18 30 29 16" />}</>
-        : sw === "DS"
+        : swKind === "DS"
           ? <><path d="M24 40V22" /><path d="M24 22 34 8" />{style === "ieee" && <path d="M29 8h10M19 40h10" />}</>
           : style === "ieee"
             ? <><path d="M24 4v7m0 26v7" /><rect x="15" y="14" width="18" height="20" rx="2" /><path d="M19 18l10 12m0-12-10 12" /></>
             : <><path d="M24 4v7m0 26v7" /><rect x="15" y="14" width="18" height="20" rx="2" fill="currentColor" stroke="none" /><path d="m19 29 10-10" stroke="var(--panel,#fff)" /></>)}
+      {symbol === "breaker" && swInstrument === "CT" && <><circle cx="19" cy="42" r="5" /><circle cx="27" cy="42" r="5" /></>}
+      {symbol === "breaker" && swInstrument === "PT" && <><circle cx="24" cy="42" r="5" /><text x="24" y="45" textAnchor="middle" fill="currentColor" stroke="none" fontSize="7" fontWeight="700">V</text></>}
     </svg>
   );
 }
@@ -107,7 +115,7 @@ function SldNode({ data, selected }: NodeProps<FlowNode>) {
       {isTransformer || isTransformer3W ? (
         <><Handle type="target" position={Position.Top} id="hv" /><Handle type="target" position={Position.Bottom} id="lv" />
           {isTransformer3W && <Handle type="target" position={Position.Right} id="mv" />}
-          <div className={`transformer-symbol${symbolStyle === "ieee" ? " transformer-symbol-ieee" : ""}`}><span /><span /></div></>
+          <div className={`transformer-symbol${symbolStyle === "ieee" ? " transformer-symbol-ieee" : ""}${isTransformer3W ? " transformer-symbol-3w" : ""}`}><span /><span />{isTransformer3W && <span />}</div></>
       ) : (
         <><Handle type="target" position={Position.Top} id="equipment" /><SymbolIcon kind={data.elementKind as ElementKind} size={34} symbolStyle={symbolStyle} subtype={data.subtype} /></>
       )}
@@ -122,7 +130,7 @@ function SldEdge(props: EdgeProps<FlowEdge>) {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected } = props;
   const edgeData = data as SldEdgeData | undefined;
   const [path, labelX, labelY] = getSmoothStepPath({
-    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 2,
+    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 8,
   });
   const tone = edgeData?.loading === undefined ? "normal" : loadingTone(edgeData.loading);
   const open = edgeData?.switchClosed === false;
@@ -135,7 +143,7 @@ function SldEdge(props: EdgeProps<FlowEdge>) {
       <path id={id} className={`react-flow__edge-path sld-edge ${open ? "open" : ""} ${selected ? "selected" : ""}`} d={path} />
       {edgeData?.label && <EdgeLabelRenderer><div className="edge-label nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}>{edgeData.label}</div></EdgeLabelRenderer>}
       {edgeData?.loading !== undefined && <EdgeLabelRenderer><div className="edge-result nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY - 24}px)` }}><ResultBadge value={`${Math.round(edgeData.loading)}%`} tone={tone} /></div></EdgeLabelRenderer>}
-      {edgeData?.switchId && <EdgeLabelRenderer><button className={`cb-marker nodrag nopan ${open ? "is-open" : ""}`} title={`${open ? "Close" : "Open"} breaker`} onClick={toggleBreaker} style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}>CB</button></EdgeLabelRenderer>}
+      {edgeData?.switchId && <EdgeLabelRenderer><button className={`cb-marker nodrag nopan ${open ? "is-open" : ""}`} aria-label={`${open ? "Close" : "Open"} switch ${edgeData.switchId}`} title={`${open ? "Close" : "Open"} ${edgeData.subtype?.split("+")[0] ?? "breaker"}`} onClick={toggleBreaker} style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}>{edgeData.subtype?.split("+")[0] ?? "CB"}</button></EdgeLabelRenderer>}
     </>
   );
 }
@@ -214,6 +222,7 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
         label: edge.data?.label ?? "",
         switchId: edge.data?.switchId,
         switchClosed: edge.data?.switchClosed,
+        subtype: edge.data?.subtype,
         loading: typeof loading === "number" ? loading : undefined,
         onToggle: (switchId: string) => updateGrid((model) => ({
           ...model,
@@ -278,7 +287,7 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
   }, [flowInstance, onDropElement]);
 
   return (
-    <div className="canvas-wrap" onDragOver={onDragOver} onDrop={onDrop}>
+    <div className="canvas-wrap" role="img" aria-label="Single-line diagram canvas" onDragOver={onDragOver} onDrop={onDrop}>
       <ReactFlow<FlowNode, FlowEdge>
         nodes={nodes}
         edges={edges}
@@ -296,6 +305,7 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
         onlyRenderVisibleElements
         snapToGrid
         snapGrid={[16, 16]}
+        connectionRadius={20}
         connectionLineStyle={{ stroke: canvasTheme.accent, strokeWidth: 2 }}
         defaultEdgeOptions={{ type: "sld" }}
         proOptions={{ hideAttribution: true }}

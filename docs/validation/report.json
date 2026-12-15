@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.2.0",
-  "git_sha": "9d211be",
+  "git_sha": "0028482",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-15T19:16:49+00:00",
+  "generated_at": "2026-12-15T21:00:06+00:00",
   "summary": {
-    "total": 42,
-    "pass": 42,
+    "total": 43,
+    "pass": 43,
     "fail": 0,
     "no_reference": 0
   },
@@ -536,6 +536,336 @@
         "source": "PSS/E Xplore 36.7.1 FNSL on savnw.sav (23 buses, slack bus-3011)",
         "input_kind": "sav",
         "date": "2026-12-14"
+      }
+    },
+    {
+      "case_id": "ieee14_psse_lf",
+      "title": "IEEE 14-bus AC load flow vs PSS/E (RAW round-trip)",
+      "study": "load_flow",
+      "reference_source": "PSS/E Xplore 36.7.1 FNSL on RAW v36 exported by VoltEngine from pandapower ieee14 (tools/psse_oracle/psse_run.py --raw-in --flows); second PSS/E LF network after savnw",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 28,
+      "worst_summary": "|dV| 2.02e-06 pu, |dA| 3.42e-03 deg",
+      "tolerance_summary": "|dV|<=0.001 pu, |dA|<=0.05 deg",
+      "rows": [
+        {
+          "element": "bus-0",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.06,
+          "reference_value": 1.0599999321831597,
+          "abs_delta": 6.781684036560875e-08,
+          "rel_delta": 6.397815538151425e-08,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-0",
+          "quantity": "va_degree",
+          "voltengine_value": 0.0,
+          "reference_value": 0.0,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-1",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0450000000000002,
+          "reference_value": 1.0449999773943865,
+          "abs_delta": 2.2605613603232655e-08,
+          "rel_delta": 2.1632166595445982e-08,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-1",
+          "quantity": "va_degree",
+          "voltengine_value": -4.982589141823153,
+          "reference_value": -4.980845869679629,
+          "abs_delta": 0.0017432721435284293,
+          "rel_delta": 0.00034999519943799376,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-10",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0569065185417774,
+          "reference_value": 1.0569073185045768,
+          "abs_delta": 7.999627993360292e-07,
+          "rel_delta": 7.568902072396475e-07,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-10",
+          "quantity": "va_degree",
+          "voltengine_value": -14.79062203095463,
+          "reference_value": -14.7880442795419,
+          "abs_delta": 0.0025777514127298673,
+          "rel_delta": 0.0001743132062632504,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-11",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0551885631974167,
+          "reference_value": 1.0551887418290773,
+          "abs_delta": 1.7863166057452418e-07,
+          "rel_delta": 1.6928882340507333e-07,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-11",
+          "quantity": "va_degree",
+          "voltengine_value": -15.075584520039271,
+          "reference_value": -15.073078318890287,
+          "abs_delta": 0.0025062011489751512,
+          "rel_delta": 0.00016627002765813687,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-12",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0503817136292173,
+          "reference_value": 1.0503820428402644,
+          "abs_delta": 3.2921104708982796e-07,
+          "rel_delta": 3.134202924867522e-07,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-12",
+          "quantity": "va_degree",
+          "voltengine_value": -15.156276335843149,
+          "reference_value": -15.153756513366478,
+          "abs_delta": 0.002519822476671152,
+          "rel_delta": 0.0001662836851343444,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-13",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0355299458561893,
+          "reference_value": 1.0355310300914615,
+          "abs_delta": 1.0842352722306714e-06,
+          "rel_delta": 1.047033107385404e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-13",
+          "quantity": "va_degree",
+          "voltengine_value": -16.03364452885613,
+          "reference_value": -16.031012349984575,
+          "abs_delta": 0.00263217887155065,
+          "rel_delta": 0.0001641929289358437,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-2",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.01,
+          "reference_value": 1.0100000452112268,
+          "abs_delta": 4.52112267623761e-08,
+          "rel_delta": 4.4763588850058745e-08,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-2",
+          "quantity": "va_degree",
+          "voltengine_value": -12.725099937924568,
+          "reference_value": -12.721684098049494,
+          "abs_delta": 0.0034158398750605556,
+          "rel_delta": 0.0002685053212085558,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-3",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0176708536979622,
+          "reference_value": 1.0176728425202546,
+          "abs_delta": 1.9888222924091536e-06,
+          "rel_delta": 1.9542845296764127e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-3",
+          "quantity": "va_degree",
+          "voltengine_value": -10.312901092074997,
+          "reference_value": -10.31022007100573,
+          "abs_delta": 0.0026810210692644887,
+          "rel_delta": 0.00026003529030423143,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-4",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0195138598245426,
+          "reference_value": 1.0195158781828704,
+          "abs_delta": 2.0183583278043926e-06,
+          "rel_delta": 1.9797223083977903e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-4",
+          "quantity": "va_degree",
+          "voltengine_value": -8.773853898114629,
+          "reference_value": -8.771645682153133,
+          "abs_delta": 0.0022082159615024466,
+          "rel_delta": 0.0002517447741870493,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-5",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0700000000000005,
+          "reference_value": 1.0700000659089808,
+          "abs_delta": 6.590898027347691e-08,
+          "rel_delta": 6.159717403146725e-08,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-5",
+          "quantity": "va_degree",
+          "voltengine_value": -14.220946463318873,
+          "reference_value": -14.218459436728903,
+          "abs_delta": 0.0024870265899608057,
+          "rel_delta": 0.00017491533460624838,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-6",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0615195324941469,
+          "reference_value": 1.061520712716239,
+          "abs_delta": 1.180222092056482e-06,
+          "rel_delta": 1.1118220096115768e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-6",
+          "quantity": "va_degree",
+          "voltengine_value": -13.359627365055236,
+          "reference_value": -13.356933525769346,
+          "abs_delta": 0.0026938392858824045,
+          "rel_delta": 0.00020168096821663578,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-7",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.09,
+          "reference_value": 1.0899999936421711,
+          "abs_delta": 6.357828929992593e-09,
+          "rel_delta": 5.832870611997235e-09,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-7",
+          "quantity": "va_degree",
+          "voltengine_value": -13.359627365055239,
+          "reference_value": -13.356934379542992,
+          "abs_delta": 0.0026929855122546087,
+          "rel_delta": 0.00020161703544632891,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-8",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.055931720640193,
+          "reference_value": 1.0559332267518249,
+          "abs_delta": 1.5061116318548784e-06,
+          "rel_delta": 1.4263322658079956e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-8",
+          "quantity": "va_degree",
+          "voltengine_value": -14.938521294903895,
+          "reference_value": -14.935841035444513,
+          "abs_delta": 0.002680259459395984,
+          "rel_delta": 0.00017945152556427267,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-9",
+          "quantity": "vm_pu",
+          "voltengine_value": 1.0509846250025674,
+          "reference_value": 1.0509858980571465,
+          "abs_delta": 1.2730545790873293e-06,
+          "rel_delta": 1.2112955858310746e-06,
+          "tolerance": 0.001,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-9",
+          "quantity": "va_degree",
+          "voltengine_value": -15.09728846272929,
+          "reference_value": -15.094634395910846,
+          "abs_delta": 0.0026540668184509286,
+          "rel_delta": 0.000175828493015367,
+          "tolerance": 0.05,
+          "tolerance_kind": "abs",
+          "passed": true
+        }
+      ],
+      "messages": [],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E 36.7.1 FNSL on RAW v36 exported by VoltEngine from pandapower ieee14 (tools/psse_oracle/psse_run.py --raw-in --flows)",
+        "input_kind": "raw",
+        "date": "2026-12-15"
       }
     },
     {

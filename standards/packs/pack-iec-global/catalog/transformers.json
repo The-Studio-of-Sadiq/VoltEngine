@@ -1,6 +1,66 @@
 [
   {
     "type": "transformer",
+    "id": "tx-iec-11-0415-100",
+    "name": "100 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.1,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 3.65,
+    "vkr_percent": 1.23,
+    "pfe_kw": 0.85,
+    "i0_percent": 1.37,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-160",
+    "name": "160 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.16,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 3.83,
+    "vkr_percent": 1.29,
+    "pfe_kw": 0.94,
+    "i0_percent": 1.44,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-200",
+    "name": "200 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.2,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 3.92,
+    "vkr_percent": 1.32,
+    "pfe_kw": 0.98,
+    "i0_percent": 1.47,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
     "id": "tx-iec-11-0415-250",
     "name": "250 kVA 11/0.415 kV oil transformer",
     "sn_mva": 0.25,
@@ -221,6 +281,86 @@
   },
   {
     "type": "transformer",
+    "id": "tx-iec-33-11-1000",
+    "name": "1 MVA 33/11 kV oil transformer",
+    "sn_mva": 1.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 8.51,
+    "vkr_percent": 0.55,
+    "pfe_kw": 2.42,
+    "i0_percent": 0.26,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-1600",
+    "name": "1.6 MVA 33/11 kV oil transformer",
+    "sn_mva": 1.6,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 8.92,
+    "vkr_percent": 0.58,
+    "pfe_kw": 3.03,
+    "i0_percent": 0.27,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-2500",
+    "name": "2.5 MVA 33/11 kV oil transformer",
+    "sn_mva": 2.5,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 9.33,
+    "vkr_percent": 0.61,
+    "pfe_kw": 3.76,
+    "i0_percent": 0.28,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-4000",
+    "name": "4 MVA 33/11 kV oil transformer",
+    "sn_mva": 4.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 9.78,
+    "vkr_percent": 0.64,
+    "pfe_kw": 4.72,
+    "i0_percent": 0.29,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
     "id": "tx-iec-33-11-5000",
     "name": "5 MVA 33/11 kV transformer",
     "sn_mva": 5.0,
@@ -230,6 +370,26 @@
     "vkr_percent": 0.65,
     "pfe_kw": 5.25,
     "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-6300",
+    "name": "6.3 MVA 33/11 kV oil transformer",
+    "sn_mva": 6.3,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 10.23,
+    "vkr_percent": 0.67,
+    "pfe_kw": 5.87,
+    "i0_percent": 0.31,
     "vector_group": "YNd11",
     "shift_degree": 330,
     "tap_range": {

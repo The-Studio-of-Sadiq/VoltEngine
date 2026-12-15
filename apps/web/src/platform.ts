@@ -33,6 +33,22 @@ export async function getApiBase(): Promise<string> {
   return import.meta.env.VITE_API_URL || "http://127.0.0.1:8765";
 }
 
+/**
+ * Desktop (H10): fetch the per-launch token from the Tauri shell and store it
+ * where the fetch interceptor in main.tsx reads it. No-op in browser mode,
+ * where the sidecar runs without a token (or the user sets one manually).
+ */
+export async function ensureDesktopApiToken(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const token = await invoke<string>("api_token");
+    if (token) window.localStorage.setItem("voltengine-api-token", token);
+  } catch {
+    // Older shell without the command: token auth stays optional.
+  }
+}
+
 export function fileBaseName(filePath: string): string {
   const parts = filePath.split(/[/\\]/).filter(Boolean);
   return parts[parts.length - 1] || filePath;

@@ -3,6 +3,72 @@
 All notable changes to VoltEngine. Versions follow the package version in
 `core/pyproject.toml`; releases are tagged `vX.Y.Z-alpha.N` while in pre-alpha.
 
+## 0.3.0-alpha.1 — 2026-12-15
+
+Third pre-alpha. Implements the feasible `remaining_task.md` gaps from the
+0.2.0 audit (code signing and manufacturer/ETAP/LLM-live items remain blocked
+on owner-supplied material — see Known limitations).
+
+### Added
+
+- **Validation depth (V1)**: second PSS/E load-flow network — IEEE 14-bus RAW
+  round-trip case `ieee14_psse_lf` (worst |dV| ~2e-6 p.u. vs PSS/E 36.7.1) —
+  plus PSS/E branch-flow goldens for savnw (34 branches, worst |dP| 0.0003 MW)
+  and ieee14 (20 branches, worst |dP| 0.053 MW), locked in by golden tests.
+  Validation suite is now **43 cases, all PASS**.
+- **Performance budgets (H5)**: 1000-bus IEC short-circuit (<120 s), IEEE
+  39-bus classical dynamics (<30 s) and IEEE 80 earthing design (<10 s) budgets
+  codified in `core/tests/test_perf_scale.py`.
+- **Studies**: harmonics phasor frequency-scan mode (`method="phasor"`,
+  per-order angles, validated injection orders; screening stays default);
+  LP-based SCOPF (`scipy.optimize.linprog` preventive + corrective redispatch,
+  re-screened on the AC model) alongside the heuristic engine; diagnostics
+  routes (`api/routes_diagnostics.py`).
+- **Catalog & packs (F6/E6/E2)**: 20 ordinary records in `pack-iec-global`
+  (Cu/Al XLPE small cables, 100–6300 kVA transformers, MCCB/ACB/VCB to 6300 A),
+  all labelled `typical` with interpolated rates marked for supplier quotation;
+  six regional child packs — `pack-bd-rajuk`, `pack-bd-dpdc`, `pack-bd-desco`,
+  `pack-eu-en50160`, `pack-in-cea`, `pack-gcc-dewa` — each with its own
+  compliance template (registry relocked; CEA/GCC numeric limits carry
+  verify-edition notes rather than asserted values). `GET /packs` now exposes
+  each pack's `dir` for the rates editor.
+- **Web**: FUSE switch kind and CT/PT `instrument` markers (schema + glyphs);
+  SLD PDF now honours the IEC/IEEE `symbol_style` toggle (was always IEC);
+  saved dynamics fault scenarios in the Studies tab; EN/BN chrome i18n
+  (major strings, toolbar toggle); one-click autofix apply (validated patch,
+  undoable); `docs/getting-started.md`, `docs/user-guide.md` and three sample
+  projects (industrial MV, residential LV, solar plant — each validated to
+  load and converge).
+- **MCP**: mutating tools `add_element` / `update_element` / `remove_element`,
+  gated behind `VOLTENGINE_MCP_WRITE=1`.
+- **Desktop security (H10)**: the Tauri shell now generates a per-launch API
+  token, injects it into the sidecar environment and hands it to the web UI
+  (`api_token` command), so a token-protected sidecar is the default in the
+  packaged app; a Rust panic hook appends to `voltengine-panic.log` in the app
+  log dir (local file only, no telemetry).
+- **Docs/audit**: `docs/formula-review.md` (internal V3 review of arc flash,
+  TCC and ANSI C37 against published worked examples — external review and
+  ETAP examples still pending) and `docs/accessibility.md` (H6 audit with
+  honest gaps: canvas not yet keyboard/screen-reader operable).
+
+### Changed
+
+- Validation suite 42 → 43 cases; web 119 → 120 unit tests; core test count at
+  release: 558 passed, 7 skipped.
+- Pack count 3 → 9 (see above); `test_api` pack-set expectation updated.
+
+### Known limitations (unchanged, blocked)
+
+- Installer remains **unsigned** (no certificate; GitHub issue #2) — expect a
+  SmartScreen warning ("More info → Run anyway").
+- Manufacturer-branded relay/breaker/cable data still not included (issue #3);
+  shipped values are generic/`typical` or interpolated and labelled as such.
+- LLM features are BYOK and verified only against fake transports (no live
+  provider key tested); ETAP worked examples (V2) and a PSS/E short-circuit
+  duty oracle corpus remain outstanding.
+- macOS/Linux builds: `release-builds.yml` workflow exists; first runner run
+  is triggered with this release.
+
 ## 0.2.0-alpha.1 — 2026-12-15
 
 Second pre-alpha. 76 commits since `v0.1.0-alpha.1`, landing the VoltGrid v1.1

@@ -3435,10 +3435,27 @@
           "enum": [
             "CB",
             "LBS",
-            "DS"
+            "DS",
+            "FUSE"
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "instrument": {
+          "anyOf": [
+            {
+              "enum": [
+                "CT",
+                "PT"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instrument"
         },
         "bus": {
           "maxLength": 128,

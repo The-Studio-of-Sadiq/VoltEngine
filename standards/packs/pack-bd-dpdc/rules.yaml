@@ -1,0 +1,4 @@
+# DPDC filing variant of pack-bd-bnbc (same BNBC 2020 criteria).
+# No own rules: inherits the full rule set of pack-bd-bnbc.
+schema_version: "1.0"
+pack_id: "pack-bd-dpdc"

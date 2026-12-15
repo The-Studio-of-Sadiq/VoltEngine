@@ -1,0 +1,616 @@
+{
+  "branch_flows": [
+    {
+      "from_number": 101,
+      "to_number": 151,
+      "ckt": "1",
+      "p_from_mw": 750.0,
+      "q_from_mvar": 81.30601501464844,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 102,
+      "to_number": 151,
+      "ckt": "1",
+      "p_from_mw": 750.0,
+      "q_from_mvar": 81.30601501464844,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 151,
+      "to_number": 101,
+      "ckt": "1",
+      "p_from_mw": -748.3589477539062,
+      "q_from_mvar": -6.912461757659912,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 151,
+      "to_number": 102,
+      "ckt": "1",
+      "p_from_mw": -748.3589477539062,
+      "q_from_mvar": -6.912461757659912,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 151,
+      "to_number": 152,
+      "ckt": "1",
+      "p_from_mw": 465.94866943359375,
+      "q_from_mvar": -167.81912231445312,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 151,
+      "to_number": 152,
+      "ckt": "2",
+      "p_from_mw": 465.94866943359375,
+      "q_from_mvar": -167.81912231445312,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 151,
+      "to_number": 201,
+      "ckt": "1",
+      "p_from_mw": 564.8206176757812,
+      "q_from_mvar": -264.88116455078125,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 152,
+      "to_number": 151,
+      "ckt": "1",
+      "p_from_mw": -460.432373046875,
+      "q_from_mvar": -94.76423645019531,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 152,
+      "to_number": 151,
+      "ckt": "2",
+      "p_from_mw": -460.432373046875,
+      "q_from_mvar": -94.76423645019531,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 152,
+      "to_number": 153,
+      "ckt": "1",
+      "p_from_mw": 740.2802734375,
+      "q_from_mvar": 297.3968811035156,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 152,
+      "to_number": 202,
+      "ckt": "1",
+      "p_from_mw": 42.47475051879883,
+      "q_from_mvar": 30.93450164794922,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 152,
+      "to_number": 3004,
+      "ckt": "1",
+      "p_from_mw": 138.1096649169922,
+      "q_from_mvar": -138.80296325683594,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 153,
+      "to_number": 152,
+      "ckt": "1",
+      "p_from_mw": -740.2802734375,
+      "q_from_mvar": -266.0479431152344,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 153,
+      "to_number": 154,
+      "ckt": "1",
+      "p_from_mw": 251.74722290039062,
+      "q_from_mvar": 100.87063598632812,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 153,
+      "to_number": 154,
+      "ckt": "2",
+      "p_from_mw": 209.7893524169922,
+      "q_from_mvar": 80.76893615722656,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 153,
+      "to_number": 3006,
+      "ckt": "1",
+      "p_from_mw": 78.74372863769531,
+      "q_from_mvar": -15.591631889343262,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 154,
+      "to_number": 153,
+      "ckt": "1",
+      "p_from_mw": -247.9694366455078,
+      "q_from_mvar": -76.21580505371094,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 154,
+      "to_number": 153,
+      "ckt": "2",
+      "p_from_mw": -206.64120483398438,
+      "q_from_mvar": -66.45338439941406,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 154,
+      "to_number": 203,
+      "ckt": "1",
+      "p_from_mw": -122.34584045410156,
+      "q_from_mvar": -53.61567687988281,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 154,
+      "to_number": 205,
+      "ckt": "1",
+      "p_from_mw": -354.10821533203125,
+      "q_from_mvar": -250.85745239257812,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 154,
+      "to_number": 3008,
+      "ckt": "1",
+      "p_from_mw": -68.93529510498047,
+      "q_from_mvar": -88.23848724365234,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 201,
+      "to_number": 151,
+      "ckt": "1",
+      "p_from_mw": -561.3006591796875,
+      "q_from_mvar": 191.35037231445312,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 201,
+      "to_number": 202,
+      "ckt": "1",
+      "p_from_mw": 555.8037109375,
+      "q_from_mvar": 12.914752960205078,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 201,
+      "to_number": 204,
+      "ckt": "1",
+      "p_from_mw": 603.1666259765625,
+      "q_from_mvar": 66.77481842041016,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 201,
+      "to_number": 211,
+      "ckt": "1",
+      "p_from_mw": -597.669677734375,
+      "q_from_mvar": 53.437984466552734,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 202,
+      "to_number": 152,
+      "ckt": "1",
+      "p_from_mw": -42.41121292114258,
+      "q_from_mvar": -127.60594177246094,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 202,
+      "to_number": 201,
+      "ckt": "1",
+      "p_from_mw": -549.8204345703125,
+      "q_from_mvar": -148.0482635498047,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 202,
+      "to_number": 203,
+      "ckt": "1",
+      "p_from_mw": 592.2316284179688,
+      "q_from_mvar": 275.6542053222656,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 203,
+      "to_number": 154,
+      "ckt": "1",
+      "p_from_mw": 123.13443756103516,
+      "q_from_mvar": 52.41925048828125,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 203,
+      "to_number": 202,
+      "ckt": "1",
+      "p_from_mw": -590.5543212890625,
+      "q_from_mvar": -207.51416015625,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 203,
+      "to_number": 205,
+      "ckt": "1",
+      "p_from_mw": 83.70995330810547,
+      "q_from_mvar": 25.907501220703125,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 203,
+      "to_number": 205,
+      "ckt": "2",
+      "p_from_mw": 83.70995330810547,
+      "q_from_mvar": 25.907501220703125,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 204,
+      "to_number": 201,
+      "ckt": "1",
+      "p_from_mw": -591.9442749023438,
+      "q_from_mvar": -209.5297088623047,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 204,
+      "to_number": 205,
+      "ckt": "1",
+      "p_from_mw": 591.9442749023438,
+      "q_from_mvar": 209.5297088623047,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 205,
+      "to_number": 154,
+      "ckt": "1",
+      "p_from_mw": 354.80535888671875,
+      "q_from_mvar": 249.86831665039062,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 205,
+      "to_number": 203,
+      "ckt": "1",
+      "p_from_mw": -83.2879638671875,
+      "q_from_mvar": -29.451509475708008,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 205,
+      "to_number": 203,
+      "ckt": "2",
+      "p_from_mw": -83.2879638671875,
+      "q_from_mvar": -29.451509475708008,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 205,
+      "to_number": 204,
+      "ckt": "1",
+      "p_from_mw": -590.7097778320312,
+      "q_from_mvar": -147.8063507080078,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 205,
+      "to_number": 206,
+      "ckt": "1",
+      "p_from_mw": -797.5196533203125,
+      "q_from_mvar": -472.8348388671875,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 206,
+      "to_number": 205,
+      "ckt": "1",
+      "p_from_mw": 800.0,
+      "q_from_mvar": 600.0,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 211,
+      "to_number": 201,
+      "ckt": "1",
+      "p_from_mw": 600.0,
+      "q_from_mvar": 17.303285598754883,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3001,
+      "to_number": 3002,
+      "ckt": "1",
+      "p_from_mw": 55.98493194580078,
+      "q_from_mvar": 11.973572731018066,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3001,
+      "to_number": 3003,
+      "ckt": "1",
+      "p_from_mw": 202.5108642578125,
+      "q_from_mvar": 84.45277404785156,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3001,
+      "to_number": 3011,
+      "ckt": "1",
+      "p_from_mw": -258.4958190917969,
+      "q_from_mvar": -96.42634582519531,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3002,
+      "to_number": 3001,
+      "ckt": "1",
+      "p_from_mw": -55.97566223144531,
+      "q_from_mvar": -11.509995460510254,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3002,
+      "to_number": 3004,
+      "ckt": "1",
+      "p_from_mw": 55.97566223144531,
+      "q_from_mvar": 11.509995460510254,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3003,
+      "to_number": 3001,
+      "ckt": "1",
+      "p_from_mw": -202.5108642578125,
+      "q_from_mvar": -80.8212661743164,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3003,
+      "to_number": 3005,
+      "ckt": "1",
+      "p_from_mw": 101.25543212890625,
+      "q_from_mvar": 40.4106330871582,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3003,
+      "to_number": 3005,
+      "ckt": "2",
+      "p_from_mw": 101.25543212890625,
+      "q_from_mvar": 40.4106330871582,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3004,
+      "to_number": 152,
+      "ckt": "1",
+      "p_from_mw": -137.5537567138672,
+      "q_from_mvar": -114.09175109863281,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3004,
+      "to_number": 3002,
+      "ckt": "1",
+      "p_from_mw": -55.78273010253906,
+      "q_from_mvar": -19.1789608001709,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3004,
+      "to_number": 3005,
+      "ckt": "1",
+      "p_from_mw": 193.3365020751953,
+      "q_from_mvar": 133.27072143554688,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3003,
+      "ckt": "1",
+      "p_from_mw": -100.55143737792969,
+      "q_from_mvar": -43.242305755615234,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3003,
+      "ckt": "2",
+      "p_from_mw": -100.55143737792969,
+      "q_from_mvar": -43.242305755615234,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3004,
+      "ckt": "1",
+      "p_from_mw": -193.12306213378906,
+      "q_from_mvar": -124.59980010986328,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3006,
+      "ckt": "1",
+      "p_from_mw": -78.45628356933594,
+      "q_from_mvar": 8.388140678405762,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3007,
+      "ckt": "1",
+      "p_from_mw": 236.81390380859375,
+      "q_from_mvar": 98.73941802978516,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3005,
+      "to_number": 3008,
+      "ckt": "1",
+      "p_from_mw": 135.86831665039062,
+      "q_from_mvar": 53.95685958862305,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3006,
+      "to_number": 153,
+      "ckt": "1",
+      "p_from_mw": -78.67887878417969,
+      "q_from_mvar": 13.4059476852417,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3006,
+      "to_number": 3005,
+      "ckt": "1",
+      "p_from_mw": 78.67887878417969,
+      "q_from_mvar": -13.4059476852417,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3007,
+      "to_number": 3005,
+      "ckt": "1",
+      "p_from_mw": -234.80084228515625,
+      "q_from_mvar": -87.72101593017578,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3007,
+      "to_number": 3008,
+      "ckt": "1",
+      "p_from_mw": 34.800838470458984,
+      "q_from_mvar": 12.721016883850098,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3008,
+      "to_number": 154,
+      "ckt": "1",
+      "p_from_mw": 69.25297546386719,
+      "q_from_mvar": 63.805484771728516,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3008,
+      "to_number": 3005,
+      "ckt": "1",
+      "p_from_mw": -134.531982421875,
+      "q_from_mvar": -54.27644729614258,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3008,
+      "to_number": 3007,
+      "ckt": "1",
+      "p_from_mw": -34.753971099853516,
+      "q_from_mvar": -17.87586212158203,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3008,
+      "to_number": 3018,
+      "ckt": "1",
+      "p_from_mw": -99.96702575683594,
+      "q_from_mvar": -66.6531753540039,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3011,
+      "to_number": 3001,
+      "ckt": "1",
+      "p_from_mw": 258.63934326171875,
+      "q_from_mvar": 103.6034927368164,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    },
+    {
+      "from_number": 3018,
+      "to_number": 3008,
+      "ckt": "1",
+      "p_from_mw": 100.0,
+      "q_from_mvar": 80.0,
+      "p_to_mw": null,
+      "q_to_mvar": null
+    }
+  ]
+}

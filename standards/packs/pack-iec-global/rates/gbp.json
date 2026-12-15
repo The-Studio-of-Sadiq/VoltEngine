@@ -2,42 +2,6 @@
   "currency": "GBP",
   "effective_date": "2026-12-01",
   "items": {
-    "cb-mccb-100": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cb-mccb-160": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cb-mccb-250": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cb-mccb-400": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cb-mccb-630": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cb-acb-800": {
-      "unit": "each",
-      "material_cost": 708.66,
-      "installation_cost": 141.73,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
     "cb-acb-1000": {
       "unit": "each",
       "material_cost": 708.66,
@@ -80,7 +44,67 @@
       "installation_cost": 141.73,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cb-vcb-11kv-630": {
+    "cb-acb-5000": {
+      "unit": "each",
+      "material_cost": 741,
+      "installation_cost": 148,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-6300": {
+      "unit": "each",
+      "material_cost": 776,
+      "installation_cost": 155,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-800": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-100": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-125": {
+      "unit": "each",
+      "material_cost": 725,
+      "installation_cost": 145,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-160": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-250": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-32": {
+      "unit": "each",
+      "material_cost": 632,
+      "installation_cost": 126,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-400": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-63": {
+      "unit": "each",
+      "material_cost": 677,
+      "installation_cost": 135,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-630": {
       "unit": "each",
       "material_cost": 708.66,
       "installation_cost": 141.73,
@@ -92,214 +116,22 @@
       "installation_cost": 141.73,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    "cb-vcb-11kv-2000": {
+      "unit": "each",
+      "material_cost": 795,
+      "installation_cost": 159,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    "cb-vcb-11kv-2500": {
+      "unit": "each",
+      "material_cost": 840,
+      "installation_cost": 168,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-120": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-150": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-185": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-240": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-300": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
+    "cb-vcb-11kv-630": {
+      "unit": "each",
+      "material_cost": 708.66,
+      "installation_cost": 141.73,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
     "cbl-iec-al-xlpe-1c-11kv-120": {
@@ -332,43 +164,25 @@
       "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-35": {
       "unit": "meter",
       "material_cost": 94.49,
       "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-120": {
+    "cbl-iec-al-xlpe-1c-11kv-50": {
       "unit": "meter",
       "material_cost": 94.49,
       "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-150": {
+    "cbl-iec-al-xlpe-1c-11kv-70": {
       "unit": "meter",
       "material_cost": 94.49,
       "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-185": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-240": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-300": {
-      "unit": "meter",
-      "material_cost": 94.49,
-      "installation_cost": 22.05,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-95": {
       "unit": "meter",
       "material_cost": 94.49,
       "installation_cost": 22.05,
@@ -404,10 +218,262 @@
       "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "inv-pv-50kw": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 944.88,
+    "cbl-iec-al-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 90,
+      "installation_cost": 21,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-120": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-150": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-185": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-240": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-300": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-35": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-50": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-70": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-95": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-120": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-150": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-185": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-240": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-300": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 90,
+      "installation_cost": 21,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-2p5": {
+      "unit": "meter",
+      "material_cost": 78,
+      "installation_cost": 18,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-4": {
+      "unit": "meter",
+      "material_cost": 82,
+      "installation_cost": 19,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-6": {
+      "unit": "meter",
+      "material_cost": 85,
+      "installation_cost": 20,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 94.49,
+      "installation_cost": 22.05,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
     "inv-pv-100kw": {
@@ -428,7 +494,103 @@
       "installation_cost": 944.88,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
+    "inv-pv-50kw": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 944.88,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "preset-iec-def": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-si": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-b": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-c": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-d": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "tx-iec-11-0415-100": {
+      "unit": "each",
+      "material_cost": 12932,
+      "installation_cost": 2515,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1000": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-1250": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-160": {
+      "unit": "each",
+      "material_cost": 13554,
+      "installation_cost": 2636,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1600": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-200": {
+      "unit": "each",
+      "material_cost": 13860,
+      "installation_cost": 2695,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-2000": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
     "tx-iec-11-0415-250": {
+      "unit": "each",
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-2500": {
       "unit": "each",
       "material_cost": 14173.23,
       "installation_cost": 2755.91,
@@ -464,47 +626,11 @@
       "installation_cost": 2755.91,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "tx-iec-11-0415-1000": {
+    "tx-iec-33-11-1000": {
       "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-11-0415-1250": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-11-0415-1600": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-11-0415-2000": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-11-0415-2500": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-33-11-5000": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
-    },
-    "tx-iec-33-11-7500": {
-      "unit": "each",
-      "material_cost": 14173.23,
-      "installation_cost": 2755.91,
-      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
+      "material_cost": 12066,
+      "installation_cost": 2346,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
     "tx-iec-33-11-10000": {
       "unit": "each",
@@ -518,53 +644,47 @@
       "installation_cost": 2755.91,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
+    "tx-iec-33-11-1600": {
+      "unit": "each",
+      "material_cost": 12647,
+      "installation_cost": 2459,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
     "tx-iec-33-11-20000": {
       "unit": "each",
       "material_cost": 14173.23,
       "installation_cost": 2755.91,
       "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "preset-iec-si": {
+    "tx-iec-33-11-2500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 13224,
+      "installation_cost": 2571,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-vi": {
+    "tx-iec-33-11-4000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 13860,
+      "installation_cost": 2695,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-ei": {
+    "tx-iec-33-11-5000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     },
-    "preset-iec-def": {
+    "tx-iec-33-11-6300": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 14505,
+      "installation_cost": 2820,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-mccb-b": {
+    "tx-iec-33-11-7500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
-    },
-    "preset-mccb-c": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
-    },
-    "preset-mccb-d": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 14173.23,
+      "installation_cost": 2755.91,
+      "source_note": "Indicative placeholder GBP converted from pack USD rate at FX USD/1.27 (1 GBP = 1.27 USD), snapshot 2026-12; replace with local supplier quotation."
     }
   }
 }

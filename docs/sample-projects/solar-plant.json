@@ -1,0 +1,283 @@
+{
+  "schema_version": "1.1",
+  "id": "solar-plant",
+  "name": "Solar plant 7 MWp + 2 MW/4 MWh BESS at 11 kV MV bus",
+  "description": "Utility PV with two 3.5 MWp blocks stepping up 0.8/11 kV to an 11 kV MV collection bus, a 2 MW/4 MWh BESS on the MV bus (discharging 1 MW in this snapshot), plant auxiliary load, and an 11 kV overhead line to the grid point of connection. External grid is the slack.",
+  "frequency_hz": 50,
+  "sn_mva": 10.0,
+  "standards_pack": {
+    "id": "pack-iec-global",
+    "version": "1.0.0"
+  },
+  "buses": [
+    {
+      "id": "bus-poc",
+      "name": "Grid POC 11 kV",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 11.0,
+      "layout": {
+        "x": 400.0,
+        "y": 140.0,
+        "rotation": 0,
+        "width": 320.0
+      }
+    },
+    {
+      "id": "bus-mv",
+      "name": "Plant MV bus 11 kV (BESS)",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 11.0,
+      "layout": {
+        "x": 400.0,
+        "y": 340.0,
+        "rotation": 0,
+        "width": 380.0
+      }
+    },
+    {
+      "id": "bus-pv-a",
+      "name": "PV block A collector 0.8 kV",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.8,
+      "layout": {
+        "x": 180.0,
+        "y": 540.0,
+        "rotation": 0,
+        "width": 260.0
+      }
+    },
+    {
+      "id": "bus-pv-b",
+      "name": "PV block B collector 0.8 kV",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.8,
+      "layout": {
+        "x": 620.0,
+        "y": 540.0,
+        "rotation": 0,
+        "width": 260.0
+      }
+    }
+  ],
+  "external_grids": [
+    {
+      "id": "grid",
+      "name": "Utility grid 11 kV",
+      "in_service": true,
+      "bus": "bus-poc",
+      "vm_pu": 1.0,
+      "va_degree": 0.0,
+      "s_sc_max_mva": 250.0,
+      "s_sc_min_mva": 180.0,
+      "rx_max": 0.1,
+      "rx_min": 0.1,
+      "x0x_max": 1.0,
+      "r0x0_max": 0.1,
+      "layout": {
+        "x": 400.0,
+        "y": 40.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "lines": [
+    {
+      "id": "line-poc-mv",
+      "name": "11 kV overhead line POC-MV",
+      "in_service": true,
+      "kind": "overhead",
+      "from_bus": "bus-poc",
+      "to_bus": "bus-mv",
+      "length_km": 0.8,
+      "r_ohm_per_km": 0.16,
+      "x_ohm_per_km": 0.32,
+      "c_nf_per_km": 10.0,
+      "max_i_ka": 0.45,
+      "parallel": 1,
+      "r0_ohm_per_km": 0.35,
+      "x0_ohm_per_km": 0.85,
+      "c0_nf_per_km": 7.0,
+      "layout": {
+        "waypoints": []
+      }
+    }
+  ],
+  "transformers": [
+    {
+      "id": "tr-a",
+      "name": "TR-A 4 MVA 11/0.8 kV",
+      "in_service": true,
+      "hv_bus": "bus-mv",
+      "lv_bus": "bus-pv-a",
+      "sn_mva": 4.0,
+      "vn_hv_kv": 11.0,
+      "vn_lv_kv": 0.8,
+      "vk_percent": 6.0,
+      "vkr_percent": 1.1,
+      "pfe_kw": 4.0,
+      "i0_percent": 0.5,
+      "vector_group": "Dyn11",
+      "shift_degree": 330.0,
+      "vk0_percent": 6.0,
+      "vkr0_percent": 1.1,
+      "tap_side": "hv",
+      "tap_neutral": 0,
+      "tap_min": -2,
+      "tap_max": 2,
+      "tap_pos": 0,
+      "tap_step_percent": 2.5,
+      "parallel": 1,
+      "layout": {
+        "x": 180.0,
+        "y": 440.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "tr-b",
+      "name": "TR-B 4 MVA 11/0.8 kV",
+      "in_service": true,
+      "hv_bus": "bus-mv",
+      "lv_bus": "bus-pv-b",
+      "sn_mva": 4.0,
+      "vn_hv_kv": 11.0,
+      "vn_lv_kv": 0.8,
+      "vk_percent": 6.0,
+      "vkr_percent": 1.1,
+      "pfe_kw": 4.0,
+      "i0_percent": 0.5,
+      "vector_group": "Dyn11",
+      "shift_degree": 330.0,
+      "vk0_percent": 6.0,
+      "vkr0_percent": 1.1,
+      "tap_side": "hv",
+      "tap_neutral": 0,
+      "tap_min": -2,
+      "tap_max": 2,
+      "tap_pos": 0,
+      "tap_step_percent": 2.5,
+      "parallel": 1,
+      "layout": {
+        "x": 620.0,
+        "y": 440.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "loads": [
+    {
+      "id": "load-aux",
+      "name": "Plant auxiliary load",
+      "in_service": true,
+      "bus": "bus-mv",
+      "p_mw": 0.15,
+      "q_mvar": 0.05,
+      "scaling": 1.0,
+      "kind": "industrial",
+      "phases": "abc",
+      "connection": "wye",
+      "layout": {
+        "x": 560.0,
+        "y": 440.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "static_generators": [
+    {
+      "id": "pv-a",
+      "name": "PV block A 3.5 MWp",
+      "in_service": true,
+      "bus": "bus-pv-a",
+      "kind": "pv",
+      "p_mw": 3.2,
+      "q_mvar": 0.0,
+      "sn_mva": 3.5,
+      "k_sc": 1.2,
+      "scaling": 1.0,
+      "layout": {
+        "x": 180.0,
+        "y": 640.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "pv-b",
+      "name": "PV block B 3.5 MWp",
+      "in_service": true,
+      "bus": "bus-pv-b",
+      "kind": "pv",
+      "p_mw": 3.2,
+      "q_mvar": 0.0,
+      "sn_mva": 3.5,
+      "k_sc": 1.2,
+      "scaling": 1.0,
+      "layout": {
+        "x": 620.0,
+        "y": 640.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "storages": [
+    {
+      "id": "bess-1",
+      "name": "BESS 2 MW / 4 MWh (discharging 1 MW)",
+      "in_service": true,
+      "bus": "bus-mv",
+      "p_mw": -1.0,
+      "max_e_mwh": 4.0,
+      "soc_percent": 60.0,
+      "sn_mva": 2.0,
+      "layout": {
+        "x": 400.0,
+        "y": 460.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "switches": [
+    {
+      "id": "cb-mv",
+      "name": "MV incomer CB",
+      "in_service": true,
+      "kind": "CB",
+      "bus": "bus-mv",
+      "element_type": "line",
+      "element": "line-poc-mv",
+      "closed": true,
+      "rated_breaking_ka": 25.0,
+      "rated_making_ka": 63.0,
+      "rated_current_a": 630.0,
+      "layout": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-bess",
+      "text": "BESS on MV bus: p_mw negative = discharging (VoltGrid storage convention).\nTry Data tab: set p_mw +1.0 (charging) and re-run load flow; compare POC flow.",
+      "x": 400.0,
+      "y": 560.0
+    },
+    {
+      "id": "note-pv",
+      "text": "PV blocks inject 3.2 MW each (midday snapshot).\nTry: Hosting capacity at bus-mv, PV curve, and Time series. Night case: set PV scaling 0 in Data tab.",
+      "x": 180.0,
+      "y": 760.0
+    },
+    {
+      "id": "note-der",
+      "text": "DER/BESS dispatch (PyPSA, 8760 h) only runs in a Python/API install -\nthe packaged desktop sidecar excludes PyPSA by design (returns 501). See docs/user-guide.md.",
+      "x": 620.0,
+      "y": 760.0
+    }
+  ]
+}

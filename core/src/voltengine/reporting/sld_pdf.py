@@ -49,6 +49,7 @@ def _collect_nodes(grid: VoltGrid) -> dict[str, dict]:
     groups = [
         ("external_grid", grid.external_grids),
         ("transformer", grid.transformers),
+        ("transformer3w", grid.transformers3w),
         ("load", grid.loads),
         ("generator", grid.generators),
         ("storage", grid.storages),
@@ -81,6 +82,10 @@ def _edges(grid: VoltGrid) -> list[tuple[str, str, str, str]]:
     for trafo in grid.transformers:
         edges.append((trafo.id, trafo.hv_bus, trafo.id, ""))
         edges.append((trafo.id, trafo.id, trafo.lv_bus, ""))
+    for trafo3 in grid.transformers3w:
+        edges.append((trafo3.id, trafo3.hv_bus, trafo3.id, ""))
+        edges.append((trafo3.id, trafo3.mv_bus, trafo3.id, ""))
+        edges.append((trafo3.id, trafo3.id, trafo3.lv_bus, ""))
     attach = [
         *grid.loads, *grid.external_grids, *grid.generators,
         *grid.static_generators, *grid.storages, *grid.shunts,
@@ -95,8 +100,15 @@ def _edges(grid: VoltGrid) -> list[tuple[str, str, str, str]]:
     return edges
 
 
-def render_sld_pdf(grid: VoltGrid, theme: str = "light", overlay: bool = False) -> bytes:
-    """Render the SLD as a vector PDF (bytes)."""
+def render_sld_pdf(
+    grid: VoltGrid, theme: str = "light", overlay: bool = False, symbol_style: str = "iec"
+) -> bytes:
+    """Render the SLD as a vector PDF (bytes).
+
+    ``symbol_style`` is ``"iec"`` (default, IEC 60617: filled CB square,
+    vertical overlapping transformer circles) or ``"ieee"`` (IEEE 315:
+    open CB square with X, side-by-side transformer circles).
+    """
     palette = _THEMES.get(theme, _THEMES["light"])
     nodes = _collect_nodes(grid)
     if not nodes:
@@ -213,10 +225,20 @@ def render_sld_pdf(grid: VoltGrid, theme: str = "light", overlay: bool = False) 
             continue
 
         c.setLineWidth(1.4)
-        if kind == "transformer":
+        ieee = symbol_style == "ieee"
+        if kind == "transformer3w":
+            r = max(9.0, 20 * scale)
+            c.circle(cx, cy + r * 0.62, r, stroke=1, fill=0)
+            c.circle(cx - r * 0.58, cy - r * 0.34, r, stroke=1, fill=0)
+            c.circle(cx + r * 0.58, cy - r * 0.34, r, stroke=1, fill=0)
+        elif kind == "transformer":
             r = max(10.0, 24 * scale)
-            c.circle(cx - r * 0.55, cy, r, stroke=1, fill=0)
-            c.circle(cx + r * 0.55, cy, r, stroke=1, fill=0)
+            if ieee:
+                c.circle(cx - r * 0.55, cy, r, stroke=1, fill=0)
+                c.circle(cx + r * 0.55, cy, r, stroke=1, fill=0)
+            else:
+                c.circle(cx, cy + r * 0.55, r, stroke=1, fill=0)
+                c.circle(cx, cy - r * 0.55, r, stroke=1, fill=0)
         elif kind == "external_grid":
             c.setStrokeColor(accent)
             c.circle(cx, cy, max(10.0, 26 * scale), stroke=1, fill=0)
@@ -241,7 +263,46 @@ def render_sld_pdf(grid: VoltGrid, theme: str = "light", overlay: bool = False) 
         elif kind == "shunt":
             c.rect(cx - 18 * scale, cy - 17 * scale, 36 * scale, 34 * scale, stroke=1, fill=0)
         elif kind == "switch":
-            c.rect(cx - 22 * scale, cy - 12 * scale, 44 * scale, 24 * scale, stroke=1, fill=0)
+            sw_kind = str(getattr(el, "kind", "CB") or "CB").upper()
+            instrument = str(getattr(el, "instrument", "") or "").upper()
+            half_w, half_h = 22 * scale, 12 * scale
+            if sw_kind == "FUSE":
+                c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
+                c.line(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
+                c.line(cx - half_w, cy + half_h, cx + half_w, cy - half_h)
+            elif sw_kind == "DS":
+                c.line(cx, cy - half_h - 8 * scale, cx, cy)
+                c.line(cx, cy, cx + half_w, cy + half_h + 4 * scale)
+                if ieee:
+                    c.line(cx + half_w - 8 * scale, cy + half_h + 4 * scale, cx + half_w + 8 * scale, cy + half_h + 4 * scale)
+            elif sw_kind == "LBS":
+                c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
+                if ieee:
+                    c.line(cx, cy - half_h, cx, cy + half_h)
+                else:
+                    c.line(cx - half_w * 0.6, cy - half_h, cx + half_w * 0.6, cy + half_h)
+            else:  # CB
+                if ieee:
+                    c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
+                    c.line(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
+                    c.line(cx - half_w, cy + half_h, cx + half_w, cy - half_h)
+                else:
+                    c.setFillColor(ink)
+                    c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=1)
+                    c.setFillColor(palette["fill"])
+                    c.line(cx - half_w * 0.6, cy - half_h * 0.6, cx + half_w * 0.6, cy + half_h * 0.6)
+                    c.setFillColor(ink)
+            if instrument == "CT":
+                r = max(7.0, 11 * scale)
+                c.circle(cx - r * 0.6, cy - half_h - r - 2 * scale, r, stroke=1, fill=0)
+                c.circle(cx + r * 0.6, cy - half_h - r - 2 * scale, r, stroke=1, fill=0)
+            elif instrument == "PT":
+                r = max(7.0, 11 * scale)
+                iy = cy - half_h - r - 2 * scale
+                c.circle(cx, iy, r, stroke=1, fill=0)
+                c.setFont("Helvetica-Bold", max(6.0, fs - 1))
+                c.drawCentredString(cx, iy - (fs - 1) / 3, "V")
+                c.setFont("Helvetica-Bold", fs)
         else:
             c.rect(cx - 30 * scale, cy - 20 * scale, 60 * scale, 40 * scale, stroke=1, fill=0)
         c.setFillColor(ink)

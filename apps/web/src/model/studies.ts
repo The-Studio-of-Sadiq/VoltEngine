@@ -165,7 +165,37 @@ export type StudyOptions = {
   motorKva?: number;
   loadFactor?: number;
   lineConstants?: LineConstantsForm;
+  dynamicsEvents?: DynamicsEvent[];
 };
+
+export type DynamicsEvent = { type: "fault"; bus: string; t_on: number; t_off: number; z: number };
+
+export type DynScenario = { name: string; events: DynamicsEvent[] };
+
+export const DYN_SCENARIOS_KEY = "voltengine-dyn-scenarios";
+
+export function loadDynScenarios(): DynScenario[] {
+  try {
+    const raw = window.localStorage.getItem(DYN_SCENARIOS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (s): s is DynScenario =>
+        typeof s === "object" && s !== null && typeof (s as DynScenario).name === "string" && Array.isArray((s as DynScenario).events),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveDynScenarios(scenarios: DynScenario[]): void {
+  try {
+    window.localStorage.setItem(DYN_SCENARIOS_KEY, JSON.stringify(scenarios));
+  } catch {
+    // storage unavailable (private mode / tests without DOM) — scenarios stay in memory
+  }
+}
 
 export type StudyRequest = { endpoint: string; body: Record<string, unknown> };
 
@@ -266,7 +296,9 @@ export function buildStudyRequest(
         endpoint: "/studies/dynamics-andes",
         body: {
           grid,
-          events: [{ type: "fault", bus: targetBusId, t_on: 1.0, t_off: 1.15, z: 0.05 }],
+          events: options.dynamicsEvents?.length
+            ? options.dynamicsEvents
+            : [{ type: "fault", bus: targetBusId, t_on: 1.0, t_off: 1.15, z: 0.05 }],
           tf: 10.0,
           dt: 0.01,
         },

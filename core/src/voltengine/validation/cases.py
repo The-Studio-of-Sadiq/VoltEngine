@@ -547,6 +547,21 @@ CASES: tuple[ValidationCase, ...] = (
         psse_source_kind="savnw",
     ),
     ValidationCase(
+        id="ieee14_psse_lf",
+        title="IEEE 14-bus AC load flow vs PSS/E (RAW round-trip)",
+        study="load_flow",
+        grid_factory=_ieee_lf_factory("ieee14"),
+        reference_file=REFERENCES_DIR / "ieee14_psse_lf.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 FNSL on RAW v36 exported by VoltEngine from pandapower ieee14 "
+            "(tools/psse_oracle/psse_run.py --raw-in --flows); second PSS/E LF network after savnw"
+        ),
+        compared_quantities=("vm_pu", "va_degree"),
+        tolerances=_LF_TOLERANCES,
+        slack_bus="bus-0",
+        psse_source_kind="ieee14",
+    ),
+    ValidationCase(
         id="savnw_sc_3ph",
         title="PSS/E savnw 23-bus IEC 60909 3ph SC (max)",
         study="short_circuit_iec",

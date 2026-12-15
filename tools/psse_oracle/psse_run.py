@@ -71,12 +71,14 @@ def main() -> int:
     parser.add_argument("--ansi-basis", choices=("total", "symmetrical"), default="total", help="Breaker rating basis")
     parser.add_argument("--no-flat", action="store_true", help="Start FNSL from the RAW bus voltages/angles instead of a flat start (needed across large three-winding phase shifts)")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
+    parser.add_argument("--flows", default=None, help="Optional path to write branch flow (MW/Mvar) JSON")
     args = parser.parse_args()
 
     out_json = os.path.abspath(args.out_json)
     out_raw = os.path.abspath(args.out_raw) if args.out_raw else None
     seq_path = os.path.abspath(args.seq) if args.seq else None
     iecs_out = os.path.abspath(args.iecs) if args.iecs else None
+    flows_out = os.path.abspath(args.flows) if args.flows else None
 
     _init_psse_path()
     import psspy
@@ -136,6 +138,33 @@ def main() -> int:
         }
         for num, name, bkv, kv, ang in zip(numbers[0], names[0], base_kvs[0], volts_kv[0], angles[0])
     ]
+
+    # Branch flows (MW/Mvar) using aflowreal
+    branch_flows = []
+    if flows_out:
+        ierr, from_nums = psspy.aflowint(-1, 1, 1, 1, "FROMNUMBER")
+        checks.append(("aflowint FROMNUMBER", ierr))
+        ierr, to_nums = psspy.aflowint(-1, 1, 1, 1, "TONUMBER")
+        checks.append(("aflowint TONUMBER", ierr))
+        ierr, ckts = psspy.aflowchar(-1, 1, 1, 1, "ID")
+        checks.append(("aflowchar ID", ierr))
+        ierr, p_from = psspy.aflowreal(-1, 1, 1, 1, "O_P")
+        checks.append(("aflowreal O_P", ierr))
+        ierr, q_from = psspy.aflowreal(-1, 1, 1, 1, "O_Q")
+        checks.append(("aflowreal O_Q", ierr))
+        # aflowreal exposes from-end flows only (O_P/O_Q); receiving-end
+        # values are not available through this API, so p_to/q_to stay null.
+
+        for f, t, ckt, pf, qf in zip(from_nums[0], to_nums[0], ckts[0], p_from[0], q_from[0]):
+            branch_flows.append({
+                "from_number": int(f),
+                "to_number": int(t),
+                "ckt": str(ckt).strip(),
+                "p_from_mw": float(pf),
+                "q_from_mvar": float(qf),
+                "p_to_mw": None,
+                "q_to_mvar": None,
+            })
     payload = {
         "source_case": case_name,
         "source_sav": case_name,
@@ -144,11 +173,17 @@ def main() -> int:
         "steps": {name: code for name, code in checks},
         "buses": buses,
     }
+    if flows_out is not None:
+        payload["branch_flows"] = branch_flows
     with open(out_json, "w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2)
     print(f"Wrote {len(buses)} LF buses to {out_json}")
     if out_raw:
         print(f"RAW export: {out_raw}")
+    if flows_out:
+        with open(flows_out, "w", encoding="utf-8") as fh:
+            json.dump({"branch_flows": branch_flows}, fh, indent=2)
+        print(f"Wrote {len(branch_flows)} branch flows to {flows_out}")
 
     if iecs_out:
         import arrbox.iecs

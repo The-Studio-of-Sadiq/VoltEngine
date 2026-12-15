@@ -1,11 +1,19 @@
-"""Simplified harmonic frequency scan (voltage distortion at buses).
+"""Harmonic frequency scan (voltage distortion at buses).
 
-This module provides a conservative, phase-agnostic harmonic voltage scan.
-All harmonic current injections are treated as magnitude-only (phase = 0
-reference) and voltages are summed as absolute magnitudes, which yields
-conservative (high-side) THD estimates compared to a phasor-accurate scan.
+Two methods are provided:
 
-Approximations (documented explicitly):
+1. ``harmonic_scan`` — simplified screening scan (magnitude-only, conservative).
+   All harmonic current injections are treated as magnitude-only (phase = 0
+   reference) and voltages are summed as absolute magnitudes, which yields
+   conservative (high-side) THD estimates compared to a phasor-accurate scan.
+
+2. ``harmonic_frequency_scan`` — phasor-accurate frequency scan (new in D2).
+   Solves Zbus * I_h per harmonic order with complex current injections,
+   producing complex bus harmonic voltages. THD is computed by quadrature
+   summation of |V_h|. Driving-point impedance Z(h) at injection buses and
+   resonance peaks (local maxima of |Z| across orders) are also reported.
+
+Approximations (documented explicitly, apply to both unless noted):
 - No load harmonic damping (loads are open-circuit at harmonic frequencies).
 - No resonance modelling beyond network impedance (no frequency sweep).
 - Transformer magnetising impedance neglected.
@@ -18,7 +26,6 @@ Approximations (documented explicitly):
 - Transformer leakage: same scaling (R*sqrt(h), X*h).
 - External grid / generator source impedance: R_s + j*h*X_s.
 - Prefault voltage is nominal (1.0 p.u. phase-to-ground); no load-flow voltage.
-- Phase angles of all injections are aligned (worst-case magnitude summation).
 - Three-phase balanced system only; zero/negative sequence not modelled.
 
 Use for screening and order-of-magnitude estimates only.
@@ -35,6 +42,7 @@ if TYPE_CHECKING:
     from voltengine.cgm.models import VoltGrid
 
 _BASE_MVA = 100.0
+_DEFAULT_ORDERS = (5, 7, 11, 13, 17, 19, 23, 25)
 
 
 def _open_branches(grid: "VoltGrid") -> set[tuple[str, str]]:
@@ -306,5 +314,222 @@ def harmonic_scan(
     return {
         "orders": orders,
         "buses": results,
+        "messages": messages,
+    }
+
+
+def harmonic_frequency_scan(
+    grid: "VoltGrid",
+    injections: dict[str, dict[int, float]],
+    angles: dict[str, dict[int, float]] | None = None,
+    orders: list[int] | None = None,
+    case: str = "max",
+    fundamental_angles: dict[str, float] | None = None,
+) -> dict:
+    """Phasor-accurate harmonic frequency scan (D2).
+
+    Parameters
+    ----------
+    grid:
+        VoltGrid with buses, branches, sources, and shunt charging.
+    injections:
+        Mapping ``bus_id -> {harmonic_order (int >= 2): current_A_rms}``.
+        Current magnitudes are phase-neutral rms values.
+    angles:
+        Optional mapping ``bus_id -> {harmonic_order: angle_degrees}`` for
+        injection phase angles. When not supplied, the negative of the
+        fundamental bus voltage angle from a prior load flow is used
+        (via ``fundamental_angles``), else 0 degrees.
+    orders:
+        Harmonic orders to sweep. Defaults to (5, 7, 11, 13, 17, 19, 23, 25).
+    case:
+        ``"max"`` or ``"min"`` for external grid source impedance selection.
+    fundamental_angles:
+        Optional mapping ``bus_id -> angle_degrees`` from a load flow result
+        (bus voltage angles). When provided and no angle is given in
+        ``angles`` for a specific bus/order, the injection angle defaults to
+        the negative of this fundamental angle (convention: current lags
+        voltage for lagging PF harmonic sources).
+
+    Returns
+    -------
+    dict with keys:
+        - "orders": sorted list of harmonic orders swept
+        - "buses": {bus_id: {"thd_voltage_percent": float,
+                              "v_harmonics": {h: {"magnitude_v": float, "angle_deg": float}},
+                              "worst_order": int or None,
+                              "v_harmonics_complex": {h: complex} (optional, pu)}}
+        - "impedance_sweeps": {bus_id: {h: {"z_dp_pu": complex, "z_dp_mag_pu": float}}}
+          driving-point impedance at each injection bus per order
+        - "resonance_peaks": list of {"bus_id": str, "order": int, "z_mag_pu": float}
+          local maxima of |Z_dp| across swept orders per injection bus
+        - "method": "phasor"
+        - "notes": list of info/warning strings documenting assumptions/limits
+    """
+    if orders is None:
+        orders = list(_DEFAULT_ORDERS)
+    else:
+        orders = sorted(set(int(h) for h in orders))
+        for h in orders:
+            if h < 2:
+                raise ValueError(f"Harmonic order must be int >= 2, got {h}")
+
+    if angles is None:
+        angles = {}
+
+    bus_ids_all = {bus.id for bus in grid.buses if bus.in_service}
+    for bus_id in injections:
+        if bus_id not in bus_ids_all:
+            raise ValueError(f"Injection bus {bus_id!r} not found in grid")
+
+    normalized_injections: dict[str, dict[int, float]] = {}
+    for bus_id, per_order in injections.items():
+        normalized: dict[int, float] = {}
+        for h, mag in per_order.items():
+            if isinstance(h, bool):
+                raise ValueError(f"Harmonic order must be int >= 2, got {h!r}")
+            try:
+                hi = int(h)
+            except (TypeError, ValueError):
+                raise ValueError(f"Harmonic order must be int >= 2, got {h!r}") from None
+            if hi != h and not (isinstance(h, str) and h.strip().lstrip("-").isdigit()):
+                raise ValueError(f"Harmonic order must be int >= 2, got {h!r}")
+            if hi < 2:
+                raise ValueError(f"Harmonic order must be int >= 2, got {h!r}")
+            normalized[hi] = float(mag)
+        normalized_injections[bus_id] = normalized
+    injections = normalized_injections
+
+    # Determine injection angles per bus per order
+    inj_angles: dict[str, dict[int, float]] = {}
+    for bus_id, per_order in injections.items():
+        inj_angles[bus_id] = {}
+        for h, mag in per_order.items():
+            if bus_id in angles and h in angles[bus_id]:
+                inj_angles[bus_id][h] = float(angles[bus_id][h])
+            elif fundamental_angles and bus_id in fundamental_angles:
+                inj_angles[bus_id][h] = -float(fundamental_angles[bus_id])
+            else:
+                inj_angles[bus_id][h] = 0.0
+
+    results: dict[str, dict] = {}
+    impedance_sweeps: dict[str, dict[int, dict]] = {}
+    resonance_peaks: list[dict] = []
+    messages: list[str] = []
+
+    for h in orders:
+        bus_ids, vn, ybus, source_buses, errors = _build_ybus_harmonic(grid, h, case)
+        if errors:
+            messages.extend(f"Order {h}: {e}" for e in errors)
+        if not source_buses:
+            messages.append(f"Order {h}: no source impedance found; skipping.")
+            continue
+
+        reachable = _reachable(bus_ids, grid, source_buses)
+        keep = [i for i, bid in enumerate(bus_ids) if bid in reachable]
+        isolated = sorted(set(bus_ids) - reachable)
+        if isolated:
+            messages.append(f"Order {h}: buses without source path (skipped): {isolated}")
+        if not keep:
+            continue
+
+        reduced = ybus[np.ix_(keep, keep)]
+        try:
+            zbus = np.linalg.inv(reduced)
+        except np.linalg.LinAlgError:
+            zbus = np.linalg.pinv(reduced)
+
+        # Build complex injection vector
+        i_pu = np.zeros(len(keep), dtype=complex)
+        keep_bus_ids = [bus_ids[i] for i in keep]
+        for pos, bus_id in enumerate(keep_bus_ids):
+            if bus_id in injections and h in injections[bus_id]:
+                i_a = injections[bus_id][h]
+                vn_kv = vn[bus_id]
+                i_base_a = _BASE_MVA * 1e6 / (math.sqrt(3.0) * vn_kv * 1e3)
+                i_mag_pu = i_a / i_base_a
+                angle_deg = inj_angles.get(bus_id, {}).get(h, 0.0)
+                i_pu[pos] = i_mag_pu * complex(math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg)))
+
+        v_pu = zbus @ i_pu
+
+        # Store complex voltages and magnitudes
+        for pos, bus_id in enumerate(keep_bus_ids):
+            v_h_pu = v_pu[pos]
+            vn_kv = vn[bus_id]
+            v_h_v = abs(v_h_pu) * (vn_kv * 1e3 / math.sqrt(3.0))
+            angle_deg = math.degrees(math.atan2(v_h_pu.imag, v_h_pu.real))
+            if bus_id not in results:
+                results[bus_id] = {"v_harmonics": {}, "v_harmonics_complex": {}, "thd_sq_sum": 0.0}
+            results[bus_id]["v_harmonics"][h] = {"magnitude_v": float(v_h_v), "angle_deg": float(angle_deg)}
+            results[bus_id]["v_harmonics_complex"][h] = complex(v_h_pu)
+            results[bus_id]["thd_sq_sum"] += v_h_v * v_h_v
+
+        # Driving-point impedance at injection buses
+        for bus_id in injections:
+            if h in injections[bus_id] and bus_id in keep_bus_ids:
+                idx = keep_bus_ids.index(bus_id)
+                z_dp_pu = zbus[idx, idx]
+                z_mag = abs(z_dp_pu)
+                if bus_id not in impedance_sweeps:
+                    impedance_sweeps[bus_id] = {}
+                impedance_sweeps[bus_id][h] = {"z_dp_pu": complex(z_dp_pu), "z_dp_mag_pu": float(z_mag)}
+
+    # Detect resonance peaks (local maxima of |Z_dp| across orders)
+    for bus_id, sweep in impedance_sweeps.items():
+        order_list = sorted(sweep.keys())
+        for i, h in enumerate(order_list):
+            z_mag = sweep[h]["z_dp_mag_pu"]
+            is_peak = True
+            if i > 0:
+                prev_mag = sweep[order_list[i - 1]]["z_dp_mag_pu"]
+                if z_mag <= prev_mag:
+                    is_peak = False
+            if i < len(order_list) - 1:
+                next_mag = sweep[order_list[i + 1]]["z_dp_mag_pu"]
+                if z_mag <= next_mag:
+                    is_peak = False
+            if is_peak:
+                resonance_peaks.append({"bus_id": bus_id, "order": h, "z_mag_pu": float(z_mag)})
+
+    # Compute THD per bus (quadrature sum of |V_h| / |V1|)
+    for bus_id in list(results.keys()):
+        vn_kv = vn.get(bus_id, 0.0)
+        if vn_kv == 0.0:
+            del results[bus_id]
+            continue
+        v_fund_v = vn_kv * 1e3 / math.sqrt(3.0)
+        thd = math.sqrt(results[bus_id]["thd_sq_sum"]) / v_fund_v * 100.0
+        results[bus_id]["thd_voltage_percent"] = float(thd)
+        v_harm = results[bus_id]["v_harmonics"]
+        worst = max(v_harm, key=lambda k: v_harm[k]["magnitude_v"]) if v_harm else None
+        results[bus_id]["worst_order"] = worst
+        del results[bus_id]["thd_sq_sum"]
+        # Remove internal complex voltages from output (keep for debugging if needed)
+        if "v_harmonics_complex" in results[bus_id]:
+            del results[bus_id]["v_harmonics_complex"]
+
+    for bus_id in bus_ids_all:
+        if bus_id not in results:
+            results[bus_id] = {
+                "thd_voltage_percent": 0.0,
+                "v_harmonics": {},
+                "worst_order": None,
+            }
+
+    messages.append(
+        "Phasor frequency scan (D2): solves Zbus*I_h per order with complex "
+        "injections. No load damping, no resonance sweep beyond impedance scan, "
+        "nominal prefault voltage, shunt capacitors scaled by h (grid shunt "
+        "elements skipped). THD by quadrature sum of |V_h|. Resonance peaks are "
+        "local maxima of |Z_dp| across swept orders only."
+    )
+
+    return {
+        "orders": orders,
+        "buses": results,
+        "impedance_sweeps": impedance_sweeps,
+        "resonance_peaks": resonance_peaks,
+        "method": "phasor",
         "messages": messages,
     }

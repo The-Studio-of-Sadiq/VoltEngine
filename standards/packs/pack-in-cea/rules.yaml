@@ -1,0 +1,4 @@
+# India CEA filing shell (extends IEC pack); criteria are confirm-with-authority placeholders by design.
+# No own rules: inherits the full rule set of pack-iec-global.
+schema_version: "1.0"
+pack_id: "pack-in-cea"

@@ -1,0 +1,4 @@
+# EU filing variant on EN 50160 (extends IEC pack).
+# No own rules: inherits the full rule set of pack-iec-global.
+schema_version: "1.0"
+pack_id: "pack-eu-en50160"

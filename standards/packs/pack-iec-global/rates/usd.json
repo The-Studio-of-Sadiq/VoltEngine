@@ -2,42 +2,6 @@
   "currency": "USD",
   "effective_date": "2026-01-01",
   "items": {
-    "cb-mccb-100": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cb-mccb-160": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cb-mccb-250": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cb-mccb-400": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cb-mccb-630": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cb-acb-800": {
-      "unit": "each",
-      "material_cost": 900,
-      "installation_cost": 180,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
     "cb-acb-1000": {
       "unit": "each",
       "material_cost": 900,
@@ -80,7 +44,67 @@
       "installation_cost": 180,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cb-vcb-11kv-630": {
+    "cb-acb-5000": {
+      "unit": "each",
+      "material_cost": 941,
+      "installation_cost": 188,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-6300": {
+      "unit": "each",
+      "material_cost": 985,
+      "installation_cost": 197,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-800": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-mccb-100": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-mccb-125": {
+      "unit": "each",
+      "material_cost": 920,
+      "installation_cost": 184,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-160": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-mccb-250": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-mccb-32": {
+      "unit": "each",
+      "material_cost": 803,
+      "installation_cost": 161,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-400": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-mccb-63": {
+      "unit": "each",
+      "material_cost": 859,
+      "installation_cost": 172,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-630": {
       "unit": "each",
       "material_cost": 900,
       "installation_cost": 180,
@@ -92,214 +116,22 @@
       "installation_cost": 180,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    "cb-vcb-11kv-2000": {
+      "unit": "each",
+      "material_cost": 1010,
+      "installation_cost": 202,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    "cb-vcb-11kv-2500": {
+      "unit": "each",
+      "material_cost": 1067,
+      "installation_cost": 213,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-120": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-150": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-185": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-240": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-300": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
+    "cb-vcb-11kv-630": {
+      "unit": "each",
+      "material_cost": 900,
+      "installation_cost": 180,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
     "cbl-iec-al-xlpe-1c-11kv-120": {
@@ -332,43 +164,25 @@
       "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-35": {
       "unit": "meter",
       "material_cost": 120,
       "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-120": {
+    "cbl-iec-al-xlpe-1c-11kv-50": {
       "unit": "meter",
       "material_cost": 120,
       "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-150": {
+    "cbl-iec-al-xlpe-1c-11kv-70": {
       "unit": "meter",
       "material_cost": 120,
       "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-185": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-240": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-300": {
-      "unit": "meter",
-      "material_cost": 120,
-      "installation_cost": 28,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-95": {
       "unit": "meter",
       "material_cost": 120,
       "installation_cost": 28,
@@ -404,10 +218,262 @@
       "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "inv-pv-50kw": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 1200,
+    "cbl-iec-al-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 114,
+      "installation_cost": 27,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-120": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-150": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-185": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-240": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-300": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-35": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-50": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-70": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-95": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-120": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-150": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-185": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-240": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-300": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 115,
+      "installation_cost": 27,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-2p5": {
+      "unit": "meter",
+      "material_cost": 100,
+      "installation_cost": 23,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-4": {
+      "unit": "meter",
+      "material_cost": 105,
+      "installation_cost": 24,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-6": {
+      "unit": "meter",
+      "material_cost": 109,
+      "installation_cost": 25,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 120,
+      "installation_cost": 28,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
     "inv-pv-100kw": {
@@ -428,7 +494,103 @@
       "installation_cost": 1200,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
+    "inv-pv-50kw": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 1200,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "preset-iec-def": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-si": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-iec-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-b": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-c": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "preset-mccb-d": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+    },
+    "tx-iec-11-0415-100": {
+      "unit": "each",
+      "material_cost": 16424,
+      "installation_cost": 3194,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1000": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-1250": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-160": {
+      "unit": "each",
+      "material_cost": 17214,
+      "installation_cost": 3348,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1600": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-200": {
+      "unit": "each",
+      "material_cost": 17603,
+      "installation_cost": 3424,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-2000": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
     "tx-iec-11-0415-250": {
+      "unit": "each",
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-2500": {
       "unit": "each",
       "material_cost": 18000,
       "installation_cost": 3500,
@@ -464,47 +626,11 @@
       "installation_cost": 3500,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "tx-iec-11-0415-1000": {
+    "tx-iec-33-11-1000": {
       "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-1250": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-1600": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-2000": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-2500": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-33-11-5000": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
-    },
-    "tx-iec-33-11-7500": {
-      "unit": "each",
-      "material_cost": 18000,
-      "installation_cost": 3500,
-      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+      "material_cost": 15324,
+      "installation_cost": 2980,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
     "tx-iec-33-11-10000": {
       "unit": "each",
@@ -518,53 +644,47 @@
       "installation_cost": 3500,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
+    "tx-iec-33-11-1600": {
+      "unit": "each",
+      "material_cost": 16061,
+      "installation_cost": 3123,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
     "tx-iec-33-11-20000": {
       "unit": "each",
       "material_cost": 18000,
       "installation_cost": 3500,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "preset-iec-si": {
+    "tx-iec-33-11-2500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 16794,
+      "installation_cost": 3266,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-vi": {
+    "tx-iec-33-11-4000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 17603,
+      "installation_cost": 3423,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-ei": {
+    "tx-iec-33-11-5000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     },
-    "preset-iec-def": {
+    "tx-iec-33-11-6300": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 18421,
+      "installation_cost": 3582,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-mccb-b": {
+    "tx-iec-33-11-7500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
-    },
-    "preset-mccb-c": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
-    },
-    "preset-mccb-d": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3, data_quality generic_typical); not purchasable equipment, priced 0."
+      "material_cost": 18000,
+      "installation_cost": 3500,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
     }
   }
 }

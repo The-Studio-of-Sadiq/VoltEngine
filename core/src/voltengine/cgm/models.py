@@ -320,7 +320,8 @@ class Switch(_Element):
     ``element``. Ratings feed the breaker-duty check (Icu >= Ik'', Icm >= ip).
     """
 
-    kind: Literal["CB", "LBS", "DS"] = "CB"
+    kind: Literal["CB", "LBS", "DS", "FUSE"] = "CB"
+    instrument: Literal["CT", "PT"] | None = None
     bus: Id
     element_type: Literal["line", "transformer", "transformer3w", "bus"]
     element: Id

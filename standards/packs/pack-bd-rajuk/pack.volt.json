@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/pack.volt.schema.json",
+  "id": "pack-bd-rajuk",
+  "name": "Bangladesh RAJUK (BNBC filing)",
+  "version": "1.0.0",
+  "extends": "pack-bd-bnbc@1.0.0",
+  "maintainers": [
+    "VoltEngine Core Team"
+  ],
+  "license": "Apache-2.0",
+  "engine_compat": ">=1.0.0 <2.0.0",
+  "grid_defaults": {
+    "default_currency": "BDT",
+    "supported_currencies": [
+      "BDT"
+    ]
+  },
+  "entry_points": {
+    "rules": "rules.yaml",
+    "catalog": [],
+    "rates": {},
+    "locales": {},
+    "templates": {
+      "compliance_pdf": "templates/compliance_report.html.j2"
+    }
+  }
+}

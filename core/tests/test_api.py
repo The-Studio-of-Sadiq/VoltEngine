@@ -102,7 +102,15 @@ def test_study_endpoints_use_standards_packs():
     packs = client.get("/packs")
     assert packs.status_code == 200
     assert {pack["id"] for pack in packs.json()} == {
-        "pack-iec-global", "pack-ansi-us", "pack-bd-bnbc"
+        "pack-iec-global",
+        "pack-ansi-us",
+        "pack-bd-bnbc",
+        "pack-bd-rajuk",
+        "pack-bd-dpdc",
+        "pack-bd-desco",
+        "pack-eu-en50160",
+        "pack-in-cea",
+        "pack-gcc-dewa",
     }
     assert all({"id", "version", "name"} <= pack.keys() for pack in packs.json())
 

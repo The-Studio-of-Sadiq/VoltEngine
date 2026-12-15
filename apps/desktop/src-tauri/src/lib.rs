@@ -10,6 +10,7 @@ use tauri_plugin_shell::ShellExt;
 
 struct SidecarState {
     api_base_url: String,
+    api_token: String,
     child: Mutex<Option<CommandChild>>,
     shutting_down: AtomicBool,
     last_error: Mutex<Option<String>>,
@@ -25,6 +26,32 @@ struct SidecarTerminatedPayload {
 #[tauri::command]
 fn api_base_url(state: tauri::State<'_, SidecarState>) -> String {
     state.api_base_url.clone()
+}
+
+#[tauri::command]
+fn api_token(state: tauri::State<'_, SidecarState>) -> String {
+    state.api_token.clone()
+}
+
+/// Per-launch API token (H10): generated once per app start, passed to the
+/// sidecar via VOLTENGINE_API_TOKEN and handed to the webview through the
+/// `api_token` command so the UI can attach X-VoltEngine-Token. The sidecar
+/// binds loopback only; the span of the token is this process lifetime.
+fn generate_api_token() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let mut state = nanos ^ ((std::process::id() as u128) << 64) ^ 0x9E37_79B9_7F4A_7C15u128;
+    let mut out = String::with_capacity(32);
+    for _ in 0..32 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        out.push_str(&format!("{:x}", (state & 0xf) as u64));
+    }
+    out
 }
 
 #[tauri::command]
@@ -57,6 +84,7 @@ fn normalize_path(path: PathBuf) -> PathBuf {
 
 fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     let port_str = port.to_string();
+    let api_token = app.state::<SidecarState>().api_token.clone();
 
     #[cfg(debug_assertions)]
     let (command, standards_dir) = {
@@ -76,6 +104,7 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
             .command(&python_exe)
             .args(["-m", "voltengine.api.app"])
             .env("VOLTENGINE_PORT", &port_str)
+            .env("VOLTENGINE_API_TOKEN", &api_token)
             .env("VOLTENGINE_STANDARDS", standards.to_string_lossy().as_ref());
         (cmd, standards)
     };
@@ -104,6 +133,7 @@ fn spawn_sidecar(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
             .shell()
             .command(&sidecar_exe)
             .env("VOLTENGINE_PORT", &port_str)
+            .env("VOLTENGINE_API_TOKEN", &api_token)
             .env("VOLTENGINE_STANDARDS", standards.to_string_lossy().as_ref());
         (cmd, standards)
     };
@@ -208,10 +238,47 @@ fn kill_sidecar(app: &tauri::AppHandle) {
     }
 }
 
+/// Local-first crash capture (H3): append Rust panics to
+/// `voltengine-panic.log` in the app log dir. No telemetry leaves the machine.
+fn install_panic_hook(app: &tauri::AppHandle) {
+    let Ok(log_dir) = app.path().app_log_dir() else {
+        return;
+    };
+    let crash_log = log_dir.join("voltengine-panic.log");
+    std::panic::set_hook(Box::new(move |info| {
+        use std::io::Write;
+        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            s.to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "unknown panic payload".to_string()
+        };
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown location".to_string());
+        let when = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let line = format!("[{when}] panic at {location}: {payload}\n");
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&crash_log)
+        {
+            let _ = f.write_all(line.as_bytes());
+        }
+        eprintln!("{line}");
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let port = pick_free_port().expect("failed to pick free localhost port");
     let api_base = format!("http://127.0.0.1:{port}");
+    let launch_token = generate_api_token();
 
     tauri::Builder::default()
         .plugin(
@@ -227,12 +294,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .manage(SidecarState {
             api_base_url: api_base,
+            api_token: launch_token,
             child: Mutex::new(None),
             shutting_down: AtomicBool::new(false),
             last_error: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![api_base_url, sidecar_error])
+        .invoke_handler(tauri::generate_handler![api_base_url, api_token, sidecar_error])
         .setup(move |app| {
+            install_panic_hook(app.handle());
             if let Err(err) = spawn_sidecar(app.handle(), port) {
                 log::error!("{err}");
                 let state = app.state::<SidecarState>();

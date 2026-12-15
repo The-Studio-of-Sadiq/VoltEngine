@@ -106,8 +106,10 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="VoltEngine Solver API", lifespan=_lifespan)
 from voltengine.api.routes_t2 import router as routes_t2_router
+from voltengine.api.routes_diagnostics import router as diagnostics_router
 app.include_router(routes_t2_router)
 app.include_router(t1_router)
+app.include_router(diagnostics_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -293,7 +295,8 @@ def packs() -> list[dict[str, Any]]:
     for item in _list_packs():
         root = Path(os.getenv("VOLTENGINE_STANDARDS", str(DEFAULT_STANDARDS)))
         packs_root = root if root.name == "packs" else root / "packs"
-        manifest_path = packs_root / item["id"] / "pack.volt.json"
+        pack_dir = packs_root / item["id"]
+        manifest_path = pack_dir / "pack.volt.json"
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError):
@@ -302,6 +305,7 @@ def packs() -> list[dict[str, Any]]:
             "id": item["id"],
             "version": item["version"],
             "name": manifest.get("name", item["id"]),
+            "dir": str(pack_dir.resolve()),
         }
         frequency = manifest.get("frequency_hz", manifest.get("grid_defaults", {}).get("frequency_hz"))
         if frequency is not None:
@@ -910,11 +914,16 @@ def packs_rates_update(payload: dict) -> dict:
 
 @app.post("/studies/scop-f")
 def scopf_endpoint(payload: dict) -> dict:
-    """Security-constrained OPF: base OPF + N-1 screening + corrective redispatch (D6)."""
+    """Security-constrained OPF: base OPF + N-1 screening + corrective redispatch (D6).
+
+    Optional ``method``: "heuristic" (default, iterative PTDF redispatch) or
+    "lp" / "lp-dc" (DC-linearised simultaneous LP via HiGHS).
+    """
     _ensure_warm()
     from voltengine.solvers.scopf import run_scopf
 
     grid = _parse_grid(payload)
+    method = str(payload.get("method", "heuristic")).lower()
     try:
         result = run_scopf(
             grid,
@@ -923,6 +932,8 @@ def scopf_endpoint(payload: dict) -> dict:
             max_iterations=int(payload.get("max_iterations", 10)),
             check_n_minus_1_1=bool(payload.get("check_n_minus_1_1")),
             max_pairs=int(payload.get("max_pairs", 50)),
+            max_cases=int(payload.get("max_cases", 100)),
+            method=method,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1001,8 +1012,15 @@ def line_constants_endpoint(payload: dict) -> dict:
 
 @app.post("/checks/harmonics")
 def harmonics(payload: dict) -> dict:
-    """Harmonic frequency scan: {bus: {order: current_A}} injections -> THD."""
-    from voltengine.checks.harmonics import harmonic_scan
+    """Harmonic frequency scan: {bus: {order: current_A}} injections -> THD.
+
+    Optional ``method``: "screening" (default, magnitude-only, conservative)
+    or "phasor" (phasor-accurate with complex voltages, impedance sweeps,
+    resonance peaks). Optional ``angles``: {bus: {order: degrees}} for
+    injection phases; optional ``orders``: list of harmonic orders to sweep
+    (phasor method only).
+    """
+    from voltengine.checks.harmonics import harmonic_frequency_scan, harmonic_scan
 
     grid = _parse_grid(payload)
     raw = payload.get("injections") or {}
@@ -1010,8 +1028,34 @@ def harmonics(payload: dict) -> dict:
         bus: {int(order): float(amps) for order, amps in per_bus.items()}
         for bus, per_bus in raw.items()
     }
+    method = str(payload.get("method", "screening")).lower()
+    case = payload.get("case", "max")
     try:
-        return harmonic_scan(grid, injections, case=payload.get("case", "max"))
+        if method == "screening":
+            return harmonic_scan(grid, injections, case=case)
+        elif method == "phasor":
+            angles_raw = payload.get("angles") or {}
+            angles = {
+                bus: {int(order): float(deg) for order, deg in per_bus.items()}
+                for bus, per_bus in angles_raw.items()
+            }
+            orders = payload.get("orders")
+            if orders is not None:
+                orders = [int(h) for h in orders]
+            # Optional fundamental angles from load flow
+            fund_angles = payload.get("fundamental_angles")
+            if fund_angles is not None:
+                fund_angles = {bus: float(deg) for bus, deg in fund_angles.items()}
+            return harmonic_frequency_scan(
+                grid,
+                injections,
+                angles=angles if angles else None,
+                orders=orders,
+                case=case,
+                fundamental_angles=fund_angles,
+            )
+        else:
+            raise HTTPException(status_code=422, detail=f"Invalid method '{method}'; use 'screening' or 'phasor'")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1403,6 +1447,7 @@ def export_sld_pdf(payload: dict) -> Response:
             grid,
             theme=str(payload.get("theme", "light")),
             overlay=bool(payload.get("overlay")),
+            symbol_style=str(payload.get("symbol_style", "iec")),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

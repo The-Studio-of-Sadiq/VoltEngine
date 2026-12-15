@@ -75,18 +75,23 @@ import {
   extractTable,
   isAnsiScResults,
   LINE_CONSTANT_PRESETS,
+  loadDynScenarios,
   parseAndesRuntimeStatus,
+  saveDynScenarios,
   STUDY_ACTIONS,
   summarizeAnalysis,
   type AndesRuntimeStatus,
+  type DynScenario,
   type FaultCase,
   type FaultType,
   type LineConstantsForm,
   type StudyActionId,
 } from "./model/studies";
+import { studyLabel, useLang } from "./model/i18n";
 import {
   formatWindowTitle,
   getApiBase,
+  ensureDesktopApiToken,
   getSidecarError,
   isTauri,
   onSidecarTerminated,
@@ -253,7 +258,7 @@ function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
     generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."], ["xdss_pu", "Subtransient reactance X''d", "p.u."], ["xdp_pu", "Transient reactance X'd", "p.u."], ["h_s", "Inertia constant H", "s"]],
     storage: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["max_e_mwh", "Energy capacity", "MWh"], ["soc_percent", "State of charge", "%"]],
     shunt: [["name", "Name"], ["bus", "Connected bus"], ["q_mvar", "Reactive power", "Mvar"], ["p_mw", "Active power", "MW"]],
-    switch: [["name", "Name"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"]],
+    switch: [["name", "Name"], ["kind", "Switch type"], ["instrument", "Instrument transformer"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"], ["rated_current_a", "Rated current", "A"]],
   };
   return [...fields[kind], ["reliability_failure_rate_per_year", "Failure rate", "failures/year"], ["reliability_failure_rate_per_km_year", "Failure rate", "failures/km-year"], ["reliability_repair_time_h", "Repair time", "h"], ["reliability_switching_time_h", "Switching time", "h"]].map(([key, label, unit]) => ({
     key,
@@ -375,19 +380,66 @@ function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string
       break;
     case "switch":
       if (field === "name") return { ...grid, switches: patchItem(grid.switches, id, { name: rawValue }) };
+      if (field === "kind") return { ...grid, switches: patchItem(grid.switches, id, { kind: (["CB", "LBS", "DS", "FUSE"].includes(rawValue) ? rawValue : "CB") as Switch["kind"] }) };
+      if (field === "instrument") return { ...grid, switches: patchItem(grid.switches, id, { instrument: (rawValue === "CT" || rawValue === "PT" ? rawValue : null) as Switch["instrument"] }) };
       if (field === "bus") return { ...grid, switches: patchItem(grid.switches, id, { bus: rawValue }) };
       if (field === "element") return { ...grid, switches: patchItem(grid.switches, id, { element: rawValue }) };
       if (field === "closed") return { ...grid, switches: patchItem(grid.switches, id, { closed: rawValue === "true" }) };
       if (numberValue !== undefined) {
         if (field === "rated_breaking_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_breaking_ka: numberValue }) };
         if (field === "rated_making_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_making_ka: numberValue }) };
+        if (field === "rated_current_a") return { ...grid, switches: patchItem(grid.switches, id, { rated_current_a: numberValue }) };
       }
       break;
   }
   return grid;
 }
 
+type AutofixSuggestion = {
+  element_id?: string;
+  element_kind?: string;
+  issue?: string;
+  proposed_change?: unknown;
+  rationale?: string;
+  field?: string;
+  value?: unknown;
+};
+
+/** Machine-usable patch from an autofix suggestion, or null for prose-only
+ *  suggestions (the core autofix shape uses a string ``proposed_change``). */
+function autofixPatch(suggestion: AutofixSuggestion): { elementId: string; patch: Record<string, unknown> } | null {
+  const elementId = suggestion.element_id ?? "";
+  if (!elementId) return null;
+  if (typeof suggestion.field === "string" && suggestion.field && "value" in suggestion) {
+    return { elementId, patch: { [suggestion.field]: suggestion.value } };
+  }
+  const change = suggestion.proposed_change;
+  if (change && typeof change === "object" && !Array.isArray(change)) {
+    return { elementId, patch: change as Record<string, unknown> };
+  }
+  return null;
+}
+
+function applyAutofixPatch(grid: Grid, suggestion: AutofixSuggestion): Grid {
+  const parsed = autofixPatch(suggestion);
+  if (!parsed) return grid;
+  const collections = [
+    "buses", "external_grids", "lines", "transformers", "transformers3w", "loads", "motors",
+    "static_generators", "generators", "storages", "shunts", "switches", "relays", "coordination_pairs",
+  ] as const;
+  const next = { ...grid } as Record<string, unknown>;
+  for (const key of collections) {
+    const rows = next[key] as Array<Record<string, unknown>> | undefined;
+    if (rows?.some((row) => row.id === parsed.elementId)) {
+      next[key] = rows.map((row) => (row.id === parsed.elementId ? { ...row, ...parsed.patch } : row));
+      break;
+    }
+  }
+  return { ...next, results: {} } as Grid;
+}
+
 function App() {
+  const { lang, t, setLang } = useLang();
   const grid = useEditor((state) => state.grid);
   const results = useEditor((state) => state.results);
   const resultKind = useEditor((state) => state.resultKind);
@@ -471,6 +523,10 @@ function App() {
   const [pairCti, setPairCti] = useState("0.3");
   const [modeTab, setModeTab] = useState<"home" | "sld" | "annotations">("sld");
   const [andesStatus, setAndesStatus] = useState<AndesRuntimeStatus | null>(null);
+  const [dynScenarios, setDynScenarios] = useState<DynScenario[]>(() => loadDynScenarios());
+  const [activeDynScenario, setActiveDynScenario] = useState<string>("");
+  const [dynScenarioName, setDynScenarioName] = useState("");
+  const [autofixSuggestions, setAutofixSuggestions] = useState<AutofixSuggestion[]>([]);
   const [andesBusy, setAndesBusy] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -538,8 +594,10 @@ function App() {
 
   const resolveApiBase = useCallback(async () => {
     if (apiBase) return apiBase;
+    await ensureDesktopApiToken();
     const resolved = await getApiBase();
     setApiBase(resolved);
+    (window as any).__voltengineApiBase = resolved;
     return resolved;
   }, [apiBase]);
 
@@ -1115,7 +1173,7 @@ function App() {
       const response = await fetch(`${base}/sld/export-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, theme, overlay }),
+        body: JSON.stringify({ grid, theme, overlay, symbol_style: symbolStyle }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadBlob(await response.blob(), "voltengine-sld.pdf");
@@ -1125,7 +1183,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase, theme]);
+  }, [grid, log, resolveApiBase, symbolStyle, theme]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1404,9 +1462,10 @@ function App() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
-      const items = (payload.suggestions ?? []) as Array<{ element_id?: string; issue?: string; proposed_change?: string }>;
+      const items = (payload.suggestions ?? []) as AutofixSuggestion[];
+      setAutofixSuggestions(items);
       const lines = items.length
-        ? items.map((s) => `• ${s.element_id ?? "?"}: ${s.issue ?? ""} → ${s.proposed_change ?? ""}`)
+        ? items.map((s) => `• ${s.element_id ?? "?"}: ${s.issue ?? ""} → ${typeof s.proposed_change === "string" ? s.proposed_change : JSON.stringify(s.proposed_change ?? "")}`)
         : ["No auto-fix suggestions — no issues found by the explainer."];
       setChatLog((prev) => [...prev, `Auto-fix preview (${payload.mode}, nothing applied):`, ...lines]);
     } catch (error) {
@@ -1498,6 +1557,37 @@ function App() {
     return ids[ids.length - 1] ?? "";
   }, [grid.buses, selected, targetBusId]);
 
+  const saveDynScenarioFromTarget = useCallback(() => {
+    const bus = resolvedTargetBusId();
+    if (!bus) {
+      log("error", "No target bus — add a busbar first.");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(11, 19);
+    const name = dynScenarioName.trim() || `${bus} fault ${stamp}`;
+    const scenario: DynScenario = {
+      name,
+      events: [{ type: "fault", bus, t_on: 1.0, t_off: 1.15, z: 0.05 }],
+    };
+    setDynScenarios((prev) => {
+      const next = [...prev.filter((item) => item.name !== name), scenario];
+      saveDynScenarios(next);
+      return next;
+    });
+    setActiveDynScenario(name);
+    setDynScenarioName("");
+    log("success", `Dynamics scenario "${name}" saved (fault at ${bus}).`);
+  }, [dynScenarioName, log, resolvedTargetBusId]);
+
+  const deleteDynScenario = useCallback((name: string) => {
+    setDynScenarios((prev) => {
+      const next = prev.filter((item) => item.name !== name);
+      saveDynScenarios(next);
+      return next;
+    });
+    setActiveDynScenario((current) => (current === name ? "" : current));
+  }, []);
+
   const updateLineConstantsField = (key: keyof LineConstantsForm, value: number | null) => {
     setLineConstants((current) => ({ ...current, [key]: value }));
   };
@@ -1520,6 +1610,9 @@ function App() {
         targetBusId: resolvedTargetBusId(),
         motorKva: Number(motorKva) || 100,
         lineConstants,
+        dynamicsEvents: action === "dynamics_andes"
+          ? dynScenarios.find((item) => item.name === activeDynScenario)?.events
+          : undefined,
       });
       const response = await fetch(`${base}${request.endpoint}`, {
         method: "POST",
@@ -1544,7 +1637,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [currentFileName, currentFilePath, faultCase, faultType, grid, lineConstants, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
+  }, [activeDynScenario, currentFileName, currentFilePath, dynScenarios, faultCase, faultType, grid, lineConstants, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
 
   const relays = grid.relays ?? [];
   const coordinationPairs = grid.coordination_pairs ?? [];
@@ -2089,7 +2182,7 @@ function App() {
           <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`} role="status"><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "warming" ? "Solver warming up…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>Run Load Flow <kbd>F5</kbd></button>
           <details className="gear-menu">
-            <summary aria-label="Settings">⚙</summary>
+            <summary aria-label={t("panel.settings", "Settings")} title={t("panel.settings", "Settings")}>⚙</summary>
             <div className="menu-dropdown right">
               <button onClick={(e) => { closeDetails(e.currentTarget); setTheme(theme === "light" ? "dark" : "light"); }}>{theme === "light" ? "Theme: Light — switch to dark" : "Theme: Dark — switch to light"}</button>
               <button onClick={(e) => { closeDetails(e.currentTarget); setCommandOpen(true); }}>Command palette <kbd>Ctrl K</kbd></button>
@@ -2109,7 +2202,7 @@ function App() {
       <nav className="mode-tabs" aria-label="Modes">
         <button className={`mode-tab${modeTab === "home" ? " active" : ""}`} onClick={() => setModeTab("home")}>Home</button>
         <button className={`mode-tab${modeTab === "sld" ? " active" : ""}`} onClick={() => setModeTab("sld")}>SLD Editor</button>
-        <button className="mode-tab" onClick={() => { setModeTab("sld"); setActiveTab("Studies"); scrollToId("sec-analysis"); }}>Studies</button>
+        <button className="mode-tab" onClick={() => { setModeTab("sld"); setActiveTab("Studies"); scrollToId("sec-analysis"); }}>{t("panel.studies", "Studies")}</button>
         <button className="mode-tab" disabled={busy} onClick={() => { setModeTab("sld"); void runStudy("short-circuit"); }}>Short Circuit</button>
         <button className="mode-tab" onClick={() => { setModeTab("sld"); scrollToId("sec-setup"); }}>Standards</button>
         <button className={`mode-tab${modeTab === "annotations" ? " active" : ""}`} onClick={() => setModeTab("annotations")}>Annotations</button>
@@ -2120,10 +2213,10 @@ function App() {
         <section className="toolbar-group" aria-label="Tools">
           <span className="toolbar-group-title">Tools</span>
           <div className="toolbar-row">
-            <button className="toolbar-btn" onClick={triggerOpen}>Open</button>
-            <button className="toolbar-btn" onClick={() => void save(false)}>Save</button>
-            <button className="toolbar-btn" onClick={undo}>Undo</button>
-            <button className="toolbar-btn" onClick={redo}>Redo</button>
+            <button className="toolbar-btn" aria-label={t("chrome.import", "Import")} title={t("chrome.import", "Import")} onClick={triggerOpen}>{t("chrome.import", "Import")}</button>
+            <button className="toolbar-btn" aria-label={t("chrome.save", "Save")} title={t("chrome.save", "Save")} onClick={() => void save(false)}>{t("chrome.save", "Save")}</button>
+            <button className="toolbar-btn" aria-label={t("chrome.undo", "Undo")} title={t("chrome.undo", "Undo")} onClick={undo}>{t("chrome.undo", "Undo")}</button>
+            <button className="toolbar-btn" aria-label={t("chrome.redo", "Redo")} title={t("chrome.redo", "Redo")} onClick={redo}>{t("chrome.redo", "Redo")}</button>
             <button className="toolbar-btn" disabled={!selected && !selectedAnnotation} onClick={removeSelected}>Delete</button>
           </div>
         </section>
@@ -2170,9 +2263,10 @@ function App() {
             <button className="toolbar-btn" onClick={() => setCommandOpen(true)}>Commands <kbd>Ctrl K</kbd></button>
             <button className="toolbar-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "Dark theme" : "Light theme"}</button>
             <div className="symbol-toggle" role="group" aria-label="Symbol style">
-              <button aria-pressed={symbolStyle === "iec"} onClick={() => setSymbolStyle("iec")} title="IEC 60617 symbols">IEC 60617</button>
-              <button aria-pressed={symbolStyle === "ieee"} onClick={() => setSymbolStyle("ieee")} title="IEEE 315 symbols">IEEE 315</button>
+              <button aria-pressed={symbolStyle === "iec"} aria-label="IEC 60617 symbols" onClick={() => setSymbolStyle("iec")} title="IEC 60617 symbols">IEC 60617</button>
+              <button aria-pressed={symbolStyle === "ieee"} aria-label="IEEE 315 symbols" onClick={() => setSymbolStyle("ieee")} title="IEEE 315 symbols">IEEE 315</button>
             </div>
+            <button className="toolbar-btn" aria-label={t("chrome.language", "Language")} title={t("chrome.language", "Language")} onClick={() => setLang(lang === "en" ? "bn" : "en")}>{lang === "en" ? "বাংলা" : "English"}</button>
           </div>
         </section>
       </div>
@@ -2402,8 +2496,8 @@ function App() {
             </div>
             <div className="tool-list">{STUDY_ACTIONS.map((study) => (
               <div key={study.id} className="tool-row">
-                <div><div className="tool-name study-name">{study.label}</div><div className="tool-desc">{study.description}</div></div>
-                <button disabled={busy} onClick={() => void runAnalysis(study.id)}>Run</button>
+                <div><div className="tool-name study-name">{studyLabel(study.id, study.label, lang)}</div><div className="tool-desc">{study.description}</div></div>
+                <button disabled={busy} aria-label={`${t("chrome.run", "Run")} ${studyLabel(study.id, study.label, lang)}`} onClick={() => void runAnalysis(study.id)}>{t("chrome.run", "Run")}</button>
               </div>
             ))}</div>
             <div className="study-controls">
@@ -2488,6 +2582,22 @@ function App() {
                 <button disabled={andesBusy || andesStatus?.install.state === "running" || !andesStatus?.runtime_python} onClick={() => void removeAndesRuntime()}>Remove ANDES runtime</button>
               </div>
             </div>
+            <div className="dynamics-scenarios-panel">
+              <div className="section-heading"><span>Dynamics scenarios</span><span className="eyebrow">saved fault events</span></div>
+              <label className="study-field"><span>Scenario name</span><input value={dynScenarioName} onChange={(event) => setDynScenarioName(event.target.value)} placeholder="Auto: bus + time if blank" aria-label="Dynamics scenario name" /></label>
+              <div className="study-file-actions">
+                <button onClick={saveDynScenarioFromTarget}>Save target-bus fault</button>
+              </div>
+              {dynScenarios.length === 0
+                ? <div className="pack-manager-note">No saved scenarios. The ANDES study uses a fault at the target bus (1.00–1.15 s, z 0.05).</div>
+                : dynScenarios.map((scenario) => (
+                  <div className="study-file-actions" key={scenario.name}>
+                    <label><input type="radio" name="dyn-scenario" checked={activeDynScenario === scenario.name} onChange={() => setActiveDynScenario(scenario.name)} /> {scenario.name} ({scenario.events.map((e) => `${e.bus} ${e.t_on}–${e.t_off}s`).join(", ")})</label>
+                    <button onClick={() => deleteDynScenario(scenario.name)} aria-label={`Delete scenario ${scenario.name}`}>Delete</button>
+                  </div>
+                ))}
+              <label className="study-field"><span>Active scenario</span><select value={activeDynScenario} onChange={(event) => setActiveDynScenario(event.target.value)} aria-label="Active dynamics scenario"><option value="">Target-bus fault (default)</option>{dynScenarios.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}</select></label>
+            </div>
           </section>
           <section className="pack-manager-section" id="sec-ai">
             <div className="section-heading"><span>AI assistant</span><span className="eyebrow">BYOK · G1/G3–G6</span></div>
@@ -2511,6 +2621,21 @@ function App() {
               </div>
             )}
             {chatLog.length > 0 && <pre className="script-output">{chatLog.join("\n")}</pre>}
+            {autofixSuggestions.length > 0 && (
+              <div>
+                {autofixSuggestions.map((suggestion, index) => {
+                  const patch = autofixPatch(suggestion);
+                  return (
+                    <div className="study-file-actions" key={`${suggestion.element_id ?? "?"}-${index}`}>
+                      <span>{suggestion.element_id ?? "?"}: {suggestion.issue ?? ""}</span>
+                      {patch
+                        ? <button className="mini-button" disabled={busy} aria-label={`Apply autofix for ${patch.elementId}`} onClick={() => { updateGrid((model) => applyAutofixPatch(model, suggestion)); log("success", `Autofix applied to ${patch.elementId} (undo with Ctrl Z).`); }}>Apply</button>
+                        : <span className="pack-manager-note">preview only (prose suggestion)</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
           <section className="pack-manager-section" id="sec-script">
             <div className="section-heading"><span>Python script</span><span className="eyebrow">B5 terminal</span></div>
@@ -2522,7 +2647,7 @@ function App() {
             {scriptOutput && <pre className="script-output">{scriptOutput}</pre>}
           </section>
           <section className="pack-manager-section" id="sec-outputs">
-            <div className="section-heading"><span>Outputs</span><span className="eyebrow">from active pack</span></div>
+            <div className="section-heading"><span>{t("panel.outputs", "Outputs")}</span><span className="eyebrow">from active pack</span></div>
             <label className="study-field"><span>BOM currency</span><select value={bomCurrency} onChange={(event) => setBomCurrency(event.target.value)}><option value="">Pack default</option>{packCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
             <div className="study-file-actions">
               <button disabled={busy} onClick={() => void generateBom()}>Bill of materials</button>
@@ -2570,7 +2695,7 @@ function App() {
             <button className={`canvas-tab${modeTab !== "home" && activeTab === "Results" && resultKind === "load_flow" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Results"); if (resultKind !== "load_flow") void runStudy("load-flow"); }}>Load Flow</button>
             <button className={`canvas-tab${modeTab !== "home" && activeTab === "Results" && resultKind === "short_circuit" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Results"); if (resultKind !== "short_circuit") void runStudy("short-circuit"); }}>Short Circuit</button>
             <button className="canvas-tab" disabled={busy} onClick={() => void generateBom()}>BOM</button>
-            <button className={`canvas-tab${modeTab !== "home" && activeTab === "Data" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Data"); }}>Data</button>
+            <button className={`canvas-tab${modeTab !== "home" && activeTab === "Data" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Data"); }}>{t("tab.data", "Data")}</button>
           </div>
           <div className="workspace-tabs" role="tablist" aria-label="Workspace tabs">
             {tabs.map((tab) => {
@@ -2703,6 +2828,8 @@ function App() {
               const chooseBus = ["bus", "from_bus", "to_bus", "hv_bus", "mv_bus", "lv_bus"].includes(spec.key);
               const isBoolean = typeof spec.value === "boolean";
               const choices = selected.kind === "motor" && spec.key === "kind" ? [["induction", "Induction"], ["synchronous", "Synchronous"]]
+                : selected.kind === "switch" && spec.key === "kind" ? [["CB", "Circuit breaker (CB)"], ["LBS", "Load-break switch (LBS)"], ["DS", "Disconnector (DS)"], ["FUSE", "Fuse (FUSE)"]]
+                : selected.kind === "switch" && spec.key === "instrument" ? [["", "None"], ["CT", "CT (current transformer)"], ["PT", "PT (voltage transformer)"]]
                 : selected.kind === "load" && spec.key === "phases" ? [["abc", "Three-phase (abc)"], ["a", "Phase a"], ["b", "Phase b"], ["c", "Phase c"], ["ab", "Phases ab"], ["bc", "Phases bc"], ["ca", "Phases ca"]]
                   : null;
               return <label className="property-field" key={spec.key}><span>{spec.label}{spec.unit && <small>{spec.unit}</small>}</span>
@@ -2730,7 +2857,7 @@ function App() {
         </aside>
       </div>
       <section className="bottom-drawer">
-        <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "TCC", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}{tab === "TCC" && tccReport && !tccReport.all_pairs_pass && <span className="tab-count">!</span>}</button>)}
+        <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "TCC", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{t(`panel.${tab.toLowerCase()}`, tab)}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}{tab === "TCC" && tccReport && !tccReport.all_pairs_pass && <span className="tab-count">!</span>}</button>)}
           <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${elapsedLabel}` : "No study results"}</span>
           {results && (results.pack_id || results.pack_version) && <span className="study-pack">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ")}</span>}
         </div>
@@ -2825,7 +2952,7 @@ function App() {
               <button className="toolbar-btn" onClick={addCoordinationPair}>Add pair</button>
             </div>}
             {coordinationPairs.length > 0 && <div className="tcc-pairs">{coordinationPairs.map((pair) => (
-              <span className="tcc-pair-chip" key={pair.id}>{pair.downstream_relay} → {pair.upstream_relay} · CTI ≥ {pair.required_cti_s ?? 0.3} s <button className="mini-button" onClick={() => removeCoordinationPair(pair.id)}>×</button></span>
+              <span className="tcc-pair-chip" key={pair.id}>{pair.downstream_relay} → {pair.upstream_relay} · CTI ≥ {pair.required_cti_s ?? 0.3} s <button className="mini-button" aria-label={`Remove coordination pair ${pair.id}`} title="Remove pair" onClick={() => removeCoordinationPair(pair.id)}>×</button></span>
             ))}</div>}
             {tccReport && tccDomains ? <div className="tcc-result">
               <svg className="tcc-plot" viewBox="0 0 720 360" role="img" aria-label="Time-current characteristic plot">

@@ -10,12 +10,42 @@
     "pack-bd-bnbc": {
       "version": "1.0.0",
       "path": "packs/pack-bd-bnbc",
-      "sha256": "a847ba845cdaba4fc2cf39b92aba4732fa52e5ced5a9a26500cbf5c198255da1"
+      "sha256": "75cfee64e61e7fc62fa8c8d146404fd346267661f92fb39de0782f9b52ac0af6"
+    },
+    "pack-bd-desco": {
+      "version": "1.0.0",
+      "path": "packs/pack-bd-desco",
+      "sha256": "66cdd56607435762cce86f552a0112df7e457ae53743204cecfbde5034d24a7c"
+    },
+    "pack-bd-dpdc": {
+      "version": "1.0.0",
+      "path": "packs/pack-bd-dpdc",
+      "sha256": "1ec1ca74f008cfb9fcc84e2a4c845de960103c167d4a1a7a88c1d2a40d8c67d5"
+    },
+    "pack-bd-rajuk": {
+      "version": "1.0.0",
+      "path": "packs/pack-bd-rajuk",
+      "sha256": "f4e04d7e89babb7bfd72b02014b76d7eb9d4d249c80c9d19b7e4ba01dfb5d1d9"
+    },
+    "pack-eu-en50160": {
+      "version": "1.0.0",
+      "path": "packs/pack-eu-en50160",
+      "sha256": "75241e34f68fc9a06e5305981ba0a2b350c4b6169056ccd187942994e94f5e86"
+    },
+    "pack-gcc-dewa": {
+      "version": "1.0.0",
+      "path": "packs/pack-gcc-dewa",
+      "sha256": "69e2a0fcb38fe2910aa1d80acd92087178ccd3f6b6d95c653369e9abe9def60f"
     },
     "pack-iec-global": {
       "version": "1.0.0",
       "path": "packs/pack-iec-global",
-      "sha256": "badf474d383c67d777d8f273694867f40f7dbe79f21e38f29a7497553b7fedc1"
+      "sha256": "92b97b3cd4877edf4b9729ff87f2ec9448f8fddfa1d9d4f4f3bf252101374c99"
+    },
+    "pack-in-cea": {
+      "version": "1.0.0",
+      "path": "packs/pack-in-cea",
+      "sha256": "a8c443f93311c5b691087030e96ae9790290c6f827b0ff7ee618b0a6f5e93bb8"
     }
   }
 }

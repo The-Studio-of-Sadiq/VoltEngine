@@ -92,6 +92,14 @@ function relevantSwitch(grid: Grid, elementId: string, busId?: string): Switch |
   );
 }
 
+/** Diagram subtype for a switch: base kind, composed with instrument (``CB+CT``). */
+export function switchSubtype(sw: Switch | undefined): string | undefined {
+  if (!sw) return undefined;
+  const kind = (sw.kind ?? "CB").toUpperCase();
+  const instrument = (sw.instrument ?? "").toUpperCase();
+  return instrument ? `${kind}+${instrument}` : kind;
+}
+
 export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const nodes: FlowNode[] = (grid.buses ?? []).map((bus: Bus) =>
     node(bus.id, "bus", bus.name || bus.id, {
@@ -148,7 +156,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
         label: "",
         switchId: sw?.id,
         switchClosed: sw?.closed,
-        subtype: sw?.kind,
+        subtype: switchSubtype(sw),
       },
     });
   });
@@ -164,7 +172,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       target: item.id,
       sourceHandle: "bus-bottom",
       targetHandle: "hv",
-      data: { elementId: item.id, elementKind: "connection", label: "", switchId: hv?.id, switchClosed: hv?.closed, subtype: hv?.kind },
+      data: { elementId: item.id, elementKind: "connection", label: "", switchId: hv?.id, switchClosed: hv?.closed, subtype: switchSubtype(hv) },
     });
     edges.push({
       id: `connection-${item.id}-lv`,
@@ -173,18 +181,18 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       target: item.id,
       sourceHandle: "bus-top",
       targetHandle: "lv",
-      data: { elementId: item.id, elementKind: "connection", label: "", switchId: lv?.id, switchClosed: lv?.closed, subtype: lv?.kind },
+      data: { elementId: item.id, elementKind: "connection", label: "", switchId: lv?.id, switchClosed: lv?.closed, subtype: switchSubtype(lv) },
     });
   });
 
   (grid.transformers3w ?? []).forEach((item: Transformer3W, index) => {
-    nodes.push(node(item.id, "transformer3w", item.name || item.id, equipmentLayout(item.layout, index), { rotation: item.layout?.rotation }));
+    nodes.push(node(item.id, "transformer3w", item.name || item.id, equipmentLayout(item.layout, index), { rotation: item.layout?.rotation, subtype: "3w" }));
     for (const [winding, bus] of [["hv", item.hv_bus], ["mv", item.mv_bus], ["lv", item.lv_bus]] as const) {
       const sw = relevantSwitch(grid, item.id, bus);
       edges.push({
         id: `connection-${item.id}-${winding}`, type: "sld", source: bus, target: item.id,
         sourceHandle: "bus-bottom", targetHandle: winding,
-        data: { elementId: item.id, elementKind: "connection", label: "", switchId: sw?.id, switchClosed: sw?.closed },
+        data: { elementId: item.id, elementKind: "connection", label: "", switchId: sw?.id, switchClosed: sw?.closed, subtype: switchSubtype(sw) },
       });
     }
   });
@@ -205,7 +213,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
         label: item.name || item.id,
         switchId: sw?.id,
         switchClosed: sw?.closed,
-        subtype: sw?.kind,
+        subtype: switchSubtype(sw),
       },
       label: layout?.waypoints?.length ? undefined : item.name || item.id,
     });
@@ -225,7 +233,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
           label: item.name || "",
           switchId: item.id,
           switchClosed: item.closed,
-          subtype: item.kind,
+          subtype: switchSubtype(item),
         },
       });
     });

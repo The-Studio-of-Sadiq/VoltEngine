@@ -357,6 +357,8 @@ kbd {
 .transformer-symbol-ieee span { top: 2px; }
 .transformer-symbol-ieee span:first-child { left: 1px; }
 .transformer-symbol-ieee span:last-child { left: 25px; bottom: auto; }
+.transformer-symbol-3w span:nth-child(3) { top: 13px; left: 16px; bottom: auto; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .equipment-node .result-badge { position: absolute; top: -6px; right: -8px; }
 .result-badge { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 7px; border: 1px solid currentColor; border-radius: 999px; background: var(--panel); font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .result-badge.normal { color: var(--ok); }
@@ -444,8 +446,8 @@ kbd {
 .results-table-wrap { height: 100%; overflow: auto; }
 .ansi-duty-wrap { padding: 10px 12px 14px; }
 .ansi-duty-wrap .results-table-wrap { height: auto; }
-.andes-runtime-panel { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 10px; }
-.andes-runtime-panel .study-file-actions { grid-template-columns: 1fr; }
+.andes-runtime-panel, .dynamics-scenarios-panel { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 10px; }
+.andes-runtime-panel .study-file-actions, .dynamics-scenarios-panel .study-file-actions { grid-template-columns: 1fr; }
 .dyn-plots { padding: 4px 12px 10px; }
 .dyn-plots h4 { margin: 8px 0 2px; font-size: 13px; }
 .dyn-plot { margin: 10px 0 0; }

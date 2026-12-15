@@ -1,15 +1,16 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.2.0` (git `9d211be`)
+- **VoltEngine:** `0.2.0` (git `0028482`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-15T19:16:49+00:00`
-- **Summary:** 42 PASS, 0 FAIL, 0 NO REFERENCE (42 total)
+- **Generated (UTC):** `2026-12-15T21:00:06+00:00`
+- **Summary:** 43 PASS, 0 FAIL, 0 NO REFERENCE (43 total)
 
 ## Summary
 
 | case | study | reference source | n compared | worst delta | tolerance | status |
 |---|---|---|---:|---|---|---|
 | `savnw_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on savnw.sav (23 buses, slack bus-3011) | 46 | |dV| 2.70e-06 pu, |dA| 4.80e-05 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
+| `ieee14_psse_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW v36 exported by VoltEngine from pandapower ieee14 (tools/psse_oracle/psse_run.py --raw-in --flows); second PSS/E LF network after savnw | 28 | |dV| 2.02e-06 pu, |dA| 3.42e-03 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `savnw_sc_3ph` | `short_circuit_iec` | PSS/E Xplore 36.7.1 IECS on savnw.sav (cfactor=0, genxop=0, tpunty=1, lnchrg=1, shntop=1, loadop=2); VoltEngine uses cos_phi=1.0 for all generators (matching PSS/E without .iec machine data) | 23 | |rel| 0.000% (bus-211) | |rel dIk''|<=2.0% | **PASS** |
 | `trafo3w_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported by VoltEngine (CZ=2 pair impedances, CW=2 winding kV, ANG3=-150); started from the exported shift-consistent angles because a flat start does not converge across the 150 deg winding | 8 | |dV| 5.83e-06 pu, |dA| 3.09e-04 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
 | `ieee14_lf` | `load_flow` | PSS/E Xplore 36.7.1 FNSL on RAW exported from pandapower case14 | 28 | |dV| 2.02e-06 pu, |dA| 3.42e-03 deg | |dV|<=0.001 pu, |dA|<=0.05 deg | **PASS** |
@@ -118,6 +119,43 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-3011` | `va_degree` | 0 | 0 | 0 | 0.000% | 0.05 abs | PASS |
 | `bus-3018` | `vm_pu` | 1.02198 | 1.02198 | 7.371e-08 | 0.000% | 0.001 abs | PASS |
 | `bus-3018` | `va_degree` | -4.079869 | -4.079883 | 1.338e-05 | 0.000% | 0.05 abs | PASS |
+
+### `ieee14_psse_lf` — IEEE 14-bus AC load flow vs PSS/E (RAW round-trip) (PASS)
+
+- **Study:** `load_flow`
+- **Reference:** PSS/E Xplore 36.7.1 FNSL on RAW v36 exported by VoltEngine from pandapower ieee14 (tools/psse_oracle/psse_run.py --raw-in --flows); second PSS/E LF network after savnw
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, date=2026-12-15
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-0` | `vm_pu` | 1.06 | 1.06 | 6.782e-08 | 0.000% | 0.001 abs | PASS |
+| `bus-0` | `va_degree` | 0 | 0 | 0 | 0.000% | 0.05 abs | PASS |
+| `bus-1` | `vm_pu` | 1.045 | 1.045 | 2.261e-08 | 0.000% | 0.001 abs | PASS |
+| `bus-1` | `va_degree` | -4.982589 | -4.980846 | 0.001743 | 0.035% | 0.05 abs | PASS |
+| `bus-10` | `vm_pu` | 1.056907 | 1.056907 | 8.000e-07 | 0.000% | 0.001 abs | PASS |
+| `bus-10` | `va_degree` | -14.790622 | -14.788044 | 0.002578 | 0.017% | 0.05 abs | PASS |
+| `bus-11` | `vm_pu` | 1.055189 | 1.055189 | 1.786e-07 | 0.000% | 0.001 abs | PASS |
+| `bus-11` | `va_degree` | -15.075585 | -15.073078 | 0.002506 | 0.017% | 0.05 abs | PASS |
+| `bus-12` | `vm_pu` | 1.050382 | 1.050382 | 3.292e-07 | 0.000% | 0.001 abs | PASS |
+| `bus-12` | `va_degree` | -15.156276 | -15.153757 | 0.00252 | 0.017% | 0.05 abs | PASS |
+| `bus-13` | `vm_pu` | 1.03553 | 1.035531 | 1.084e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-13` | `va_degree` | -16.033645 | -16.031012 | 0.002632 | 0.016% | 0.05 abs | PASS |
+| `bus-2` | `vm_pu` | 1.01 | 1.01 | 4.521e-08 | 0.000% | 0.001 abs | PASS |
+| `bus-2` | `va_degree` | -12.7251 | -12.721684 | 0.003416 | 0.027% | 0.05 abs | PASS |
+| `bus-3` | `vm_pu` | 1.017671 | 1.017673 | 1.989e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-3` | `va_degree` | -10.312901 | -10.31022 | 0.002681 | 0.026% | 0.05 abs | PASS |
+| `bus-4` | `vm_pu` | 1.019514 | 1.019516 | 2.018e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-4` | `va_degree` | -8.773854 | -8.771646 | 0.002208 | 0.025% | 0.05 abs | PASS |
+| `bus-5` | `vm_pu` | 1.07 | 1.07 | 6.591e-08 | 0.000% | 0.001 abs | PASS |
+| `bus-5` | `va_degree` | -14.220946 | -14.218459 | 0.002487 | 0.017% | 0.05 abs | PASS |
+| `bus-6` | `vm_pu` | 1.06152 | 1.061521 | 1.180e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-6` | `va_degree` | -13.359627 | -13.356934 | 0.002694 | 0.020% | 0.05 abs | PASS |
+| `bus-7` | `vm_pu` | 1.09 | 1.09 | 6.358e-09 | 0.000% | 0.001 abs | PASS |
+| `bus-7` | `va_degree` | -13.359627 | -13.356934 | 0.002693 | 0.020% | 0.05 abs | PASS |
+| `bus-8` | `vm_pu` | 1.055932 | 1.055933 | 1.506e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-8` | `va_degree` | -14.938521 | -14.935841 | 0.00268 | 0.018% | 0.05 abs | PASS |
+| `bus-9` | `vm_pu` | 1.050985 | 1.050986 | 1.273e-06 | 0.000% | 0.001 abs | PASS |
+| `bus-9` | `va_degree` | -15.097288 | -15.094634 | 0.002654 | 0.018% | 0.05 abs | PASS |
 
 ### `savnw_sc_3ph` — PSS/E savnw 23-bus IEC 60909 3ph SC (max) (PASS)
 

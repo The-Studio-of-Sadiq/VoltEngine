@@ -2,42 +2,6 @@
   "currency": "BDT",
   "effective_date": "2026-01-01",
   "items": {
-    "cb-mccb-100": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cb-mccb-160": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cb-mccb-250": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cb-mccb-400": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cb-mccb-630": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cb-acb-800": {
-      "unit": "each",
-      "material_cost": 109800,
-      "installation_cost": 21960,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
     "cb-acb-1000": {
       "unit": "each",
       "material_cost": 109800,
@@ -80,7 +44,67 @@
       "installation_cost": 21960,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cb-vcb-11kv-630": {
+    "cb-acb-5000": {
+      "unit": "each",
+      "material_cost": 114811,
+      "installation_cost": 22962,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-6300": {
+      "unit": "each",
+      "material_cost": 120242,
+      "installation_cost": 24048,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-acb-800": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cb-mccb-100": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cb-mccb-125": {
+      "unit": "each",
+      "material_cost": 112278,
+      "installation_cost": 22456,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-160": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cb-mccb-250": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cb-mccb-32": {
+      "unit": "each",
+      "material_cost": 97975,
+      "installation_cost": 19595,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-400": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cb-mccb-63": {
+      "unit": "each",
+      "material_cost": 104842,
+      "installation_cost": 20968,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cb-mccb-630": {
       "unit": "each",
       "material_cost": 109800,
       "installation_cost": 21960,
@@ -92,214 +116,22 @@
       "installation_cost": 21960,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    "cb-vcb-11kv-2000": {
+      "unit": "each",
+      "material_cost": 123246,
+      "installation_cost": 24649,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    "cb-vcb-11kv-2500": {
+      "unit": "each",
+      "material_cost": 130194,
+      "installation_cost": 26039,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "cbl-iec-cu-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-16": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-25": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-35": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-50": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-70": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-95": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-120": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-150": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-185": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-240": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-4c-300": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-120": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-150": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-185": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-240": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-11kv-300": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-35": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-50": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-70": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-11kv-95": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
+    "cb-vcb-11kv-630": {
+      "unit": "each",
+      "material_cost": 109800,
+      "installation_cost": 21960,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
     "cbl-iec-al-xlpe-1c-11kv-120": {
@@ -332,43 +164,25 @@
       "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-35": {
       "unit": "meter",
       "material_cost": 14640,
       "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-120": {
+    "cbl-iec-al-xlpe-1c-11kv-50": {
       "unit": "meter",
       "material_cost": 14640,
       "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-150": {
+    "cbl-iec-al-xlpe-1c-11kv-70": {
       "unit": "meter",
       "material_cost": 14640,
       "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "cbl-iec-cu-xlpe-1c-33kv-185": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-240": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-cu-xlpe-1c-33kv-300": {
-      "unit": "meter",
-      "material_cost": 14640,
-      "installation_cost": 3416,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "cbl-iec-al-xlpe-1c-33kv-95": {
+    "cbl-iec-al-xlpe-1c-11kv-95": {
       "unit": "meter",
       "material_cost": 14640,
       "installation_cost": 3416,
@@ -404,10 +218,262 @@
       "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "inv-pv-50kw": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 146400,
+    "cbl-iec-al-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 13968,
+      "installation_cost": 3259,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-120": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-150": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-185": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-240": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-300": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-35": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-50": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-70": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-95": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-120": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-150": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-185": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-240": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-300": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-10": {
+      "unit": "meter",
+      "material_cost": 13968,
+      "installation_cost": 3259,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-2p5": {
+      "unit": "meter",
+      "material_cost": 12160,
+      "installation_cost": 2837,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-4": {
+      "unit": "meter",
+      "material_cost": 12745,
+      "installation_cost": 2974,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-6": {
+      "unit": "meter",
+      "material_cost": 13272,
+      "installation_cost": 3097,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 14640,
+      "installation_cost": 3416,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
     "inv-pv-100kw": {
@@ -428,7 +494,103 @@
       "installation_cost": 146400,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
+    "inv-pv-50kw": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 146400,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "preset-iec-def": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-iec-ei": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-iec-si": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-iec-vi": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-mccb-b": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-mccb-c": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "preset-mccb-d": {
+      "unit": "each",
+      "material_cost": 0,
+      "installation_cost": 0,
+      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+    },
+    "tx-iec-11-0415-100": {
+      "unit": "each",
+      "material_cost": 2003726,
+      "installation_cost": 389613,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1000": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-1250": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-160": {
+      "unit": "each",
+      "material_cost": 2100150,
+      "installation_cost": 408362,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-1600": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-200": {
+      "unit": "each",
+      "material_cost": 2147540,
+      "installation_cost": 417577,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
+    "tx-iec-11-0415-2000": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
     "tx-iec-11-0415-250": {
+      "unit": "each",
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+    },
+    "tx-iec-11-0415-2500": {
       "unit": "each",
       "material_cost": 2196000,
       "installation_cost": 427000,
@@ -464,47 +626,11 @@
       "installation_cost": 427000,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "tx-iec-11-0415-1000": {
+    "tx-iec-33-11-1000": {
       "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-1250": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-1600": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-2000": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-11-0415-2500": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-33-11-5000": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
-    },
-    "tx-iec-33-11-7500": {
-      "unit": "each",
-      "material_cost": 2196000,
-      "installation_cost": 427000,
-      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
+      "material_cost": 1869542,
+      "installation_cost": 363522,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
     "tx-iec-33-11-10000": {
       "unit": "each",
@@ -518,53 +644,47 @@
       "installation_cost": 427000,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
+    "tx-iec-33-11-1600": {
+      "unit": "each",
+      "material_cost": 1959509,
+      "installation_cost": 381016,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
+    },
     "tx-iec-33-11-20000": {
       "unit": "each",
       "material_cost": 2196000,
       "installation_cost": 427000,
       "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "preset-iec-si": {
+    "tx-iec-33-11-2500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+      "material_cost": 2048940,
+      "installation_cost": 398405,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-vi": {
+    "tx-iec-33-11-4000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+      "material_cost": 2147540,
+      "installation_cost": 417577,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-iec-ei": {
+    "tx-iec-33-11-5000": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     },
-    "preset-iec-def": {
+    "tx-iec-33-11-6300": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+      "material_cost": 2247343,
+      "installation_cost": 436983,
+      "source_note": "Interpolated from adjacent ratings (0.2.0 catalog expansion); replace with supplier quotation."
     },
-    "preset-mccb-b": {
+    "tx-iec-33-11-7500": {
       "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
-    },
-    "preset-mccb-c": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
-    },
-    "preset-mccb-d": {
-      "unit": "each",
-      "material_cost": 0,
-      "installation_cost": 0,
-      "source_note": "Generic protection curve preset (F3); not purchasable, priced 0."
+      "material_cost": 2196000,
+      "installation_cost": 427000,
+      "source_note": "Indicative placeholder BDT rate; replace with current local supplier quotation."
     }
   }
 }

@@ -6,12 +6,13 @@ Tools: list_packs, run_load_flow, run_short_circuit, generate_bom,
 export_compliance_report, check_model, run_contingency, run_time_series,
 run_opf, pv_curve, qv_curve, run_dynamics, harmonic_scan, motor_starting,
 arc_flash, breaker_duty, size_cables, search_catalog, explain_issues,
-compliance_dashboard.
+compliance_dashboard, add_element, update_element, remove_element.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import Any
 
@@ -33,7 +34,7 @@ from voltengine.solvers.dynamics import simulate_transient_stability
 
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "voltengine", "version": "0.2.0"}
+SERVER_INFO = {"name": "voltengine", "version": "0.3.0"}
 
 TOOLS = [
     {
@@ -302,6 +303,46 @@ TOOLS = [
                 "pack_id": {"type": "string"},
             },
             "required": ["grid"],
+        },
+    },
+    {
+        "name": "add_element",
+        "description": "Add an element to the grid (buses, generators, loads, lines, transformers, transformers3w, motors, switches, external_grids, static_generators, storages, shunts). Requires VOLTENGINE_MCP_ALLOW_WRITE=1.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "kind": {"type": "string", "description": "Element kind (buses, generators, loads, lines, transformers, transformers3w, motors, switches, external_grids, static_generators, storages, shunts)"},
+                "fields": {"type": "object", "description": "Element fields including required id"},
+            },
+            "required": ["grid", "kind", "fields"],
+        },
+    },
+    {
+        "name": "update_element",
+        "description": "Update an element in the grid. Requires VOLTENGINE_MCP_ALLOW_WRITE=1.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "id": {"type": "string", "description": "Element id"},
+                "kind": {"type": "string", "description": "Element kind (optional if unique across kinds)"},
+                "fields": {"type": "object", "description": "Fields to update (partial)"},
+            },
+            "required": ["grid", "id", "fields"],
+        },
+    },
+    {
+        "name": "remove_element",
+        "description": "Remove an element from the grid. Requires VOLTENGINE_MCP_ALLOW_WRITE=1.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "id": {"type": "string", "description": "Element id"},
+                "kind": {"type": "string", "description": "Element kind (optional if unique across kinds)"},
+            },
+            "required": ["grid", "id"],
         },
     },
 ]
@@ -596,6 +637,148 @@ def handle_compliance_dashboard(args: dict[str, Any]) -> dict[str, Any]:
     return build_dashboard(grid, pack)
 
 
+def _check_write_allowed() -> bool:
+    """Check if write operations are allowed via environment variable."""
+    return os.environ.get("VOLTENGINE_MCP_ALLOW_WRITE", "0") == "1"
+
+
+def _get_element_list(grid: VoltGrid, kind: str) -> list:
+    """Get the element list from grid by kind name."""
+    kind_map = {
+        "buses": "buses",
+        "external_grids": "external_grids",
+        "lines": "lines",
+        "transformers": "transformers",
+        "transformers3w": "transformers3w",
+        "loads": "loads",
+        "static_generators": "static_generators",
+        "generators": "generators",
+        "motors": "motors",
+        "storages": "storages",
+        "shunts": "shunts",
+        "switches": "switches",
+        "dc_buses": "dc_buses",
+        "batteries": "batteries",
+        "chargers": "chargers",
+        "dc_loads": "dc_loads",
+        "dc_lines": "dc_lines",
+        "earthing_grids": "earthing_grids",
+    }
+    attr = kind_map.get(kind)
+    if attr is None:
+        raise ValueError(f"Unknown element kind: {kind}")
+    return getattr(grid, attr)
+
+
+def _find_element(grid: VoltGrid, element_id: str, kind: str | None = None) -> tuple[Any, str]:
+    """Find an element by id, optionally restricted to a kind. Returns (element, kind)."""
+    if kind:
+        elements = _get_element_list(grid, kind)
+        for el in elements:
+            if el.id == element_id:
+                return el, kind
+        raise ValueError(f"Element {element_id!r} not found in {kind}")
+    # Search all kinds
+    for k in [
+        "buses", "external_grids", "lines", "transformers", "transformers3w",
+        "loads", "static_generators", "generators", "motors", "storages",
+        "shunts", "switches", "dc_buses", "batteries", "chargers",
+        "dc_loads", "dc_lines", "earthing_grids",
+    ]:
+        elements = _get_element_list(grid, k)
+        for el in elements:
+            if el.id == element_id:
+                return el, k
+    raise ValueError(f"Element {element_id!r} not found in any collection")
+
+
+def _element_to_dict(el: Any) -> dict:
+    """Convert a Pydantic model element to a dict suitable for VoltGrid construction."""
+    return el.model_dump(mode="json")
+
+
+def _validate_updated_grid(grid_dict: dict) -> VoltGrid:
+    """Validate the updated grid dict by constructing a VoltGrid model."""
+    return VoltGrid.model_validate(grid_dict)
+
+
+def handle_add_element(args: dict[str, Any]) -> dict[str, Any]:
+    if not _check_write_allowed():
+        raise ValueError("Write operations disabled. Set VOLTENGINE_MCP_ALLOW_WRITE=1 to enable.")
+    
+    grid = VoltGrid.model_validate(args["grid"])
+    kind = args["kind"]
+    fields = args["fields"]
+    
+    # Get the element list
+    elements = _get_element_list(grid, kind)
+    
+    # Check for duplicate id
+    element_id = fields.get("id")
+    if not element_id:
+        raise ValueError("Element 'id' is required in fields")
+    if any(el.id == element_id for el in elements):
+        raise ValueError(f"Element with id {element_id!r} already exists in {kind}")
+    
+    # Create new element dict with the kind field
+    new_element = dict(fields)
+    
+    # Validate by creating a new grid with the added element
+    grid_dict = grid.model_dump(mode="json")
+    grid_dict[kind].append(new_element)
+    validated_grid = _validate_updated_grid(grid_dict)
+    
+    return {"grid": validated_grid.model_dump(mode="json"), "id": element_id}
+
+
+def handle_update_element(args: dict[str, Any]) -> dict[str, Any]:
+    if not _check_write_allowed():
+        raise ValueError("Write operations disabled. Set VOLTENGINE_MCP_ALLOW_WRITE=1 to enable.")
+    
+    grid = VoltGrid.model_validate(args["grid"])
+    element_id = args["id"]
+    kind = args.get("kind")
+    fields = args["fields"]
+    
+    # Find the element
+    element, found_kind = _find_element(grid, element_id, kind)
+    
+    # Update the element fields
+    updated_element = element.model_copy(update=fields)
+    
+    # Validate by creating a new grid with the updated element
+    grid_dict = grid.model_dump(mode="json")
+    elements = grid_dict[found_kind]
+    for i, el in enumerate(elements):
+        if el["id"] == element_id:
+            elements[i] = updated_element.model_dump(mode="json")
+            break
+    
+    validated_grid = _validate_updated_grid(grid_dict)
+    return {"grid": validated_grid.model_dump(mode="json")}
+
+
+def handle_remove_element(args: dict[str, Any]) -> dict[str, Any]:
+    if not _check_write_allowed():
+        raise ValueError("Write operations disabled. Set VOLTENGINE_MCP_ALLOW_WRITE=1 to enable.")
+    
+    grid = VoltGrid.model_validate(args["grid"])
+    element_id = args["id"]
+    kind = args.get("kind")
+    
+    # Find the element
+    _, found_kind = _find_element(grid, element_id, kind)
+    
+    # Remove the element
+    grid_dict = grid.model_dump(mode="json")
+    elements = grid_dict[found_kind]
+    elements[:] = [el for el in elements if el["id"] != element_id]
+    
+    validated_grid = _validate_updated_grid(grid_dict)
+    return {"grid": validated_grid.model_dump(mode="json")}
+
+
+
 TOOL_HANDLERS = {
     "list_packs": handle_list_packs,
     "run_load_flow": handle_run_load_flow,
@@ -617,6 +800,9 @@ TOOL_HANDLERS = {
     "search_catalog": handle_search_catalog,
     "explain_issues": handle_explain_issues,
     "compliance_dashboard": handle_compliance_dashboard,
+    "add_element": handle_add_element,
+    "update_element": handle_update_element,
+    "remove_element": handle_remove_element,
 }
 
 

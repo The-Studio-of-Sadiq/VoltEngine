@@ -1,0 +1,362 @@
+{
+  "schema_version": "1.1",
+  "id": "residential-lv",
+  "name": "Residential LV feeder 11/0.4 kV (EV-ready notes)",
+  "description": "Small 400 V residential feeder: 11 kV infeed, 250 kVA Dyn11 transformer, three LV branches with lighting/general loads. EV-ready by annotation only (no EV load modelled yet) \u2014 add a 7 kW load per house at the feeder-end bus to test future growth.",
+  "frequency_hz": 50,
+  "sn_mva": 1.0,
+  "standards_pack": {
+    "id": "pack-iec-global",
+    "version": "1.0.0"
+  },
+  "buses": [
+    {
+      "id": "bus-11kv",
+      "name": "11 kV infeed",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 11.0,
+      "layout": {
+        "x": 400.0,
+        "y": 140.0,
+        "rotation": 0,
+        "width": 320.0
+      }
+    },
+    {
+      "id": "bus-lv-main",
+      "name": "LV main 400 V",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 400.0,
+        "y": 340.0,
+        "rotation": 0,
+        "width": 360.0
+      }
+    },
+    {
+      "id": "bus-feeder-a",
+      "name": "Feeder A (houses 1-8)",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 180.0,
+        "y": 520.0,
+        "rotation": 0,
+        "width": 260.0
+      }
+    },
+    {
+      "id": "bus-feeder-b",
+      "name": "Feeder B (houses 9-16)",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 400.0,
+        "y": 520.0,
+        "rotation": 0,
+        "width": 260.0
+      }
+    },
+    {
+      "id": "bus-feeder-c",
+      "name": "Feeder C end (houses 17-22)",
+      "in_service": true,
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 620.0,
+        "y": 520.0,
+        "rotation": 0,
+        "width": 260.0
+      }
+    }
+  ],
+  "external_grids": [
+    {
+      "id": "grid",
+      "name": "Utility 11 kV infeed",
+      "in_service": true,
+      "bus": "bus-11kv",
+      "vm_pu": 1.0,
+      "va_degree": 0.0,
+      "s_sc_max_mva": 150.0,
+      "s_sc_min_mva": 100.0,
+      "rx_max": 0.1,
+      "rx_min": 0.1,
+      "x0x_max": 1.0,
+      "r0x0_max": 0.1,
+      "layout": {
+        "x": 400.0,
+        "y": 40.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "lines": [
+    {
+      "id": "lv-a",
+      "name": "LV feeder A cable",
+      "in_service": true,
+      "reliability": {
+        "failure_rate_per_km_year": 0.05,
+        "repair_time_h": 4.0,
+        "switching_time_h": 0.5
+      },
+      "kind": "cable",
+      "from_bus": "bus-lv-main",
+      "to_bus": "bus-feeder-a",
+      "length_km": 0.09,
+      "r_ohm_per_km": 0.25,
+      "x_ohm_per_km": 0.08,
+      "c_nf_per_km": 300.0,
+      "max_i_ka": 0.19,
+      "parallel": 1,
+      "r0_ohm_per_km": 1.0,
+      "x0_ohm_per_km": 0.32,
+      "c0_nf_per_km": 300.0,
+      "endtemp_degree": 250.0,
+      "layout": {
+        "waypoints": []
+      }
+    },
+    {
+      "id": "lv-b",
+      "name": "LV feeder B cable",
+      "in_service": true,
+      "reliability": {
+        "failure_rate_per_km_year": 0.05,
+        "repair_time_h": 4.0,
+        "switching_time_h": 0.5
+      },
+      "kind": "cable",
+      "from_bus": "bus-lv-main",
+      "to_bus": "bus-feeder-b",
+      "length_km": 0.12,
+      "r_ohm_per_km": 0.25,
+      "x_ohm_per_km": 0.08,
+      "c_nf_per_km": 300.0,
+      "max_i_ka": 0.19,
+      "parallel": 1,
+      "r0_ohm_per_km": 1.0,
+      "x0_ohm_per_km": 0.32,
+      "c0_nf_per_km": 300.0,
+      "endtemp_degree": 250.0,
+      "layout": {
+        "waypoints": []
+      }
+    },
+    {
+      "id": "lv-c1",
+      "name": "LV feeder C cable (section 1)",
+      "in_service": true,
+      "reliability": {
+        "failure_rate_per_km_year": 0.05,
+        "repair_time_h": 4.0,
+        "switching_time_h": 0.5
+      },
+      "kind": "cable",
+      "from_bus": "bus-lv-main",
+      "to_bus": "bus-feeder-c",
+      "length_km": 0.15,
+      "r_ohm_per_km": 0.32,
+      "x_ohm_per_km": 0.082,
+      "c_nf_per_km": 280.0,
+      "max_i_ka": 0.145,
+      "parallel": 1,
+      "r0_ohm_per_km": 1.28,
+      "x0_ohm_per_km": 0.328,
+      "c0_nf_per_km": 280.0,
+      "endtemp_degree": 250.0,
+      "layout": {
+        "waypoints": []
+      }
+    }
+  ],
+  "transformers": [
+    {
+      "id": "tr-1",
+      "name": "TR-1 250 kVA 11/0.4 kV",
+      "in_service": true,
+      "hv_bus": "bus-11kv",
+      "lv_bus": "bus-lv-main",
+      "sn_mva": 0.25,
+      "vn_hv_kv": 11.0,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 4.0,
+      "vkr_percent": 1.3,
+      "pfe_kw": 0.6,
+      "i0_percent": 1.2,
+      "vector_group": "Dyn11",
+      "shift_degree": 330.0,
+      "vk0_percent": 4.0,
+      "vkr0_percent": 1.3,
+      "tap_side": "hv",
+      "tap_neutral": 0,
+      "tap_min": -2,
+      "tap_max": 2,
+      "tap_pos": 0,
+      "tap_step_percent": 2.5,
+      "parallel": 1,
+      "layout": {
+        "x": 400.0,
+        "y": 250.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "loads": [
+    {
+      "id": "load-a",
+      "name": "Houses 1-8 (evening peak)",
+      "in_service": true,
+      "reliability": {
+        "failure_rate_per_year": 0.0,
+        "repair_time_h": 0.0
+      },
+      "bus": "bus-feeder-a",
+      "p_mw": 0.032,
+      "q_mvar": 0.01,
+      "scaling": 1.0,
+      "kind": "lighting",
+      "phases": "abc",
+      "connection": "wye",
+      "customers": 8,
+      "layout": {
+        "x": 180.0,
+        "y": 640.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "load-b",
+      "name": "Houses 9-16 (evening peak)",
+      "in_service": true,
+      "bus": "bus-feeder-b",
+      "p_mw": 0.036,
+      "q_mvar": 0.011,
+      "scaling": 1.0,
+      "kind": "lighting",
+      "phases": "abc",
+      "connection": "wye",
+      "customers": 8,
+      "layout": {
+        "x": 400.0,
+        "y": 640.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "load-c",
+      "name": "Houses 17-22 (evening peak)",
+      "in_service": true,
+      "bus": "bus-feeder-c",
+      "p_mw": 0.027,
+      "q_mvar": 0.008,
+      "scaling": 1.0,
+      "kind": "general",
+      "phases": "abc",
+      "connection": "wye",
+      "customers": 6,
+      "layout": {
+        "x": 620.0,
+        "y": 640.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "load-hvac",
+      "name": "Common-area HVAC",
+      "in_service": true,
+      "bus": "bus-lv-main",
+      "p_mw": 0.012,
+      "q_mvar": 0.006,
+      "scaling": 1.0,
+      "kind": "hvac",
+      "phases": "abc",
+      "connection": "wye",
+      "layout": {
+        "x": 560.0,
+        "y": 420.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "static_generators": [],
+  "switches": [
+    {
+      "id": "cb-tr1-lv",
+      "name": "LV ACB 400 A",
+      "in_service": true,
+      "kind": "CB",
+      "bus": "bus-lv-main",
+      "element_type": "transformer",
+      "element": "tr-1",
+      "closed": true,
+      "rated_breaking_ka": 25.0,
+      "rated_making_ka": 52.5,
+      "rated_current_a": 400.0,
+      "layout": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "lbs-a",
+      "name": "Feeder A switch",
+      "in_service": true,
+      "kind": "LBS",
+      "bus": "bus-feeder-a",
+      "element_type": "line",
+      "element": "lv-a",
+      "closed": true,
+      "rated_current_a": 250.0,
+      "layout": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "lbs-b",
+      "name": "Feeder B switch",
+      "in_service": true,
+      "kind": "LBS",
+      "bus": "bus-feeder-b",
+      "element_type": "line",
+      "element": "lv-b",
+      "closed": true,
+      "rated_current_a": 250.0,
+      "layout": {
+        "x": 0.0,
+        "y": 0.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-ev",
+      "text": "EV-ready (not modelled): allow 7 kW / house at Feeder C end.\nTry: add load-ev-c 0.007 MW per car, re-run load flow, check voltage drop vs pack limit.",
+      "x": 620.0,
+      "y": 760.0
+    },
+    {
+      "id": "note-voltage",
+      "text": "Try studies: Load flow (F5), Model check, Contingency N-1, PV curve (load scaling to nose).\nScale loads x2 (Studies > Scale loads) to see the feeder C voltage fall.",
+      "x": 180.0,
+      "y": 760.0
+    },
+    {
+      "id": "note-sc",
+      "text": "Short circuit (F6): IEC 3ph at LV main is transformer-limited.\n1ph needs the zero-sequence data already on the cables (r0/x0 = 4x).",
+      "x": 400.0,
+      "y": 760.0
+    }
+  ]
+}

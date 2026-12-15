@@ -1,0 +1,4 @@
+# GCC/DEWA filing shell (extends IEC pack).
+# No own rules: inherits the full rule set of pack-iec-global.
+schema_version: "1.0"
+pack_id: "pack-gcc-dewa"

@@ -90,6 +90,19 @@ describe("buildStudyRequest", () => {
     expect(andes.body).toMatchObject({ tf: 10.0, dt: 0.01 });
   });
 
+  it("passes saved dynamics events through to ANDES when provided", () => {
+    const events = [
+      { type: "fault" as const, bus: "bus-11kv", t_on: 0.5, t_off: 0.65, z: 0.1 },
+      { type: "fault" as const, bus: "bus-mcc", t_on: 2.0, t_off: 2.2, z: 0.02 },
+    ];
+    const saved = buildStudyRequest("dynamics_andes", grid, "pack-iec-global", { ...opts, dynamicsEvents: events });
+    expect(saved.body.events).toEqual(events);
+    const empty = buildStudyRequest("dynamics_andes", grid, "pack-iec-global", { ...opts, dynamicsEvents: [] });
+    expect(empty.body.events).toEqual([
+      { type: "fault", bus: "bus-mcc", t_on: 1.0, t_off: 1.15, z: 0.05 },
+    ]);
+  });
+
   it("builds the EMT SMIB request with a terminal fault and no grid", () => {
     const emt = buildStudyRequest("emt_smib", grid, "pack-iec-global", opts);
     expect(emt.endpoint).toBe("/studies/emt-smib");

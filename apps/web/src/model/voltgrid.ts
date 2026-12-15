@@ -333,7 +333,8 @@ export type InService11 = boolean;
  * Equipment id in the active Standards Pack catalog
  */
 export type CatalogRef11 = string | null;
-export type Kind5 = "CB" | "LBS" | "DS";
+export type Kind5 = "CB" | "LBS" | "DS" | "FUSE";
+export type Instrument = ("CT" | "PT") | null;
 export type Bus8 = string;
 export type ElementType = "line" | "transformer" | "transformer3w" | "bus";
 export type Element = string;
@@ -985,6 +986,7 @@ export interface Switch {
   tags?: Tags11;
   reliability?: ReliabilityData | null;
   kind?: Kind5;
+  instrument?: Instrument;
   bus: Bus8;
   element_type: ElementType;
   element: Element;

@@ -33,7 +33,7 @@ from voltengine.solvers.dynamics import simulate_transient_stability
 
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "voltengine", "version": "0.1.0"}
+SERVER_INFO = {"name": "voltengine", "version": "0\.2\.0"}
 
 TOOLS = [
     {

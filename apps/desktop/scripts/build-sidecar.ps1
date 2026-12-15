@@ -113,7 +113,7 @@ Write-Host "Building VoltEngine core wheel for the ANDES runtime installer..."
 if ($LASTEXITCODE -ne 0) {
     throw "Core wheel build failed."
 }
-$Wheel = Get-ChildItem -Path $WheelDir -Filter "voltengine-*.whl" | Select-Object -First 1
+$Wheel = Get-ChildItem -Path $WheelDir -Filter "voltengine-*.whl" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $Wheel) {
     throw "Core wheel not found in $WheelDir"
 }

@@ -74,7 +74,7 @@ WHEEL_DIR="$WORK_DIR/wheel"
 mkdir -p "$WHEEL_DIR"
 echo "Building VoltEngine core wheel for the ANDES runtime installer..."
 "$VENV_PY" -m pip wheel "$REPO_ROOT/core" --no-deps --wheel-dir "$WHEEL_DIR"
-WHEEL="$(ls "$WHEEL_DIR"/voltengine-*.whl 2>/dev/null | head -n 1)"
+WHEEL="$(ls -t "$WHEEL_DIR"/voltengine-*.whl 2>/dev/null | head -n 1)"
 [ -n "$WHEEL" ] || { echo "Core wheel not found in $WHEEL_DIR" >&2; exit 1; }
 mkdir -p "$OUTPUT_FOLDER/_internal"
 cp "$WHEEL" "$OUTPUT_FOLDER/_internal/voltengine-core.whl"

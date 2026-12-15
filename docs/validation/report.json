@@ -1,8 +1,8 @@
 {
-  "voltengine_version": "0.1.0",
-  "git_sha": "7408c4f",
+  "voltengine_version": "0.2.0",
+  "git_sha": "9d211be",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-15T17:32:59+00:00",
+  "generated_at": "2026-12-15T19:16:49+00:00",
   "summary": {
     "total": 42,
     "pass": 42,

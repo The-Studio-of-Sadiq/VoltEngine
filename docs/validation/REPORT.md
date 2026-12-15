@@ -1,8 +1,8 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `7408c4f`)
+- **VoltEngine:** `0.2.0` (git `9d211be`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-15T17:32:59+00:00`
+- **Generated (UTC):** `2026-12-15T19:16:49+00:00`
 - **Summary:** 42 PASS, 0 FAIL, 0 NO REFERENCE (42 total)
 
 ## Summary

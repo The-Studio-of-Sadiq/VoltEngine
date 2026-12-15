@@ -29,6 +29,7 @@ Latest generated output: [REPORT.md](REPORT.md) and [report.json](report.json).
 | `factory_sc_1ph`, `ieee14/30/39_sc_1ph` | `short_circuit_iec` | Factory and IEEE cases with paired RAW/SEQ | PSS®E IECS `fltlg`; typical IEEE zero-sequence assumptions below; compared at 2% relative tolerance |
 | `savnw_ansi_3ph`, `ieee14/30/39_ansi_3ph`, `factory_ansi_3ph` | `short_circuit_ansi` | Matching savnw, IEEE (60 Hz) and factory (50 Hz) cases | PSS®E 36.7.1 activity ANSI (`ansi_3`): symmetrical and asymmetrical interrupting kA, X/R and multiplying factor at every bus; settings in §2a |
 | `factory_ansi_1ph`, `ieee14/30/39_ansi_1ph` | `short_circuit_ansi` | Factory and IEEE cases with paired RAW/SEQ | PSS®E ANSI single-line-to-ground columns (`lg_*`) |
+| `factory_ansi_2ph` | `short_circuit_ansi` | Factory substation (50 Hz) | PSS®E ANSI 3ph duty scaled by $\sqrt{3}/2$ ($Z_2=Z_1$ line-to-line; `ansi_3` has no LL columns — probe-verified fixed 3ph/LG/LLG report) |
 | `ansi_mf_sweep` | `ansi_mf_sweep` | One-bus 13.8 kV, 60 Hz case | PSS®E multiplying factors at 532 regular points plus 600 random off-grid points (3ph and SLG), abs tolerance 0.003 |
 | `ansi_motor_hand` | `hand_check` | 13.8 kV bus: 500 MVA X/R 15 utility, 1500, 300 and 30 hp induction motors | C37.010 E/X arithmetic written out in `runner._run_ansi_motor_hand_case` (first-cycle and interrupting networks, motor multipliers) |
 | `factory_sc_hand` | `hand_check` | 11 kV infeed + factory 11/0.4 kV | IEC 60909-0 hand checks (`3ph` max/min, `2ph`, `1ph`) |

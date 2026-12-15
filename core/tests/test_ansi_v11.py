@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 
 from voltengine.cgm.models import VoltGrid
-from voltengine.solvers.ansi_c37010 import run_c37010_short_circuit
+from voltengine.solvers.ansi_c37010 import ansi_multiplying_factor, run_c37010_short_circuit
 
 S = 100.0
 
@@ -122,3 +122,62 @@ def test_generator_transient_reactance_only_in_30_cycle_network():
     b = res.buses["MV"]
     assert math.isclose(b.interrupting_x_pu, par(x_sys, 0.15 * S / 25.0), rel_tol=1e-9)
     assert math.isclose(b.delayed_sym_ka, _ibase(13.8) / par(x_sys, 0.25 * S / 25.0), rel_tol=1e-9)
+
+
+def test_two_phase_hand_calculation_is_sqrt3_over_2_times_three_phase():
+    """2ph at MV (same T3 grid as the 3ph hand check): Z2=Z1, so every current
+    magnitude is sqrt(3)/2 * the 3ph duty and X/R + MF are unchanged."""
+    g = _grid(transformers3w=[_T3])
+    res3 = run_c37010_short_circuit(g, fault="3ph", include_motors=False, decrement_mode="remote")
+    res2 = run_c37010_short_circuit(g, fault="2ph", include_motors=False, decrement_mode="remote")
+    scale = math.sqrt(3.0) / 2.0
+    b3, b2 = res3.buses["MV"], res2.buses["MV"]
+    # Analytic anchor: interrupting X network is the same series path as 3ph.
+    z_hm = _pair(10.0, 0.4, 30.0)
+    z_ml = _pair(8.0, 0.3, 20.0)
+    z_hl = _pair(12.0, 0.5, 20.0)
+    zh, zm, _ = _star(z_hm, z_ml, z_hl)
+    xu = (S / 2000.0) / math.sqrt(1 + 0.05**2)
+    x = xu + zh.imag + zm.imag
+    assert math.isclose(b2.interrupting_ex_ka, scale * _ibase(13.8) / x, rel_tol=1e-9)
+    for field in (
+        "momentary_sym_ka", "momentary_ex_ka", "momentary_ez_ka",
+        "momentary_asym_1_6_ka", "momentary_asym_exact_ka",
+        "momentary_peak_exact_ka", "interrupting_sym_ka",
+        "interrupting_ex_ka", "interrupting_ez_ka", "interrupting_asym_ka",
+        "ith_ka", "delayed_sym_ka",
+    ):
+        assert math.isclose(getattr(b2, field), scale * getattr(b3, field), rel_tol=1e-12), field
+    assert math.isclose(b2.momentary_xr, b3.momentary_xr, rel_tol=1e-12)
+    assert math.isclose(b2.interrupting_xr, b3.interrupting_xr, rel_tol=1e-12)
+    assert math.isclose(b2.delayed_xr, b3.delayed_xr, rel_tol=1e-12)
+    assert math.isclose(b2.multiplying_factor, b3.multiplying_factor, rel_tol=1e-12)
+    assert math.isclose(b2.nacd, b3.nacd, rel_tol=1e-12)
+
+
+def test_two_phase_scaling_holds_for_complex_z_method():
+    g = _grid(transformers3w=[_T3])
+    kw = dict(include_motors=False, impedance_method="e_over_z_complex")
+    res3 = run_c37010_short_circuit(g, fault="3ph", **kw)
+    res2 = run_c37010_short_circuit(g, fault="2ph", **kw)
+    scale = math.sqrt(3.0) / 2.0
+    for bus_id in ("HV", "MV", "LV"):
+        assert math.isclose(
+            res2.buses[bus_id].interrupting_sym_ka,
+            scale * res3.buses[bus_id].interrupting_sym_ka,
+            rel_tol=1e-12,
+        )
+        assert math.isclose(
+            res2.buses[bus_id].delayed_sym_ka,
+            scale * res3.buses[bus_id].delayed_sym_ka,
+            rel_tol=1e-12,
+        )
+
+
+def test_two_phase_multiplying_factor_uses_three_phase_curves():
+    for xr in (2.0, 10.0, 40.0, 120.0):
+        for cpt in (1.5, 3.0, 8.0):
+            assert ansi_multiplying_factor(xr, contact_parting_cycles=cpt, fault="2ph") == \
+                ansi_multiplying_factor(xr, contact_parting_cycles=cpt, fault="3ph")
+            assert ansi_multiplying_factor(xr, contact_parting_cycles=cpt, fault="2ph", nacd=0.4) == \
+                ansi_multiplying_factor(xr, contact_parting_cycles=cpt, fault="3ph", nacd=0.4)

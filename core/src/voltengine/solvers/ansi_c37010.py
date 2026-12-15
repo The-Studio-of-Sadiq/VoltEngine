@@ -1,7 +1,7 @@
 """IEEE Std C37.010 (and C37.13 LV) short-circuit duty solver.
 
 Implements the ANSI/IEEE C37.010 E/X method for three-phase (3ph) and
-single-line-to-ground (1ph / SLG) faults, plus the IEEE C37.13 low-voltage
+single-line-to-ground (1ph / SLG) and line-to-line (2ph) faults, plus the IEEE C37.13 low-voltage
 variant for buses <= 1.0 kV:
 
 1. **Separate R and X network reductions per duty** (first-cycle momentary
@@ -67,6 +67,18 @@ variant for buses <= 1.0 kV:
      ``raw_export.grid_to_seq_text`` conventions (external grid ``X_0 = x0x * X_1``,
      lines ``r0/x0``, transformers by vector group ``YNyn``/``YNd``/``Dyn``,
      generators and motors isolated in zero sequence).
+6. **Line-to-line (2ph)**:
+   - Negative-sequence network taken equal to the positive sequence (``Z_2 = Z_1``,
+     the usual static-network assumption). The faulted-phase current is then
+     ``I_LL = sqrt(3)/2 * I_3ph`` for the same prefault voltage and Thevenin
+     impedance, so every symmetrical/asymmetrical magnitude (momentary,
+     interrupting, 30-cycle delayed, E/X, E/Z and complex-Z paths) is the 3ph
+     duty scaled by ``sqrt(3)/2``; ``X/R`` is unchanged and the C37.010
+     multiplying factors are the 3ph curves. ``interrupting_r_pu/x_pu`` still
+     report the positive-sequence Thevenin pair. PSS/E ``ansi_3`` has no
+     line-line output columns (probe-verified on PSS/E 36.7.1: its report is
+     fixed 3ph / line-to-ground / double-line-to-ground), so the validation
+     anchor is its 3ph duty scaled by ``sqrt(3)/2`` — exact under ``Z_2 = Z_1``.
 
 **What is NOT covered (documented limitations):**
 - 30-cycle (time-delayed) network: synchronous generators at ``X'd``
@@ -77,7 +89,6 @@ variant for buses <= 1.0 kV:
   eliminated exactly (Kron reduction) in the R, X and complex networks; taps of
   three-winding transformers are ignored (nominal ratio). They carry no zero
   sequence path in the SLG calculation yet (a message says so).
-- No line-to-line (2ph) ANSI calculation (use IEC 60909 for 2ph faults).
 - Loads (other than ``kind="motor"``), line charging, fixed shunts, and
   transformer phase shifts are zeroed per ANSI C37.010.
 """
@@ -143,7 +154,7 @@ def ansi_multiplying_factor(
     contact_parting_cycles: float = 3.0,
     decrement: Literal["remote_dc_only", "local_ac_dc", "remote", "local"] = "local_ac_dc",
     basis: RatingBasis = "total",
-    fault: Literal["3ph", "1ph"] = "3ph",
+    fault: Literal["3ph", "2ph", "1ph"] = "3ph",
     nacd: float | None = None,
 ) -> float:
     """Return the IEEE C37.010 multiplying factor for ``xr`` and ``contact_parting_cycles``.
@@ -155,14 +166,17 @@ def ansi_multiplying_factor(
         return 1.0
     if basis not in ("total", "symmetrical"):
         raise ValueError(f"Unsupported ANSI rating basis {basis!r}; expected 'total' or 'symmetrical'.")
-    if fault not in ("3ph", "1ph"):
-        raise ValueError(f"Unsupported ANSI fault type {fault!r}; expected '3ph' or '1ph'.")
+    if fault not in ("3ph", "2ph", "1ph"):
+        raise ValueError(f"Unsupported ANSI fault type {fault!r}; expected '3ph', '2ph' or '1ph'.")
+
+    # Line-to-line faults use the 3ph multiplying-factor curves (see module docstring).
+    eff_fault = "3ph" if fault == "2ph" else fault
 
     def _remote_mf() -> float:
-        return _grid_mf(fault, "remote_dc_only", basis, contact_parting_cycles, xr)
+        return _grid_mf(eff_fault, "remote_dc_only", basis, contact_parting_cycles, xr)
 
     def _local_mf() -> float:
-        return _grid_mf(fault, "local_ac_dc", basis, contact_parting_cycles, xr)
+        return _grid_mf(eff_fault, "local_ac_dc", basis, contact_parting_cycles, xr)
 
     if nacd is not None:
         w = min(1.0, max(0.0, float(nacd)))
@@ -237,7 +251,7 @@ class AnsiBusResult:
     ith_ka: float
     r0_pu: float | None = None
     x0_pu: float | None = None
-    # 30-cycle (time-delayed) network, 3ph only: generators at X'd, motors omitted.
+    # 30-cycle (time-delayed) network, 3ph/2ph only: generators at X'd, motors omitted.
     delayed_sym_ka: float | None = None
     delayed_xr: float | None = None
 
@@ -980,7 +994,7 @@ def _compute_nacd(
 def run_c37010_short_circuit(
     grid: VoltGrid,
     *,
-    fault: Literal["3ph", "1ph"] = "3ph",
+    fault: Literal["3ph", "2ph", "1ph"] = "3ph",
     case: Literal["max", "min"] = "max",
     prefault_voltage_pu: float = 1.0,
     contact_parting_cycles: float | None = 3.0,
@@ -1017,10 +1031,9 @@ def run_c37010_short_circuit(
         include_motors=bool(include_motors),
     )
 
-    if fault not in ("3ph", "1ph"):
+    if fault not in ("3ph", "2ph", "1ph"):
         result.messages.append(
-            f"ANSI C37.010 supports '3ph' and '1ph' faults only (requested fault={fault!r}). "
-            "Use IEC 60909 for 2ph."
+            f"ANSI C37.010 supports '3ph', '2ph' and '1ph' faults only (requested fault={fault!r})."
         )
         return result
 
@@ -1073,7 +1086,7 @@ def run_c37010_short_circuit(
     )
 
     net_delayed = None
-    if fault == "3ph":
+    if fault in ("3ph", "2ph"):
         net_delayed = _build_duty_networks(
             grid, case, keep, motors, "time_delayed", branch_xr_default, machine_xr_default, need_cpx
         )
@@ -1101,6 +1114,9 @@ def run_c37010_short_circuit(
     }
 
     e_pu = float(prefault_voltage_pu)
+    # Line-to-line (Z2 = Z1): faulted-phase current magnitude is sqrt(3)/2 of the
+    # 3ph duty at the same Thevenin impedance; X/R and MF are unchanged.
+    ll_scale = math.sqrt(3.0) / 2.0 if fault == "2ph" else 1.0
 
     for pos, bus_id in enumerate(keep):
         vn_kv = net_first.vn_kv[bus_id]
@@ -1112,15 +1128,15 @@ def run_c37010_short_circuit(
         if x1_m <= 0.0:
             continue
         xr_m = (x1_m / r1_m) if r1_m > 1e-12 else float("inf")
-        i_m_ex = e_pu * i_base_ka / x1_m
-        i_m_ez = e_pu * i_base_ka / math.hypot(r1_m, x1_m)
+        i_m_ex = ll_scale * e_pu * i_base_ka / x1_m
+        i_m_ez = ll_scale * e_pu * i_base_ka / math.hypot(r1_m, x1_m)
         if impedance_method == "e_over_x":
             i_m_sym = i_m_ex
         elif impedance_method == "e_over_z":
             i_m_sym = i_m_ez
         else:
             z_th_m = abs(net_first.z_bus_cpx[pos, pos])
-            i_m_sym = (e_pu * i_base_ka / z_th_m) if z_th_m > 0.0 else i_m_ez
+            i_m_sym = (ll_scale * e_pu * i_base_ka / z_th_m) if z_th_m > 0.0 else i_m_ez
 
         asym_exact_mult = (
             math.sqrt(1.0 + 2.0 * math.exp(-2.0 * math.pi / xr_m))
@@ -1196,16 +1212,16 @@ def run_c37010_short_circuit(
             x0_out = None
 
         xr_i = (x_eq / r_eq) if r_eq > 1e-12 else float("inf")
-        i_i_ex = e_pu * i_base_ka / x_eq
-        i_i_ez = e_pu * i_base_ka / math.hypot(r_eq, x_eq)
+        i_i_ex = ll_scale * e_pu * i_base_ka / x_eq
+        i_i_ez = ll_scale * e_pu * i_base_ka / math.hypot(r_eq, x_eq)
         if impedance_method == "e_over_x":
             i_i_sym = i_i_ex
         elif impedance_method == "e_over_z":
             i_i_sym = i_i_ez
         else:
-            if fault == "3ph" and net_int.z_bus_cpx is not None:
+            if fault in ("3ph", "2ph") and net_int.z_bus_cpx is not None:
                 z_th_i = abs(net_int.z_bus_cpx[pos, pos])
-                i_i_sym = (e_pu * i_base_ka / z_th_i) if z_th_i > 0.0 else i_i_ez
+                i_i_sym = (ll_scale * e_pu * i_base_ka / z_th_i) if z_th_i > 0.0 else i_i_ez
             else:
                 # 1ph uses separate sequence networks (2 Z1 + Z0)/3
                 i_i_sym = i_i_ez
@@ -1273,11 +1289,11 @@ def run_c37010_short_circuit(
             x_d = float(net_delayed.x_bus[pos, pos])
             if x_d > 0.0:
                 if impedance_method == "e_over_x":
-                    i_d = e_pu * i_base_ka / x_d
+                    i_d = ll_scale * e_pu * i_base_ka / x_d
                 elif impedance_method == "e_over_z" or net_delayed.z_bus_cpx is None:
-                    i_d = e_pu * i_base_ka / math.hypot(r_d, x_d)
+                    i_d = ll_scale * e_pu * i_base_ka / math.hypot(r_d, x_d)
                 else:
-                    i_d = e_pu * i_base_ka / abs(net_delayed.z_bus_cpx[pos, pos])
+                    i_d = ll_scale * e_pu * i_base_ka / abs(net_delayed.z_bus_cpx[pos, pos])
                 result.buses[bus_id] = replace(
                     result.buses[bus_id],
                     delayed_sym_ka=i_d,

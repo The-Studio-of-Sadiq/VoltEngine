@@ -1,0 +1,73 @@
+{
+  "case_id": "factory_ansi_2ph",
+  "study": "short_circuit_ansi",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor unchanged \u2014 exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph (decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves).",
+    "input_kind": "raw",
+    "sbase_mva": 1.0,
+    "ansi_options": {
+      "activity": "ANSI (ansi_3)",
+      "generator_reactance": "subtransient",
+      "decrement": "local (ac+dc, tables 1-2)",
+      "basis": "total",
+      "contact_parting_s": 0.05,
+      "prefault_pu": 1.0,
+      "r_from_x_divisors": [
+        40.0,
+        80.0,
+        40.0,
+        80.0
+      ],
+      "report": "R and X considered (option 4 = 5)"
+    },
+    "ll_from_3ph": "symm/asym/MVA scaled by sqrt(3)/2 from PSS/E ansi_3 3ph duty (ansi_3 has no LL columns); xr/mf unchanged",
+    "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+    "date": "2026-12-15"
+  },
+  "buses": {
+    "bus-04kv": {
+      "base_kv": 0.4000000059604645,
+      "flt_mva": 14.895636945092344,
+      "symm_ka": 21.516401157024376,
+      "asym_ka": 21.633314586535278,
+      "xr": 4.63,
+      "mf": 1.005,
+      "lg_symm_ka": 25.47,
+      "lg_asym_ka": 25.647,
+      "lg_xr": 4.57,
+      "lg_mf": 1.007,
+      "rpos_pu": 0.0123,
+      "xpos_pu": 0.0568
+    },
+    "bus-11kv": {
+      "base_kv": 11.0,
+      "flt_mva": 216.50635094610965,
+      "symm_ka": 11.363985348459403,
+      "asym_ka": 11.76149100879646,
+      "xr": 10.0,
+      "mf": 1.035,
+      "lg_symm_ka": 13.122,
+      "lg_asym_ka": 13.909,
+      "lg_xr": 10.0,
+      "lg_mf": 1.06,
+      "rpos_pu": 0.0004,
+      "xpos_pu": 0.004
+    },
+    "bus-mcc": {
+      "base_kv": 0.4000000059604645,
+      "flt_mva": 10.392304845413264,
+      "symm_ka": 14.999559993546477,
+      "asym_ka": 14.999559993546477,
+      "xr": 2.03,
+      "mf": 1.0,
+      "lg_symm_ka": 13.131,
+      "lg_asym_ka": 13.131,
+      "lg_xr": 1.49,
+      "lg_mf": 1.0,
+      "rpos_pu": 0.0368,
+      "xpos_pu": 0.0748
+    }
+  }
+}

@@ -6,7 +6,7 @@ Delegates the full ANSI/IEEE C37.010 (and C37.13 LV) E/X calculation to
 
 - ``ikss_ka`` <- interrupting symmetrical E/X (kA rms)
 - ``interrupting_ka`` <- MF * interrupting symmetrical E/X (kA rms)
-- ``ip_ka`` <- first-cycle momentary peak (kA peak) for ``3ph``, or SLG peak for ``1ph``
+- ``ip_ka`` <- first-cycle momentary peak (kA peak) for ``3ph``/``2ph``, or SLG peak for ``1ph``
 - ``ith_ka`` <- thermal-equivalent interrupting current over ``thermal_time_s`` (kA rms)
 - ``skss_mw`` <- ``sqrt(3) * vn_kv * ikss_ka`` (MVA)
 - ``local_generation_fraction`` <- ``1 - NACD``
@@ -42,10 +42,10 @@ def run_ansi_short_circuit(
         case=case,
     )
 
-    if fault not in ("3ph", "1ph") or case not in ("max", "min"):
+    if fault not in ("3ph", "2ph", "1ph") or case not in ("max", "min"):
         results.messages.append(
-            "ANSI C37.010 supports '3ph' and '1ph' faults only "
-            f"(requested fault={fault!r}, case={case!r}). Use IEC 60909 for 2ph."
+            "ANSI C37.010 supports '3ph', '2ph' and '1ph' faults only "
+            f"(requested fault={fault!r}, case={case!r})."
         )
         results.elapsed_ms = (time.perf_counter() - started) * 1000.0
         return results

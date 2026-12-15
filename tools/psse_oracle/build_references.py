@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 from pathlib import Path
 
 from voltengine.solvers.raw_export import _bus_numbers, write_raw_file, write_seq_file
@@ -46,6 +47,7 @@ _PSSE_CASE_IDS = (
     "trafo3w_lf",
     "factory_sc_1ph", "ieee14_sc_1ph", "ieee30_sc_1ph", "ieee39_sc_1ph",
     "savnw_ansi_3ph", "ieee14_ansi_3ph", "ieee30_ansi_3ph", "ieee39_ansi_3ph", "factory_ansi_3ph",
+    "factory_ansi_2ph",
     "ansi_3w_3ph", "ansi_motors_momentary", "ansi_30cycle_delayed",
 )
 
@@ -122,6 +124,7 @@ def prepare(workdir: Path, only: list[str] | None = None) -> int:
                     "decrement": str(case.extra.get("decrement_mode", "local")),
                     "basis": str(case.extra.get("basis", "total")),
                     "reactance": str(case.extra.get("psse_ansi_reactance", "subtransient")),
+                    "ll_from_3ph": bool(case.extra.get("psse_ll_from_3ph", False)),
                 }
                 if case.study == "short_circuit_ansi"
                 else None
@@ -286,6 +289,14 @@ def assemble(workdir: Path, out_dir: Path) -> int:
                     )
                     if k in entry
                 }
+            if (meta.get("ansi_options") or {}).get("ll_from_3ph"):
+                # PSS/E ansi_3 has no line-to-line columns (fixed 3ph/LG/LLG
+                # report); derive the LL reference from its 3ph duty scaled by
+                # sqrt(3)/2 (exact for Z2=Z1), X/R and factor unchanged.
+                for entry in buses.values():
+                    for key in ("flt_mva", "symm_ka", "asym_ka"):
+                        if entry.get(key) is not None:
+                            entry[key] = entry[key] * math.sqrt(3.0) / 2.0
             if (meta.get("ansi_options") or {}).get("reactance") == "transient":
                 # PSS/E transient-reactance duty is the reference for
                 # VoltEngine's 30-cycle delayed network.
@@ -303,6 +314,11 @@ def assemble(workdir: Path, out_dir: Path) -> int:
                     "input_kind": psse.get("input_kind"),
                     "sbase_mva": psse.get("sbase_mva"),
                     "ansi_options": psse.get("ansi_options"),
+                    **(
+                        {"ll_from_3ph": "symm/asym/MVA scaled by sqrt(3)/2 from PSS/E ansi_3 3ph duty (ansi_3 has no LL columns); xr/mf unchanged"}
+                        if (meta.get("ansi_options") or {}).get("ll_from_3ph")
+                        else {}
+                    ),
                     "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
                     "date": today,
                 },

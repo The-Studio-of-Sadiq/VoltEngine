@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.1.0",
-  "git_sha": "22538e1",
+  "git_sha": "7408c4f",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-15T17:17:42+00:00",
+  "generated_at": "2026-12-15T17:32:59+00:00",
   "summary": {
-    "total": 41,
-    "pass": 41,
+    "total": 42,
+    "pass": 42,
     "fail": 0,
     "no_reference": 0
   },
@@ -35591,6 +35591,180 @@
           ],
           "report": "R and X considered (option 4 = 5)"
         },
+        "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "case_id": "factory_ansi_2ph",
+      "title": "Factory substation ANSI C37.010 2ph (line-to-line) SC",
+      "study": "short_circuit_ansi",
+      "reference_source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor unchanged \u2014 exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph (decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves).",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 12,
+      "worst_summary": "max I |rel| 0.032% (bus-04kv); d(X/R) 0.0039 (bus-mcc); dMF 0.0008 (bus-04kv)",
+      "tolerance_summary": "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003",
+      "rows": [
+        {
+          "element": "bus-04kv",
+          "quantity": "symm_ka",
+          "voltengine_value": 21.51602721112493,
+          "reference_value": 21.516401157024376,
+          "abs_delta": 0.0003739458994473921,
+          "rel_delta": 1.7379574619304373e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-04kv",
+          "quantity": "xr",
+          "voltengine_value": 4.6284500351515465,
+          "reference_value": 4.63,
+          "abs_delta": 0.001549964848453378,
+          "rel_delta": 0.00033476562601584837,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-04kv",
+          "quantity": "mf",
+          "voltengine_value": 1.0057707002109093,
+          "reference_value": 1.005,
+          "abs_delta": 0.0007707002109094141,
+          "rel_delta": 0.0007668658815019046,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-04kv",
+          "quantity": "asym_ka",
+          "voltengine_value": 21.6401897538901,
+          "reference_value": 21.633314586535278,
+          "abs_delta": 0.006875167354820633,
+          "rel_delta": 0.00031780462153958524,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-11kv",
+          "quantity": "symm_ka",
+          "voltengine_value": 11.363636363636356,
+          "reference_value": 11.363985348459403,
+          "abs_delta": 0.00034898482304690503,
+          "rel_delta": 3.0709721312181764e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-11kv",
+          "quantity": "xr",
+          "voltengine_value": 10.0,
+          "reference_value": 10.0,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-11kv",
+          "quantity": "mf",
+          "voltengine_value": 1.035,
+          "reference_value": 1.035,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-11kv",
+          "quantity": "asym_ka",
+          "voltengine_value": 11.761363636363628,
+          "reference_value": 11.76149100879646,
+          "abs_delta": 0.00012737243283211797,
+          "rel_delta": 1.0829616137686597e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mcc",
+          "quantity": "symm_ka",
+          "voltengine_value": 14.999516498683551,
+          "reference_value": 14.999559993546477,
+          "abs_delta": 4.349486292554161e-05,
+          "rel_delta": 2.899742588732947e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mcc",
+          "quantity": "xr",
+          "voltengine_value": 2.0339465210360004,
+          "reference_value": 2.03,
+          "abs_delta": 0.003946521036000572,
+          "rel_delta": 0.0019440990325125973,
+          "tolerance": 0.02,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-mcc",
+          "quantity": "mf",
+          "voltengine_value": 1.0,
+          "reference_value": 1.0,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-mcc",
+          "quantity": "asym_ka",
+          "voltengine_value": 14.999516498683551,
+          "reference_value": 14.999559993546477,
+          "abs_delta": 4.349486292554161e-05,
+          "rel_delta": 2.899742588732947e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "IEEE C37.010 (2ph, e_over_z, total basis, CPT=2.5 cycles @ 50 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor unchanged \u2014 exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph (decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves).",
+        "input_kind": "raw",
+        "sbase_mva": 1.0,
+        "ansi_options": {
+          "activity": "ANSI (ansi_3)",
+          "generator_reactance": "subtransient",
+          "decrement": "local (ac+dc, tables 1-2)",
+          "basis": "total",
+          "contact_parting_s": 0.05,
+          "prefault_pu": 1.0,
+          "r_from_x_divisors": [
+            40.0,
+            80.0,
+            40.0,
+            80.0
+          ],
+          "report": "R and X considered (option 4 = 5)"
+        },
+        "ll_from_3ph": "symm/asym/MVA scaled by sqrt(3)/2 from PSS/E ansi_3 3ph duty (ansi_3 has no LL columns); xr/mf unchanged",
         "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
         "date": "2026-12-15"
       }

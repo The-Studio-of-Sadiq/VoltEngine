@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `22538e1`)
+- **VoltEngine:** `0.1.0` (git `7408c4f`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-15T17:17:42+00:00`
-- **Summary:** 41 PASS, 0 FAIL, 0 NO REFERENCE (41 total)
+- **Generated (UTC):** `2026-12-15T17:32:59+00:00`
+- **Summary:** 42 PASS, 0 FAIL, 0 NO REFERENCE (42 total)
 
 ## Summary
 
@@ -49,6 +49,7 @@
 | `ansi_3w_3ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV) | 12 | max I |rel| 0.029% (bus-mv); d(X/R) 0.0045 (bus-mv); dMF 0.0004 (bus-mv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ansi_motors_momentary` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid. | 9 | max I |rel| 0.004% (bus-synmt); d(X/R) 0.0037 (bus-indmt); dMF 0.0044 (bus-synmt) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [momentary comparison] | **PASS** |
 | `ansi_30cycle_delayed` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted). | 6 | max I |rel| 0.003% (bus-mv); d(X/R) 0.0046 (bus-lv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [delayed comparison] | **PASS** |
+| `factory_ansi_2ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor unchanged — exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph (decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves). | 12 | max I |rel| 0.032% (bus-04kv); d(X/R) 0.0039 (bus-mcc); dMF 0.0008 (bus-04kv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `rbts_bus2_reliability` | `reliability` | Allan, Billinton, Sjarief, Goel & So, 'A reliability test system for educational purposes — basic distribution system data and results', IEEE Trans. Power Systems 6(2), 1991 (RBTS Bus 2, configuration C3: lateral fuses, main disconnectors, alternate supply, load-point transformers repaired). System SAIFI 0.248, SAIDI 3.61 h, ENS 38.4 MWh/yr and per-feeder indices as published; load-point failure rates from Allan's FMEA component sums (LP1 0.240/yr, LP8/LP9 0.140/yr published; LP1 U = 3.58 h/yr published) | 36 | max rel dev 2.99% (system ens_mwh) | saifi<=3%, saidi<=4%, ens<=6%, lambda<=3%, lp1 U<=5% | **PASS** |
 
 ## Known convention differences vs PSS/E defaults
@@ -3553,6 +3554,28 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-lv` | `delayed_xr` | 30.534649 | 30.53 | 0.004649 | 0.015% | 0.5% rel | PASS |
 | `bus-mv` | `delayed_sym_ka` | 15.104521 | 15.105 | 4.791e-04 | 0.003% | 0.5% rel | PASS |
 | `bus-mv` | `delayed_xr` | 54.419017 | 54.42 | 9.833e-04 | 0.002% | 0.5% rel | PASS |
+
+### `factory_ansi_2ph` — Factory substation ANSI C37.010 2ph (line-to-line) SC (PASS)
+
+- **Study:** `short_circuit_ansi`
+- **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor unchanged — exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph (decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves).
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=1.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, ll_from_3ph=symm/asym/MVA scaled by sqrt(3)/2 from PSS/E ansi_3 3ph duty (ansi_3 has no LL columns); xr/mf unchanged, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-15
+- **Messages:** IEEE C37.010 (2ph, e_over_z, total basis, CPT=2.5 cycles @ 50 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-04kv` | `symm_ka` | 21.516027 | 21.516401 | 3.739e-04 | 0.002% | 0.5% rel | PASS |
+| `bus-04kv` | `xr` | 4.62845 | 4.63 | 0.00155 | 0.033% | 0.5% rel | PASS |
+| `bus-04kv` | `mf` | 1.005771 | 1.005 | 7.707e-04 | 0.077% | 0.003 abs | PASS |
+| `bus-04kv` | `asym_ka` | 21.64019 | 21.633315 | 0.006875 | 0.032% | 0.5% rel | PASS |
+| `bus-11kv` | `symm_ka` | 11.363636 | 11.363985 | 3.490e-04 | 0.003% | 0.5% rel | PASS |
+| `bus-11kv` | `xr` | 10 | 10 | 0 | 0.000% | 0.5% rel | PASS |
+| `bus-11kv` | `mf` | 1.035 | 1.035 | 0 | 0.000% | 0.003 abs | PASS |
+| `bus-11kv` | `asym_ka` | 11.761364 | 11.761491 | 1.274e-04 | 0.001% | 0.5% rel | PASS |
+| `bus-mcc` | `symm_ka` | 14.999516 | 14.99956 | 4.349e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-mcc` | `xr` | 2.033947 | 2.03 | 0.003947 | 0.194% | 0.02 abs | PASS |
+| `bus-mcc` | `mf` | 1 | 1 | 0 | 0.000% | 0.003 abs | PASS |
+| `bus-mcc` | `asym_ka` | 14.999516 | 14.99956 | 4.349e-05 | 0.000% | 0.5% rel | PASS |
 
 ### `rbts_bus2_reliability` — RBTS Bus 2 distribution reliability (Allan et al. 1991, C3) (PASS)
 

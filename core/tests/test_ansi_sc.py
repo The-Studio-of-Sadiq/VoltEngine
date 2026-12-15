@@ -64,15 +64,26 @@ def test_ansi_lv_duty_below_iec_max():
     assert ansi.short_circuit["bus-04kv"].ikss_ka > 10.0  # still plausible
 
 
-def test_ansi_supports_single_phase_and_rejects_two_phase():
-    # Old screening rejected 1ph; full C37.010 supports SLG (1ph) and rejects 2ph.
+def test_ansi_supports_single_phase_and_two_phase():
+    # Full C37.010 supports SLG (1ph) and line-to-line (2ph, Z2=Z1 scaling).
     res_1ph = run_short_circuit(_single_bus_grid(), standard="ANSI_C37", fault="1ph")
     assert res_1ph.converged, res_1ph.messages
     assert res_1ph.short_circuit["bus-11kv"].ikss_ka > 10.0
 
+    res_3ph = run_short_circuit(_single_bus_grid(), standard="ANSI_C37", fault="3ph")
     res_2ph = run_short_circuit(_single_bus_grid(), standard="ANSI_C37", fault="2ph")
-    assert not res_2ph.converged
-    assert any("2ph" in message for message in res_2ph.messages)
+    assert res_2ph.converged, res_2ph.messages
+    scale = math.sqrt(3.0) / 2.0
+    duty_3ph = res_3ph.short_circuit["bus-11kv"]
+    duty_2ph = res_2ph.short_circuit["bus-11kv"]
+    # Hand check: 3ph E/X = S''k/(sqrt(3)*Un) * sqrt(1+rx^2); 2ph = sqrt(3)/2 of it.
+    expected_2ph_ex_ka = scale * (250.0 / (math.sqrt(3.0) * 11.0)) * math.sqrt(1.01)
+    assert duty_2ph.ikss_ka == pytest.approx(expected_2ph_ex_ka, abs=0.005)
+    assert duty_2ph.ikss_ka == pytest.approx(scale * duty_3ph.ikss_ka, rel=1e-12)
+    assert duty_2ph.ip_ka == pytest.approx(scale * duty_3ph.ip_ka, rel=1e-12)
+    assert duty_2ph.interrupting_ka == pytest.approx(scale * duty_3ph.interrupting_ka, rel=1e-12)
+    assert duty_2ph.ith_ka == pytest.approx(scale * duty_3ph.ith_ka, rel=1e-12)
+    assert duty_2ph.skss_mw == pytest.approx(scale * duty_3ph.skss_mw, rel=1e-12)
 
 
 def test_ansi_requires_source_data():

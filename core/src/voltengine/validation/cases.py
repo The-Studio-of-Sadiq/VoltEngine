@@ -1028,6 +1028,30 @@ CASES: tuple[ValidationCase, ...] = (
         ),
     ),
     ValidationCase(
+        id="factory_ansi_2ph",
+        title="Factory substation ANSI C37.010 2ph (line-to-line) SC",
+        study="short_circuit_ansi",
+        grid_factory=load_factory_sc_grid,
+        reference_file=REFERENCES_DIR / "factory_ansi_2ph.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 ANSI (ansi_3) on factory RAW+SEQ (50 Hz, PV out of service); "
+            "ansi_3 has no line-to-line output columns (its report is fixed 3ph / LG / LLG), so "
+            "the reference scales PSS/E's 3ph symm/asym/MVA by sqrt(3)/2 with X/R and factor "
+            "unchanged — exact for Z2=Z1. VoltEngine aligned as in factory_ansi_3ph "
+            "(decrement_mode=local, basis=total, contact_parting_s=0.05, E=1.0 pu, "
+            "impedance_method=e_over_z, include_motors=False) with fault=2ph (Z2=Z1, 3ph MF curves)."
+        ),
+        compared_quantities=("symm_ka", "xr", "mf", "asym_ka"),
+        tolerances=_ANSI_TOLERANCES,
+        psse_source_kind="raw_export",
+        extra={**_ANSI_PSSE_SETTINGS, "fault": "2ph", "psse_ll_from_3ph": True},
+        known_diagnosis=(
+            "If this case fails, check the sqrt(3)/2 LL scaling in ansi_c37010.py "
+            "(ll_scale) and the psse_ll_from_3ph transform in "
+            "tools/psse_oracle/build_references.py assemble()."
+        ),
+    ),
+    ValidationCase(
         id="rbts_bus2_reliability",
         title="RBTS Bus 2 distribution reliability (Allan et al. 1991, C3)",
         study="reliability",

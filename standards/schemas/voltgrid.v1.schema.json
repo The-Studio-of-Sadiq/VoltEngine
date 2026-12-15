@@ -170,6 +170,19 @@
           "description": "IEEE 485 capacity rating factor curve to v_cell_end: [[minutes, Kt], ...] with Kt = rated Ah / amperes for that duration (from the manufacturer's discharge table)",
           "title": "Kt Curve"
         },
+        "kt_table": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name of a built-in published Kt table (solvers/kt_tables.py, listed at GET /studies/dc-system/kt-tables) used when kt_curve is absent. When null, a recommended published table is selected by chemistry and v_cell_end; the Peukert approximation is used only when neither applies.",
+          "title": "Kt Table"
+        },
         "temperature_c": {
           "default": 25.0,
           "title": "Temperature C",

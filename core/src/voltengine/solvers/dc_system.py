@@ -6,8 +6,10 @@
   F_S = sum_P (A_P - A_{P-1}) * Kt(T_P), T_P = time from the start of period P
   to the end of section S; the uncorrected size is max_S F_S, also checked
   against the random (momentary) load. Kt comes from ``battery.kt_curve`` (the
-  manufacturer's discharge table, log-log interpolated); without one a Peukert
-  model scaled from the rated capacity is used and reported as an assumption.
+  manufacturer's discharge table, log-log interpolated), else the built-in
+  published table selected by ``battery.kt_table`` or recommended by
+  chemistry/end voltage (``kt_tables.py``; Eskom/IEEE/Tiza sources), else a
+  Peukert model scaled from the rated capacity, reported as an assumption.
   The result is multiplied by the temperature correction, design margin and
   aging factor (IEEE 485 clause 6).
 * Li-ion: energy/Ah based, usable window from float to end voltage (no Kt).
@@ -48,8 +50,18 @@ def temperature_factor(t_c: float) -> float:
 
 
 def kt_factor(battery, minutes: float) -> tuple[float, bool]:
-    """Kt (rated Ah per discharge ampere) for a discharge of ``minutes``; (Kt, from_curve)."""
+    """Kt (rated Ah per discharge ampere) for a discharge of ``minutes``; (Kt, from_curve).
+
+    Source order: ``battery.kt_curve`` (manufacturer), else the named/recommended
+    built-in published table (``kt_tables``), else a Peukert model through the
+    rated point (reported as an approximation by the caller).
+    """
     curve = sorted(battery.kt_curve or [])
+    if not curve:
+        from voltengine.solvers.kt_tables import kt_points_for
+
+        points, _name = kt_points_for(battery)
+        curve = sorted(points or [])
     if curve:
         if len(curve) == 1 or minutes <= curve[0][0]:
             # Kt scales ~ linearly with time below the first tabulated point.
@@ -102,6 +114,7 @@ def size_battery(grid: VoltGrid, battery, recharge_hours: float = 8.0) -> dict[s
     peak = max((a for *_, a in periods), default=0.0)
     temp = temperature_factor(battery.temperature_c) if battery.chemistry != "li_ion" else 1.0
     from_curve = True
+    kt_source_label = "manufacturer curve"
     sections: list[float] = []
     if battery.chemistry == "li_ion":
         usable = 0.8
@@ -131,6 +144,36 @@ def size_battery(grid: VoltGrid, battery, recharge_hours: float = 8.0) -> dict[s
                 f"no kt_curve: Kt from a Peukert model (k = {_PEUKERT_K.get(battery.chemistry, 1.2)}) "
                 f"through the {battery.capacity_rate_h:g} h rating; enter the manufacturer's Kt table for design"
             )
+        elif not battery.kt_curve:
+            from voltengine.solvers.kt_tables import get_kt_table, kt_points_for, table_serves_chemistry
+
+            _points, table_name = kt_points_for(battery)
+            if table_name:
+                table = get_kt_table(table_name)
+                kt_source_label = f"built-in table {table_name}"
+                notes.append(
+                    f"Kt from built-in published table {table_name} ({table['source']}); "
+                    "verify against the selected manufacturer's discharge table for final design"
+                )
+                if not table_serves_chemistry(table, battery.chemistry):
+                    notes.append(
+                        f"table {table_name} is for {table['chemistry']} cells but the battery chemistry "
+                        f"is {battery.chemistry}"
+                    )
+                if abs(table["v_cell_end"] - battery.v_cell_end) > 0.03:
+                    notes.append(
+                        f"table {table_name} is rated to {table['v_cell_end']} V/cell but the battery "
+                        f"v_cell_end is {battery.v_cell_end} V/cell"
+                    )
+                base_rate = table.get("capacity_rate_h")
+                if base_rate is not None and float(battery.capacity_rate_h) != float(base_rate):
+                    notes.append(
+                        f"required Ah is at the table's {base_rate:g} h rating; battery capacity_rate_h is "
+                        f"{battery.capacity_rate_h:g} h — set capacity_rate_h to the table base (or convert) "
+                        "before comparing installed Ah"
+                    )
+            else:
+                kt_source_label = "approximation"
     required = uncorrected * temp * battery.design_margin * battery.aging_factor
     return {
         "battery_id": battery.id,
@@ -147,7 +190,7 @@ def size_battery(grid: VoltGrid, battery, recharge_hours: float = 8.0) -> dict[s
         "required_ah": required,
         "installed_ah": battery.capacity_ah,
         "passed": battery.capacity_ah >= required,
-        "kt_source": "manufacturer curve" if from_curve and battery.chemistry != "li_ion" else "approximation",
+        "kt_source": kt_source_label if battery.chemistry != "li_ion" else "approximation",
         "assumptions": notes,
     }
 

@@ -34,7 +34,7 @@ Done when: each view works in the browser and in the desktop app, with web tests
 Search online for published values; where none can be found, use clearly labelled typical defaults. Record every value with its source in a `.md` note, and track the work in a GitHub issue (see the issue linked below).
 
 - [ ] **Manufacturer libraries:** relay, breaker and fuse curves and cable data, mapped into the Standards Pack catalog.
-- [ ] **Battery Kt tables** for common lead-acid, Ni-Cd and Li-ion cells, so IEEE 485 sizing does not fall back to the rough estimate.
+- [x] **Battery Kt tables** for common lead-acid, Ni-Cd and Li-ion cells, so IEEE 485 sizing does not fall back to the rough estimate. — Built-in tables in `core/src/voltengine/solvers/kt_tables.py` (Eskom FCP lead-acid C10 1.60–1.85 V, Eskom Vantage/L-range NiCd C5, IEEE 485 Annex A example, Tiza typical C8), `Battery.kt_table` + recommended-table selection in `dc_system.kt_factor`, `GET /studies/dc-system/kt-tables`, web Kt-table selector, sources/values in `docs/reference-data/battery-kt.md`. Li-ion keeps its Ah/energy method (IEEE 485 scope) and stays flagged `approximation`.
 - [ ] **Bangladesh substation threshold:** BNBC text says 50 kW, 80 kW was reported; find the authoritative value.
 
 Tracking issue: https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/3 (notes go in `docs/reference-data/`).

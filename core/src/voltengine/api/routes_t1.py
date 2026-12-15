@@ -33,3 +33,11 @@ def dc_system(payload: dict) -> dict:
         return {"study": "dc_system", **solve_dc_system(grid, float(payload.get("recharge_hours", 8.0)))}
     except (ValueError, ValidationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/studies/dc-system/kt-tables")
+def dc_kt_tables() -> dict:
+    """Built-in published Kt tables for IEEE 485/1115 battery sizing."""
+    from voltengine.solvers.kt_tables import list_kt_tables
+
+    return {"tables": list_kt_tables()}

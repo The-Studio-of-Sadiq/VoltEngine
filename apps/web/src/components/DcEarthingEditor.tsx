@@ -15,6 +15,26 @@ const configs: Array<{ key: DcListKey; title: string; items: (grid: Grid) => Ite
   { key: "earthing_grids", title: "Earthing grids", items: (g) => g.earthing_grids ?? [] },
 ];
 const chemistries = ["lead_acid_vla", "lead_acid_vrla", "nicd", "li_ion"];
+const ktTableOptions: Array<[string, string]> = [
+  ["", "Auto — recommended published table"],
+  ["eskom-fcp-160", "Eskom FCP lead-acid 1.60 V/cell (C10)"],
+  ["eskom-fcp-165", "Eskom FCP lead-acid 1.65 V/cell (C10)"],
+  ["eskom-fcp-170", "Eskom FCP lead-acid 1.70 V/cell (C10)"],
+  ["eskom-fcp-175", "Eskom FCP lead-acid 1.75 V/cell (C10)"],
+  ["eskom-fcp-180", "Eskom FCP lead-acid 1.80 V/cell (C10)"],
+  ["eskom-fcp-185", "Eskom FCP lead-acid 1.85 V/cell (C10)"],
+  ["eskom-vantage-nicd-100", "Eskom Vantage NiCd 1.00 V/cell (C5)"],
+  ["eskom-vantage-nicd-105", "Eskom Vantage NiCd 1.05 V/cell (C5)"],
+  ["eskom-vantage-nicd-110", "Eskom Vantage NiCd 1.10 V/cell (C5)"],
+  ["eskom-vantage-nicd-114", "Eskom Vantage NiCd 1.14 V/cell (C5)"],
+  ["eskom-lrange-nicd-100", "Eskom L-range NiCd 1.00 V/cell (C5)"],
+  ["eskom-lrange-nicd-102", "Eskom L-range NiCd 1.02 V/cell (C5)"],
+  ["eskom-lrange-nicd-105", "Eskom L-range NiCd 1.05 V/cell (C5)"],
+  ["eskom-lrange-nicd-110", "Eskom L-range NiCd 1.10 V/cell (C5)"],
+  ["eskom-lrange-nicd-114", "Eskom L-range NiCd 1.14 V/cell (C5)"],
+  ["ieee485-annex-a-175", "IEEE 485 Annex A example cell 1.75 V/cell"],
+  ["typical-lead-acid-175", "Typical lead-acid 1.75 V/cell (C8, Tiza)"],
+];
 const materials = ["copper_annealed", "copper_hard", "copper_clad_steel_40", "copper_clad_steel_30", "aluminum", "steel_1020", "stainless_clad_steel", "zinc_coated_steel"];
 
 export function DcEarthingEditor({ grid, updateGrid }: Props) {
@@ -34,7 +54,7 @@ export function DcEarthingEditor({ grid, updateGrid }: Props) {
       case "dc_buses": return <>{text(kind, item, "name", "Name")}{field(kind, item, "vn_v", "Nominal voltage", "V")}</>;
       case "batteries": {
         const b = item as Battery;
-        return <>{text(kind,item,"name","Name")}{select(kind,item,"dc_bus","DC bus",busOptions(buses))}{select(kind,item,"chemistry","Chemistry",chemistries.map(x=>[x,x]))}{field(kind,item,"cells","Cells")}{field(kind,item,"capacity_ah","Capacity","Ah")}{field(kind,item,"capacity_rate_h","Capacity rate","h")}{field(kind,item,"v_cell_float","Float voltage","V/cell")}{field(kind,item,"v_cell_end","End voltage","V/cell")}{field(kind,item,"internal_r_mohm","Internal resistance","mΩ/cell",true)}{field(kind,item,"temperature_c","Temperature","°C",true)}{field(kind,item,"aging_factor","Aging factor")}{field(kind,item,"design_margin","Design margin")}
+        return <>{text(kind,item,"name","Name")}{select(kind,item,"dc_bus","DC bus",busOptions(buses))}{select(kind,item,"chemistry","Chemistry",chemistries.map(x=>[x,x]))}{field(kind,item,"cells","Cells")}{field(kind,item,"capacity_ah","Capacity","Ah")}{field(kind,item,"capacity_rate_h","Capacity rate","h")}{field(kind,item,"v_cell_float","Float voltage","V/cell")}{field(kind,item,"v_cell_end","End voltage","V/cell")}{field(kind,item,"internal_r_mohm","Internal resistance","mΩ/cell",true)}{field(kind,item,"temperature_c","Temperature","°C",true)}{field(kind,item,"aging_factor","Aging factor")}{field(kind,item,"design_margin","Design margin")}{select(kind,item,"kt_table","Kt table (built-in)",ktTableOptions)}
           <div className="dc-subtable"><b>Kt curve [minutes, Kt]</b>{(b.kt_curve ?? []).map(([minute, kt], i) => <div className="dc-row" key={i}><input aria-label="Kt minutes" type="number" value={String(minute)} onChange={e=>{const next=[...(b.kt_curve??[])];next[i]=[Number(e.target.value),next[i][1]];patch(kind,item.id,{kt_curve:next});}}/><input aria-label="Kt value" type="number" step="any" value={String(kt)} onChange={e=>{const next=[...(b.kt_curve??[])];next[i]=[next[i][0],Number(e.target.value)];patch(kind,item.id,{kt_curve:next});}}/><button className="mini-button" onClick={()=>patch(kind,item.id,{kt_curve:(b.kt_curve??[]).filter((_,n)=>n!==i)})}>Remove</button></div>)}<button className="toolbar-btn" onClick={()=>patch(kind,item.id,{kt_curve:[...(b.kt_curve??[]),[0,1]]})}>Add Kt row</button></div></>;
       }
       case "chargers": return <>{text(kind,item,"name","Name")}{select(kind,item,"ac_bus","AC bus",busOptions(acBuses))}{select(kind,item,"dc_bus","DC bus",busOptions(buses))}{field(kind,item,"rated_a","Rated current","A")}{field(kind,item,"efficiency_percent","Efficiency","%")}</>;

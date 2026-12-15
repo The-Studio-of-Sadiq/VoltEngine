@@ -379,6 +379,10 @@ export type InternalRMohm = number | null;
  * IEEE 485 capacity rating factor curve to v_cell_end: [[minutes, Kt], ...] with Kt = rated Ah / amperes for that duration (from the manufacturer's discharge table)
  */
 export type KtCurve = [unknown, unknown][] | null;
+/**
+ * Name of a built-in published Kt table (solvers/kt_tables.py, listed at GET /studies/dc-system/kt-tables) used when kt_curve is absent. When null, a recommended published table is selected by chemistry and v_cell_end; the Peukert approximation is used only when neither applies.
+ */
+export type KtTable = string | null;
 export type TemperatureC = number;
 export type AgingFactor = number;
 export type DesignMargin = number;
@@ -1017,6 +1021,7 @@ export interface Battery {
   v_cell_end: VCellEnd;
   internal_r_mohm?: InternalRMohm;
   kt_curve?: KtCurve;
+  kt_table?: KtTable;
   temperature_c?: TemperatureC;
   aging_factor?: AgingFactor;
   design_margin?: DesignMargin;

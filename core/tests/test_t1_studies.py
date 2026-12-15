@@ -60,10 +60,69 @@ def test_ieee485_corrections_multiply():
 
 
 def test_peukert_fallback_reproduces_rated_point_and_is_flagged():
-    grid = _dc_grid(kt_curve=None)
+    # v_cell_end outside every published table's range -> Peukert approximation.
+    grid = _dc_grid(kt_curve=None, v_cell_end=1.55)
     kt8, from_curve = kt_factor(grid.batteries[0], 480.0)
     assert not from_curve and kt8 == pytest.approx(8.0)
     assert "Peukert" in " ".join(size_battery(grid, grid.batteries[0])["assumptions"])
+
+
+def test_builtin_fcp_table_is_default_for_lead_acid_175():
+    from voltengine.solvers.kt_tables import recommended_kt_table
+
+    assert recommended_kt_table("lead_acid_vrla", 1.80) == "eskom-fcp-180"
+    assert recommended_kt_table("nicd", 1.14) == "eskom-vantage-nicd-114"
+    assert recommended_kt_table("lead_acid_vla", 1.55) is None
+    assert recommended_kt_table("li_ion", 3.0) is None
+
+    grid = _dc_grid(kt_curve=None)  # v_cell_end 1.75, capacity_rate_h 8
+    res = size_battery(grid, grid.batteries[0])
+    assert res["kt_source"] == "built-in table eskom-fcp-175"
+    kt480, from_curve = kt_factor(grid.batteries[0], 480.0)
+    assert from_curve and kt480 == pytest.approx(8.53)  # Eskom App. D, 1.75 V/cell
+    notes = " ".join(res["assumptions"])
+    assert "built-in published table eskom-fcp-175" in notes
+    assert "10 h rating" in notes  # FCP base is C10; battery rated at 8 h -> mismatch flagged
+
+
+def test_explicit_kt_table_overrides_recommendation():
+    grid = _dc_grid(kt_curve=None, kt_table="ieee485-annex-a-175")
+    res = size_battery(grid, grid.batteries[0])
+    assert res["kt_source"] == "built-in table ieee485-annex-a-175"
+    assert kt_factor(grid.batteries[0], 60.0)[0] == pytest.approx(2.00)
+
+    grid = _dc_grid(kt_curve=None, kt_table="typical-lead-acid-175")
+    assert kt_factor(grid.batteries[0], 60.0)[0] == pytest.approx(1.85)
+    assert kt_factor(grid.batteries[0], 1.0)[0] == pytest.approx(0.65)
+
+    grid = _dc_grid(kt_curve=None, kt_table="nope-table")
+    with pytest.raises(ValueError, match="Unknown kt_table"):
+        size_battery(grid, grid.batteries[0])
+
+
+def test_kt_tables_are_monotonic_with_expected_base_rates():
+    from voltengine.solvers.kt_tables import KT_TABLES
+
+    for name, table in KT_TABLES.items():
+        pts = table["points"]
+        assert all(pts[i][0] < pts[i + 1][0] for i in range(len(pts) - 1)), name
+        assert all(pts[i][1] < pts[i + 1][1] for i in range(len(pts) - 1)), name
+    fcp = dict(KT_TABLES["eskom-fcp-175"]["points"])
+    assert fcp[600] == pytest.approx(10.0)  # C10 base
+    assert fcp[60] == pytest.approx(2.00)
+    vant = dict(KT_TABLES["eskom-vantage-nicd-114"]["points"])
+    assert vant[300] == pytest.approx(5.0)  # C5 base
+    assert vant[60] == pytest.approx(2.35)
+
+
+def test_kt_tables_endpoint_lists_tables():
+    from fastapi.testclient import TestClient
+
+    from voltengine.api.app import app
+
+    body = TestClient(app).get("/studies/dc-system/kt-tables").json()
+    names = {t["name"] for t in body["tables"]}
+    assert {"eskom-fcp-175", "eskom-vantage-nicd-114", "ieee485-annex-a-175", "typical-lead-acid-175"} <= names
 
 
 def test_ieee946_charger_hand_calculation():

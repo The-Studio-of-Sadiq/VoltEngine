@@ -361,6 +361,15 @@ class Battery(_Element):
             "Kt = rated Ah / amperes for that duration (from the manufacturer's discharge table)"
         ),
     )
+    kt_table: str | None = Field(
+        default=None,
+        description=(
+            "Name of a built-in published Kt table (solvers/kt_tables.py, listed at "
+            "GET /studies/dc-system/kt-tables) used when kt_curve is absent. When null, a "
+            "recommended published table is selected by chemistry and v_cell_end; the Peukert "
+            "approximation is used only when neither applies."
+        ),
+    )
     temperature_c: float = 25.0
     aging_factor: Positive = 1.25
     design_margin: Positive = 1.10

@@ -46,6 +46,7 @@ _PSSE_CASE_IDS = (
     "trafo3w_lf",
     "factory_sc_1ph", "ieee14_sc_1ph", "ieee30_sc_1ph", "ieee39_sc_1ph",
     "savnw_ansi_3ph", "ieee14_ansi_3ph", "ieee30_ansi_3ph", "ieee39_ansi_3ph", "factory_ansi_3ph",
+    "ansi_3w_3ph", "ansi_motors_momentary", "ansi_30cycle_delayed",
 )
 
 
@@ -80,7 +81,13 @@ def prepare(workdir: Path, only: list[str] | None = None) -> int:
         else:
             use_raw_in = True
             export_notes = write_raw_file(grid, raw_path)
-            write_seq_file(grid, seq_path)
+            write_seq_file(
+                grid,
+                seq_path,
+                transient_machine_reactance=(
+                    str(case.extra.get("psse_ansi_reactance", "")) == "transient"
+                ),
+            )
             input_path = str(raw_path)
 
         meta = {
@@ -114,6 +121,7 @@ def prepare(workdir: Path, only: list[str] | None = None) -> int:
                     "cpt": float(case.extra.get("contact_parting_s", 0.05)),
                     "decrement": str(case.extra.get("decrement_mode", "local")),
                     "basis": str(case.extra.get("basis", "total")),
+                    "reactance": str(case.extra.get("psse_ansi_reactance", "subtransient")),
                 }
                 if case.study == "short_circuit_ansi"
                 else None
@@ -278,6 +286,12 @@ def assemble(workdir: Path, out_dir: Path) -> int:
                     )
                     if k in entry
                 }
+            if (meta.get("ansi_options") or {}).get("reactance") == "transient":
+                # PSS/E transient-reactance duty is the reference for
+                # VoltEngine's 30-cycle delayed network.
+                for entry in buses.values():
+                    entry["delayed_sym_ka"] = entry.get("symm_ka")
+                    entry["delayed_xr"] = entry.get("xr")
             buses = dict(sorted(buses.items()))
             ref = {
                 "case_id": case_id,

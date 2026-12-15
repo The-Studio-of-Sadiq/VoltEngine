@@ -9,7 +9,7 @@
 ## 1. Validation gaps
 
 - [x] **IEC TR 60909-4 test network.** Build the TR 60909-4 reference network by hand from the report (pandapower's installed package does not include its test data) and add it as a validation case for 3ph, 1ph and 2ph faults. The grid model now supports its three-winding transformers and motors. — Done 2026-12-15: `load_tr60909_4_grid` + cases `tr60909_4_sc_3ph/1ph/2ph` PASS at ≤0.001% vs TR Tables 1/3 (2ph vs PowerFactory values via pandapower's test, TR publishes none); suite 37/37 PASS (HANDOFF §8 log).
-- [ ] **PSS/E check of the new ANSI parts.** Add cases for motors (induction and synchronous), three-winding transformers and the 30-cycle network, with PSS/E 36.7 reference runs (local machine only; PSS/E files are never committed).
+- [x] **PSS/E check of the new ANSI parts.** Add cases for motors (induction and synchronous), three-winding transformers and the 30-cycle network, with PSS/E 36.7 reference runs (local machine only; PSS/E files are never committed). — Done 2026-12-15: RAW/SEQ export now covers induction motors (CIMIND), synchronous motors and 3W zero-sequence records; cases `ansi_3w_3ph`/`ansi_motors_momentary`/`ansi_30cycle_delayed` PASS vs PSS/E 36.7.1 at ≤0.03%; suite 40/40 PASS (HANDOFF §8 log).
 - [ ] **RBTS reliability comparison.** Model the RBTS distribution test system and compare SAIFI, SAIDI and ENS with the published results.
 - [ ] **ANSI two-phase faults.** Implement and validate against PSS/E.
 

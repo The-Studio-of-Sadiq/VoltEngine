@@ -1,0 +1,72 @@
+{
+  "case_id": "ansi_motors_momentary",
+  "study": "short_circuit_ansi",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid.",
+    "input_kind": "raw",
+    "sbase_mva": 100.0,
+    "ansi_options": {
+      "activity": "ANSI (ansi_3)",
+      "generator_reactance": "subtransient",
+      "decrement": "local (ac+dc, tables 1-2)",
+      "basis": "total",
+      "contact_parting_s": 0.05,
+      "prefault_pu": 1.0,
+      "r_from_x_divisors": [
+        40.0,
+        80.0,
+        40.0,
+        80.0
+      ],
+      "report": "R and X considered (option 4 = 5)"
+    },
+    "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+    "date": "2026-12-15"
+  },
+  "buses": {
+    "bus-indmt": {
+      "base_kv": 13.800000190734863,
+      "flt_mva": 427.4,
+      "symm_ka": 17.882,
+      "asym_ka": 18.258,
+      "xr": 14.92,
+      "mf": 1.021,
+      "lg_symm_ka": 17.465,
+      "lg_asym_ka": 18.443,
+      "lg_xr": 12.74,
+      "lg_mf": 1.056,
+      "rpos_pu": 0.0156,
+      "xpos_pu": 0.2334
+    },
+    "bus-synmt": {
+      "base_kv": 13.800000190734863,
+      "flt_mva": 358.4,
+      "symm_ka": 14.995,
+      "asym_ka": 15.259,
+      "xr": 14.44,
+      "mf": 1.018,
+      "lg_symm_ka": 14.612,
+      "lg_asym_ka": 15.397,
+      "lg_xr": 12.5,
+      "lg_mf": 1.054,
+      "rpos_pu": 0.0193,
+      "xpos_pu": 0.2783
+    },
+    "bus-utility": {
+      "base_kv": 13.800000190734863,
+      "flt_mva": 527.4,
+      "symm_ka": 22.063,
+      "asym_ka": 22.685,
+      "xr": 15.9,
+      "mf": 1.028,
+      "lg_symm_ka": 21.651,
+      "lg_asym_ka": 22.96,
+      "lg_xr": 13.21,
+      "lg_mf": 1.06,
+      "rpos_pu": 0.0119,
+      "xpos_pu": 0.1893
+    }
+  }
+}

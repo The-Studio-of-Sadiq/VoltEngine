@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.1.0",
-  "git_sha": "86eaaa2",
+  "git_sha": "b996bb3",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-15T16:17:35+00:00",
+  "generated_at": "2026-12-15T16:54:23+00:00",
   "summary": {
-    "total": 37,
-    "pass": 37,
+    "total": 40,
+    "pass": 40,
     "fail": 0,
     "no_reference": 0
   },
@@ -35173,6 +35173,426 @@
         "tool": "DIgSILENT PowerFactory (IEC 60909)",
         "version": "values as recorded in pandapower test_iec60909_4.py (test_iec_60909_4_2ph)",
         "source": "IEC TR 60909-4 publishes no two-phase results; reference Ik''/ip computed with DIgSILENT PowerFactory IEC 60909 on the identical TR test network, as asserted in pandapower's test suite"
+      }
+    },
+    {
+      "case_id": "ansi_3w_3ph",
+      "title": "Three-winding transformer ANSI C37.010 3ph SC",
+      "study": "short_circuit_ansi",
+      "reference_source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV)",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 12,
+      "worst_summary": "max I |rel| 0.029% (bus-mv); d(X/R) 0.0045 (bus-mv); dMF 0.0004 (bus-mv)",
+      "tolerance_summary": "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003",
+      "rows": [
+        {
+          "element": "bus-hv",
+          "quantity": "symm_ka",
+          "voltengine_value": 10.040874246776102,
+          "reference_value": 10.041,
+          "abs_delta": 0.00012575322389807297,
+          "rel_delta": 1.252397409601364e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-hv",
+          "quantity": "xr",
+          "voltengine_value": 19.999999999999996,
+          "reference_value": 20.0,
+          "abs_delta": 3.552713678800501e-15,
+          "rel_delta": 1.7763568394002506e-16,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-hv",
+          "quantity": "mf",
+          "voltengine_value": 1.058,
+          "reference_value": 1.058,
+          "abs_delta": 0.0,
+          "rel_delta": 0.0,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-hv",
+          "quantity": "asym_ka",
+          "voltengine_value": 10.623244953089117,
+          "reference_value": 10.621,
+          "abs_delta": 0.0022449530891162084,
+          "rel_delta": 0.0002113692768210346,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "symm_ka",
+          "voltengine_value": 21.35176310495662,
+          "reference_value": 21.352,
+          "abs_delta": 0.00023689504337909284,
+          "rel_delta": 1.1094747254547247e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "xr",
+          "voltengine_value": 23.617826362448636,
+          "reference_value": 23.62,
+          "abs_delta": 0.0021736375513654593,
+          "rel_delta": 9.202529853367737e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "mf",
+          "voltengine_value": 1.083942610899589,
+          "reference_value": 1.084,
+          "abs_delta": 5.738910041097611e-05,
+          "rel_delta": 5.294197454887095e-05,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "asym_ka",
+          "voltengine_value": 23.144085847296196,
+          "reference_value": 23.143,
+          "abs_delta": 0.0010858472961956522,
+          "rel_delta": 4.691903798970108e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "symm_ka",
+          "voltengine_value": 10.914054995154453,
+          "reference_value": 10.914,
+          "abs_delta": 5.4995154453507666e-05,
+          "rel_delta": 5.038954961838709e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "xr",
+          "voltengine_value": 24.194503781862274,
+          "reference_value": 24.19,
+          "abs_delta": 0.004503781862272405,
+          "rel_delta": 0.00018618362390543218,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "mf",
+          "voltengine_value": 1.088361526473036,
+          "reference_value": 1.088,
+          "abs_delta": 0.00036152647303588914,
+          "rel_delta": 0.0003322853612462216,
+          "tolerance": 0.003,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "asym_ka",
+          "voltengine_value": 11.878437554536964,
+          "reference_value": 11.875,
+          "abs_delta": 0.003437554536963816,
+          "rel_delta": 0.00028947827679695295,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV)",
+        "input_kind": "raw",
+        "sbase_mva": 100.0,
+        "ansi_options": {
+          "activity": "ANSI (ansi_3)",
+          "generator_reactance": "subtransient",
+          "decrement": "local (ac+dc, tables 1-2)",
+          "basis": "total",
+          "contact_parting_s": 0.05,
+          "prefault_pu": 1.0,
+          "r_from_x_divisors": [
+            40.0,
+            80.0,
+            40.0,
+            80.0
+          ],
+          "report": "R and X considered (option 4 = 5)"
+        },
+        "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "case_id": "ansi_motors_momentary",
+      "title": "ANSI motors (induction + synchronous) momentary duty vs PSS/E",
+      "study": "short_circuit_ansi",
+      "reference_source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid.",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 9,
+      "worst_summary": "max I |rel| 0.004% (bus-synmt); d(X/R) 0.0037 (bus-indmt); dMF 0.0044 (bus-synmt)",
+      "tolerance_summary": "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [momentary comparison]",
+      "rows": [
+        {
+          "element": "bus-indmt",
+          "quantity": "symm_ka",
+          "voltengine_value": 17.881342022307315,
+          "reference_value": 17.882,
+          "abs_delta": 0.0006579776926862735,
+          "rel_delta": 3.679553141070761e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-indmt",
+          "quantity": "xr",
+          "voltengine_value": 14.916332707088985,
+          "reference_value": 14.92,
+          "abs_delta": 0.0036672929110146413,
+          "rel_delta": 0.00024579711199830036,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-indmt",
+          "quantity": "mf",
+          "voltengine_value": 1.018176935337171,
+          "reference_value": 1.021,
+          "abs_delta": 0.002823064662828889,
+          "rel_delta": 0.0027649996697638487,
+          "tolerance": 0.01,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-synmt",
+          "quantity": "symm_ka",
+          "voltengine_value": 14.994372177397535,
+          "reference_value": 14.995,
+          "abs_delta": 0.0006278226024640787,
+          "rel_delta": 4.18687964297485e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-synmt",
+          "quantity": "xr",
+          "voltengine_value": 14.439298469422415,
+          "reference_value": 14.44,
+          "abs_delta": 0.0007015305775848191,
+          "rel_delta": 4.858244997124786e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-synmt",
+          "quantity": "mf",
+          "voltengine_value": 1.0135573263929853,
+          "reference_value": 1.018,
+          "abs_delta": 0.004442673607014669,
+          "rel_delta": 0.004364119456792406,
+          "tolerance": 0.01,
+          "tolerance_kind": "abs",
+          "passed": true
+        },
+        {
+          "element": "bus-utility",
+          "quantity": "symm_ka",
+          "voltengine_value": 22.062541903508123,
+          "reference_value": 22.063,
+          "abs_delta": 0.0004580964918758923,
+          "rel_delta": 2.0763109816248574e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-utility",
+          "quantity": "xr",
+          "voltengine_value": 15.901082778141545,
+          "reference_value": 15.9,
+          "abs_delta": 0.0010827781415443383,
+          "rel_delta": 6.80992541851785e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-utility",
+          "quantity": "mf",
+          "voltengine_value": 1.0264557211936103,
+          "reference_value": 1.028,
+          "abs_delta": 0.0015442788063897428,
+          "rel_delta": 0.0015022167377332129,
+          "tolerance": 0.01,
+          "tolerance_kind": "abs",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=on): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid.",
+        "input_kind": "raw",
+        "sbase_mva": 100.0,
+        "ansi_options": {
+          "activity": "ANSI (ansi_3)",
+          "generator_reactance": "subtransient",
+          "decrement": "local (ac+dc, tables 1-2)",
+          "basis": "total",
+          "contact_parting_s": 0.05,
+          "prefault_pu": 1.0,
+          "r_from_x_divisors": [
+            40.0,
+            80.0,
+            40.0,
+            80.0
+          ],
+          "report": "R and X considered (option 4 = 5)"
+        },
+        "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+        "date": "2026-12-15"
+      }
+    },
+    {
+      "case_id": "ansi_30cycle_delayed",
+      "title": "ANSI 30-cycle delayed network vs PSS/E transient reactance",
+      "study": "short_circuit_ansi",
+      "reference_source": "PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted).",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 6,
+      "worst_summary": "max I |rel| 0.003% (bus-mv); d(X/R) 0.0046 (bus-lv)",
+      "tolerance_summary": "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [delayed comparison]",
+      "rows": [
+        {
+          "element": "bus-hv",
+          "quantity": "delayed_sym_ka",
+          "voltengine_value": 10.418853907302632,
+          "reference_value": 10.419,
+          "abs_delta": 0.00014609269736887143,
+          "rel_delta": 1.4021758073603169e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-hv",
+          "quantity": "delayed_xr",
+          "voltengine_value": 21.588292880747975,
+          "reference_value": 21.59,
+          "abs_delta": 0.0017071192520248246,
+          "rel_delta": 7.906990514241893e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "delayed_sym_ka",
+          "voltengine_value": 24.037923814240152,
+          "reference_value": 24.038,
+          "abs_delta": 7.618575984835729e-05,
+          "rel_delta": 3.1693884619501326e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-lv",
+          "quantity": "delayed_xr",
+          "voltengine_value": 30.534648801890643,
+          "reference_value": 30.53,
+          "abs_delta": 0.004648801890642318,
+          "rel_delta": 0.0001522699603878912,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "delayed_sym_ka",
+          "voltengine_value": 15.10452091945641,
+          "reference_value": 15.105,
+          "abs_delta": 0.0004790805435899159,
+          "rel_delta": 3.171668610327149e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-mv",
+          "quantity": "delayed_xr",
+          "voltengine_value": 54.41901667567692,
+          "reference_value": 54.42,
+          "abs_delta": 0.0009833243230801259,
+          "rel_delta": 1.8069171684677064e-05,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "IEEE C37.010 (3ph, e_over_z, total basis, CPT=30 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed."
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "PSS/E Xplore",
+        "version": "36.7.1",
+        "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted).",
+        "input_kind": "raw",
+        "sbase_mva": 100.0,
+        "ansi_options": {
+          "activity": "ANSI (ansi_3)",
+          "generator_reactance": "transient",
+          "decrement": "local (ac+dc, tables 1-2)",
+          "basis": "total",
+          "contact_parting_s": 0.5,
+          "prefault_pu": 1.0,
+          "r_from_x_divisors": [
+            40.0,
+            80.0,
+            40.0,
+            80.0
+          ],
+          "report": "R and X considered (option 4 = 5)"
+        },
+        "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+        "date": "2026-12-15"
       }
     }
   ],

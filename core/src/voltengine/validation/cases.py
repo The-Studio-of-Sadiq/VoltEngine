@@ -296,6 +296,96 @@ def load_tr60909_4_grid():
     })
 
 
+def _ansi_3w_transformer() -> dict:
+    return {
+        "id": "t3", "hv_bus": "bus-hv", "mv_bus": "bus-mv", "lv_bus": "bus-lv",
+        "sn_hv_mva": 50.0, "sn_mv_mva": 30.0, "sn_lv_mva": 20.0,
+        "vn_hv_kv": 115.0, "vn_mv_kv": 13.8, "vn_lv_kv": 4.16,
+        "vk_hv_percent": 10.0, "vk_mv_percent": 8.0, "vk_lv_percent": 12.0,
+        "vkr_hv_percent": 0.4, "vkr_mv_percent": 0.3, "vkr_lv_percent": 0.5,
+    }
+
+
+def load_ansi_3w_grid():
+    """Three-winding transformer ANSI grid: utility -> 3W trafo (115/13.8/4.16 kV, 60 Hz)."""
+    from voltengine.cgm.models import VoltGrid
+
+    return VoltGrid.model_validate({
+        "schema_version": "1.1", "id": "ansi-3w", "frequency_hz": 60, "sn_mva": 100.0,
+        "buses": [
+            {"id": "bus-hv", "vn_kv": 115.0},
+            {"id": "bus-mv", "vn_kv": 13.8},
+            {"id": "bus-lv", "vn_kv": 4.16},
+        ],
+        "external_grids": [{
+            "id": "u", "bus": "bus-hv", "s_sc_max_mva": 2000.0, "s_sc_min_mva": 2000.0,
+            "rx_max": 0.05, "rx_min": 0.05, "x0x_max": 1.0, "r0x0_max": 0.1,
+        }],
+        "transformers3w": [_ansi_3w_transformer()],
+    })
+
+
+def load_ansi_motor_grid():
+    """Motor ANSI grid (all 13.8 kV, 60 Hz): utility + 1500 hp induction motor
+    + synchronous motor, the latter two on separate buses joined by lines."""
+    from voltengine.cgm.models import VoltGrid
+
+    def line(ident, from_bus, to_bus):
+        return {
+            "id": ident, "from_bus": from_bus, "to_bus": to_bus, "length_km": 1.0,
+            "r_ohm_per_km": 0.009522, "x_ohm_per_km": 0.095220, "c_nf_per_km": 0.0,
+            "max_i_ka": 1.0, "r0_ohm_per_km": 0.009522, "x0_ohm_per_km": 0.095220,
+            "c0_nf_per_km": 0.0,
+        }
+
+    return VoltGrid.model_validate({
+        "schema_version": "1.1", "id": "ansi-motors", "frequency_hz": 60, "sn_mva": 100.0,
+        "buses": [
+            {"id": "bus-utility", "vn_kv": 13.8},
+            {"id": "bus-indmt", "vn_kv": 13.8},
+            {"id": "bus-synmt", "vn_kv": 13.8},
+        ],
+        "external_grids": [{
+            "id": "u", "bus": "bus-utility", "s_sc_max_mva": 500.0, "s_sc_min_mva": 500.0,
+            "rx_max": 1.0 / 15.0, "rx_min": 1.0 / 15.0, "x0x_max": 1.0, "r0x0_max": 0.1,
+        }],
+        "lines": [
+            line("l1", "bus-utility", "bus-indmt"),
+            line("l2", "bus-indmt", "bus-synmt"),
+        ],
+        "motors": [
+            {"id": "m-ind", "bus": "bus-indmt", "pn_mech_mw": 1.119, "vn_kv": 13.8,
+             "cos_phi": 0.9, "efficiency_percent": 95.0, "lrc_pu": 6.0, "rx": 0.05},
+            {"id": "m-syn", "bus": "bus-synmt", "kind": "synchronous", "pn_mech_mw": 3.42,
+             "vn_kv": 13.8, "cos_phi": 0.9, "efficiency_percent": 95.0, "xdss_pu": 0.2, "rx": 0.025},
+        ],
+    })
+
+
+def load_ansi_30cycle_grid():
+    """30-cycle (delayed network) grid: 3W trafo + synchronous generator at MV
+    with distinct X''d (0.15) and X'd (0.25)."""
+    from voltengine.cgm.models import VoltGrid
+
+    return VoltGrid.model_validate({
+        "schema_version": "1.1", "id": "ansi-30cycle", "frequency_hz": 60, "sn_mva": 100.0,
+        "buses": [
+            {"id": "bus-hv", "vn_kv": 115.0},
+            {"id": "bus-mv", "vn_kv": 13.8},
+            {"id": "bus-lv", "vn_kv": 4.16},
+        ],
+        "external_grids": [{
+            "id": "u", "bus": "bus-hv", "s_sc_max_mva": 2000.0, "s_sc_min_mva": 2000.0,
+            "rx_max": 0.05, "rx_min": 0.05, "x0x_max": 1.0, "r0x0_max": 0.1,
+        }],
+        "transformers3w": [_ansi_3w_transformer()],
+        "generators": [{
+            "id": "g", "bus": "bus-mv", "p_mw": 10.0, "sn_mva": 25.0, "vn_kv": 13.8,
+            "xdss_pu": 0.15, "xdp_pu": 0.25, "rdss_ohm": 0.014283, "cos_phi": 0.9,
+        }],
+    })
+
+
 _LF_TOLERANCES = {"vm_pu": {"abs": 1e-3}, "va_degree": {"abs": 0.05}}
 _SC_TOLERANCES = {"ikss_ka": {"rel": 0.02}}
 _ANSI_TOLERANCES = {
@@ -743,6 +833,78 @@ CASES: tuple[ValidationCase, ...] = (
         compared_quantities=("ikss_ka",),
         tolerances={"ikss_ka": {"rel": 0.005}},
         extra={"fault": "2ph", "allow_extra_buses": True},
+    ),
+    ValidationCase(
+        id="ansi_3w_3ph",
+        title="Three-winding transformer ANSI C37.010 3ph SC",
+        study="short_circuit_ansi",
+        grid_factory=load_ansi_3w_grid,
+        reference_file=REFERENCES_DIR / "ansi_3w_3ph.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; "
+            "3W star-point model check at all three windings (115/13.8/4.16 kV)"
+        ),
+        compared_quantities=("symm_ka", "xr", "mf", "asym_ka"),
+        tolerances=_ANSI_TOLERANCES,
+        psse_source_kind="raw_export",
+        extra={**_ANSI_PSSE_SETTINGS, "psse_no_flat": True},
+    ),
+    ValidationCase(
+        id="ansi_motors_momentary",
+        title="ANSI motors (induction + synchronous) momentary duty vs PSS/E",
+        study="short_circuit_ansi",
+        grid_factory=load_ansi_motor_grid,
+        reference_file=REFERENCES_DIR / "ansi_motors_momentary.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine "
+            "(1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm "
+            "uses the 1.0xX'' (first-cycle) motor network, so this case compares "
+            "VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's "
+            "interrupting network applies the C37.010 bracket multipliers (1.5x here), "
+            "a documented convention difference of 1.7-2.8% on this grid."
+        ),
+        compared_quantities=("symm_ka", "xr", "mf"),
+        tolerances={**_ANSI_TOLERANCES, "mf": {"abs": 0.01}},
+        psse_source_kind="raw_export",
+        extra={**_ANSI_PSSE_SETTINGS, "include_motors": True, "compare": "momentary"},
+        known_diagnosis=(
+            "If this case fails on symm/XR, check the CIMIND/SEQ motor export "
+            "(ILR2IR=LRC, RTOX=rx) before the solver brackets."
+        ),
+    ),
+    ValidationCase(
+        id="ansi_30cycle_delayed",
+        title="ANSI 30-cycle delayed network vs PSS/E transient reactance",
+        study="short_circuit_ansi",
+        grid_factory=load_ansi_30cycle_grid,
+        reference_file=REFERENCES_DIR / "ansi_30cycle_delayed.json",
+        reference_source=(
+            "PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on "
+            "RAW+SEQ exported from the same grid with generator X'd written into SEQ "
+            "ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of "
+            "OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d "
+            "is its equivalent of VoltEngine's delayed network (generators at X'd, "
+            "motors omitted)."
+        ),
+        compared_quantities=("delayed_sym_ka", "delayed_xr"),
+        tolerances={
+            **_ANSI_TOLERANCES,
+            "delayed_sym_ka": {"rel": 0.005},
+            "delayed_xr": {"abs": 0.02, "rel": 0.005},
+        },
+        psse_source_kind="raw_export",
+        extra={
+            **_ANSI_PSSE_SETTINGS,
+            "compare": "delayed",
+            "contact_parting_s": 0.5,
+            "psse_no_flat": True,
+            "psse_ansi_reactance": "transient",
+        },
+        known_diagnosis=(
+            "If this case fails, check that SEQ carries X'd in ZXPPDV "
+            "(transient_machine_reactance=True in build_references.prepare) and that "
+            "the PSS/E run used OPTIONS(1)=transient (meta ansi_options.reactance)."
+        ),
     ),
 )
 

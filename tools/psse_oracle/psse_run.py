@@ -67,6 +67,7 @@ def main() -> int:
     parser.add_argument("--ansi", default=None, help="Optional path to write ANSI C37.010 (activity ANSI) JSON")
     parser.add_argument("--ansi-cpt", type=float, default=0.05, help="ANSI contact parting time in seconds (default 0.05 = 3 cycles at 60 Hz)")
     parser.add_argument("--ansi-decrement", choices=("local", "remote"), default="local", help="local = ac+dc decrement (ANSI tables 1-2); remote = dc only (table 3)")
+    parser.add_argument("--ansi-reactance", choices=("subtransient", "transient", "synchronous"), default="subtransient", help="Machine reactance set for ANSI (OPTIONS(1)): subtransient X''d, transient X'd, synchronous Xd")
     parser.add_argument("--ansi-basis", choices=("total", "symmetrical"), default="total", help="Breaker rating basis")
     parser.add_argument("--no-flat", action="store_true", help="Start FNSL from the RAW bus voltages/angles instead of a flat start (needed across large three-winding phase shifts)")
     parser.add_argument("--sid", type=int, default=2400, help="psseinit max-bus sid (default 2400)")
@@ -206,7 +207,7 @@ def main() -> int:
             os.remove(rpt)
         bus_list = [int(n) for n in numbers[0]]
         nb = len(bus_list)
-        options = [0, 1, 1 if args.ansi_decrement == "local" else 0, 5, 1 if args.ansi_basis == "symmetrical" else 0]
+        options = [0, {"subtransient": 0, "transient": 1, "synchronous": 2}[args.ansi_reactance], 1 if args.ansi_decrement == "local" else 0, 5, 1 if args.ansi_basis == "symmetrical" else 0]
         values = [40.0, 80.0, 40.0, 80.0]
         psspy.report_output(2, rpt, [0, 0])
         ierr = psspy.ansi_3(options, values, nb, bus_list, [0] * nb, [1.0] * nb, [args.ansi_cpt] * nb, "")
@@ -256,7 +257,7 @@ def main() -> int:
             "sbase_mva": float(psspy.sysmva()),
             "ansi_options": {
                 "activity": "ANSI (ansi_3)",
-                "generator_reactance": "subtransient",
+                "generator_reactance": args.ansi_reactance,
                 "decrement": "local (ac+dc, tables 1-2)" if args.ansi_decrement == "local" else "remote (dc only, table 3)",
                 "basis": args.ansi_basis,
                 "contact_parting_s": args.ansi_cpt,

@@ -1,0 +1,78 @@
+{
+  "case_id": "ansi_30cycle_delayed",
+  "study": "short_circuit_ansi",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted).",
+    "input_kind": "raw",
+    "sbase_mva": 100.0,
+    "ansi_options": {
+      "activity": "ANSI (ansi_3)",
+      "generator_reactance": "transient",
+      "decrement": "local (ac+dc, tables 1-2)",
+      "basis": "total",
+      "contact_parting_s": 0.5,
+      "prefault_pu": 1.0,
+      "r_from_x_divisors": [
+        40.0,
+        80.0,
+        40.0,
+        80.0
+      ],
+      "report": "R and X considered (option 4 = 5)"
+    },
+    "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+    "date": "2026-12-15"
+  },
+  "buses": {
+    "bus-hv": {
+      "base_kv": 115.0,
+      "flt_mva": 2075.3,
+      "symm_ka": 10.419,
+      "asym_ka": 10.419,
+      "xr": 21.59,
+      "mf": 1.0,
+      "lg_symm_ka": 10.28,
+      "lg_asym_ka": 10.39,
+      "lg_xr": 15.47,
+      "lg_mf": 1.011,
+      "rpos_pu": 0.0022,
+      "xpos_pu": 0.0481,
+      "delayed_sym_ka": 10.419,
+      "delayed_xr": 21.59
+    },
+    "bus-lv": {
+      "base_kv": 4.159999847412109,
+      "flt_mva": 173.2,
+      "symm_ka": 24.038,
+      "asym_ka": 25.064,
+      "xr": 30.53,
+      "mf": 1.043,
+      "lg_symm_ka": 0.0,
+      "lg_asym_ka": 0.0,
+      "lg_xr": 1.0,
+      "lg_mf": 1.0,
+      "rpos_pu": 0.0189,
+      "xpos_pu": 0.5771,
+      "delayed_sym_ka": 24.038,
+      "delayed_xr": 30.53
+    },
+    "bus-mv": {
+      "base_kv": 13.800000190734863,
+      "flt_mva": 361.0,
+      "symm_ka": 15.105,
+      "asym_ka": 17.419,
+      "xr": 54.42,
+      "mf": 1.153,
+      "lg_symm_ka": 0.0,
+      "lg_asym_ka": 0.0,
+      "lg_xr": 1.0,
+      "lg_mf": 1.0,
+      "rpos_pu": 0.0051,
+      "xpos_pu": 0.2769,
+      "delayed_sym_ka": 15.105,
+      "delayed_xr": 54.42
+    }
+  }
+}

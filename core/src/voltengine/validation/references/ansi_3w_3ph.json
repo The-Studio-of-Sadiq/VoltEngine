@@ -1,0 +1,72 @@
+{
+  "case_id": "ansi_3w_3ph",
+  "study": "short_circuit_ansi",
+  "provenance": {
+    "tool": "PSS/E Xplore",
+    "version": "36.7.1",
+    "source": "PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV)",
+    "input_kind": "raw",
+    "sbase_mva": 100.0,
+    "ansi_options": {
+      "activity": "ANSI (ansi_3)",
+      "generator_reactance": "subtransient",
+      "decrement": "local (ac+dc, tables 1-2)",
+      "basis": "total",
+      "contact_parting_s": 0.05,
+      "prefault_pu": 1.0,
+      "r_from_x_divisors": [
+        40.0,
+        80.0,
+        40.0,
+        80.0
+      ],
+      "report": "R and X considered (option 4 = 5)"
+    },
+    "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
+    "date": "2026-12-15"
+  },
+  "buses": {
+    "bus-hv": {
+      "base_kv": 115.0,
+      "flt_mva": 2000.0,
+      "symm_ka": 10.041,
+      "asym_ka": 10.621,
+      "xr": 20.0,
+      "mf": 1.058,
+      "lg_symm_ka": 10.031,
+      "lg_asym_ka": 10.809,
+      "lg_xr": 15.0,
+      "lg_mf": 1.077,
+      "rpos_pu": 0.0025,
+      "xpos_pu": 0.0499
+    },
+    "bus-lv": {
+      "base_kv": 4.159999847412109,
+      "flt_mva": 153.8,
+      "symm_ka": 21.352,
+      "asym_ka": 23.143,
+      "xr": 23.62,
+      "mf": 1.084,
+      "lg_symm_ka": 0.0,
+      "lg_asym_ka": 0.0,
+      "lg_xr": 1.0,
+      "lg_mf": 1.0,
+      "rpos_pu": 0.0275,
+      "xpos_pu": 0.6494
+    },
+    "bus-mv": {
+      "base_kv": 13.800000190734863,
+      "flt_mva": 260.9,
+      "symm_ka": 10.914,
+      "asym_ka": 11.875,
+      "xr": 24.19,
+      "mf": 1.088,
+      "lg_symm_ka": 0.0,
+      "lg_asym_ka": 0.0,
+      "lg_xr": 1.0,
+      "lg_mf": 1.0,
+      "rpos_pu": 0.0158,
+      "xpos_pu": 0.383
+    }
+  }
+}

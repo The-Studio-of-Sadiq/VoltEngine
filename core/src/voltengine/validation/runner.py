@@ -398,6 +398,9 @@ def _run_short_circuit_ansi_case(case: ValidationCase) -> CaseResult:
     from voltengine.solvers.ansi_c37010 import run_c37010_short_circuit
 
     tol_summary = "symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003"
+    compare_mode = str(case.extra.get("compare", "interrupting"))
+    if compare_mode != "interrupting":
+        tol_summary += f" [{compare_mode} comparison]"
     if case.reference_file is None or not case.reference_file.is_file():
         return CaseResult(
             case_id=case.id,
@@ -469,6 +472,24 @@ def _run_short_circuit_ansi_case(case: ValidationCase) -> CaseResult:
         xr_key = f"{prefix}xr"
         mf_key = f"{prefix}mf"
         asym_key = f"{prefix}asym_ka"
+        if compare_mode == "delayed":
+            # 30-cycle (delayed) network vs PSS/E transient-reactance run:
+            # reference keys are delayed_sym_ka / delayed_xr.
+            if r_data.get("delayed_sym_ka") is None or ve.delayed_sym_ka is None:
+                continue
+            tol_dsym = float(case.tolerances.get("delayed_sym_ka", {}).get("rel", tol_symm))
+            dxr_tol = case.tolerances.get("delayed_xr", case.tolerances.get(f"{prefix}xr", {}))
+            tol_dxr_abs = float(dxr_tol.get("abs", tol_xr_abs))
+            tol_dxr_rel = float(dxr_tol.get("rel", tol_xr_rel))
+            ref_dxr = abs(float(r_data["delayed_xr"]))
+            rows.append(_make_row(bus_id, "delayed_sym_ka", ve.delayed_sym_ka,
+                                  float(r_data["delayed_sym_ka"]), tol_dsym, "rel"))
+            if tol_dxr_rel * abs(ref_dxr) > tol_dxr_abs:
+                rows.append(_make_row(bus_id, "delayed_xr", ve.delayed_xr, ref_dxr, tol_dxr_rel, "rel"))
+            else:
+                rows.append(_make_row(bus_id, "delayed_xr", ve.delayed_xr, ref_dxr, tol_dxr_abs, "abs"))
+            continue
+
         if r_data.get(symm_key) is None:
             continue
 
@@ -476,6 +497,17 @@ def _run_short_circuit_ansi_case(case: ValidationCase) -> CaseResult:
         ref_asym = float(r_data[asym_key])
         ref_xr = abs(float(r_data[xr_key]))
         ref_mf = float(r_data[mf_key])
+
+        if compare_mode == "momentary":
+            # PSS/E ansi_3 interrupting symm uses the first-cycle (1.0xX'')
+            # motor network; compare VoltEngine momentary duty + MF.
+            rows.append(_make_row(bus_id, symm_key, ve.momentary_sym_ka, ref_symm, tol_symm, "rel"))
+            if tol_xr_rel * abs(ref_xr) > tol_xr_abs:
+                rows.append(_make_row(bus_id, xr_key, ve.momentary_xr, ref_xr, tol_xr_rel, "rel"))
+            else:
+                rows.append(_make_row(bus_id, xr_key, ve.momentary_xr, ref_xr, tol_xr_abs, "abs"))
+            rows.append(_make_row(bus_id, mf_key, ve.multiplying_factor, ref_mf, tol_mf, "abs"))
+            continue
 
         if fault == "1ph" and ref_symm <= 0.005:
             # Ungrounded zero-sequence islands (or delta LV windings with ZRG=9999 ~ 1 A leakage in PSS/E).
@@ -500,9 +532,11 @@ def _run_short_circuit_ansi_case(case: ValidationCase) -> CaseResult:
         rows.append(_make_row(bus_id, asym_key, ve.interrupting_asym_ka, ref_asym, tol_asym, "rel"))
 
     cur_rel_rows = [
-        r for r in rows if r.quantity in (f"{prefix}symm_ka", f"{prefix}asym_ka") and r.tolerance_kind == "rel"
+        r for r in rows
+        if r.quantity in (f"{prefix}symm_ka", f"{prefix}asym_ka", "delayed_sym_ka")
+        and r.tolerance_kind == "rel"
     ]
-    xr_rows = [r for r in rows if r.quantity == f"{prefix}xr"]
+    xr_rows = [r for r in rows if r.quantity in (f"{prefix}xr", "delayed_xr")]
     mf_rows = [r for r in rows if r.quantity == f"{prefix}mf"]
     floor_rows = [r for r in rows if r.tolerance_kind == "abs-floor"]
 

@@ -21,9 +21,13 @@ Known conversions / losses (each reported in the returned notes list):
   (``NOMV1=vn_hv_kv``, ``NOMV2=vn_lv_kv``) and tap-adjusted ``WINDV1``/
   ``WINDV2`` in kV so both rated-voltage mismatches vs bus BASKV and
   per-unit impedance bases round-trip cleanly and match PSS/E ``tpunty=0``.
-- Zero-sequence data, load models (motor/lighting kinds), switchgear and
-  the external-grid short-circuit strength (beyond MBASE at a slack bus
-  with a generator record) are not represented in this format.
+- Zero-sequence data, switchgear and the external-grid short-circuit
+  strength (beyond MBASE at a slack bus with a generator record) are not
+  represented in RAW (zero sequence lives in the paired SEQ file).
+- Motors: induction motors export as CIMIND records (operating point from
+  pn/efficiency/cos_phi, locked-rotor impedance split across stator/rotor
+  leakage branches); synchronous motors export as generator records with
+  negative PG/QG.
 - Generator QG exports as 0 unless solved load-flow results are attached
   to the grid; PSS(R)E re-solves reactive dispatch itself.
 
@@ -33,8 +37,11 @@ Sequence export mapping (pandapower 3.5.6 IEC 60909 -> PSS/E SEQ v36):
 |---|---|---|
 | line r0/x0/c0 | branch zero-sequence (R0, X0, B0) | Convert ohms and shunt susceptance to system pu; missing fields fall back as pandapower does (r0/x0 from positive sequence, c0 from c1). |
 | transformer vk0/vkr0 + vector_group | transformer zero-sequence winding record | Encode grounded-wye/delta blocking from the two clock-letter connections; impedance is vk0/vkr0 on transformer MVA base. |
+| three-winding transformer vk0/vkr0 pairs (else vk pairs) | 3W zero-sequence transformer record | Star-equivalent branches Z01/Z02/Z03 on system base (CZ0=CZG=1); three-digit CC per winding (2 earthed star, 1 series star, 4 delta/open, mirroring pandapower). |
 | external-grid x0x_max/r0x0_max | zero-sequence source bus record | Z0 magnitude is X0/X1 times positive-sequence source magnitude; R0/X0 = r0x0_max. |
-| synchronous generator xdss_pu/rdss_ohm | generator Z2 record | pandapower stamps this impedance in the sequence source model; SEQ Z2 is converted from the generator MVA base to system base. For Z0, pandapower stamps a fixed 1000+j1000 pu shunt rather than a physical generator zero-sequence model. |
+| synchronous generator xdss_pu/rdss_ohm (+xdp_pu) | generator Z2 record | pandapower stamps this impedance in the sequence source model; SEQ Z2 is converted from the generator MVA base to system base; ZXPDV carries xdp_pu when set (PSS/E transient-reactance ANSI mode). For Z0, pandapower stamps a fixed 1000+j1000 pu shunt rather than a physical generator zero-sequence model. |
+| induction motor lrc_pu/rx | induction machine record | SEQ ILR2IR = lrc_pu, RTOX = rx (R/X); this record, not the RAW CIMIND detail, drives PSS/E fault contribution. |
+| synchronous motor xdss_pu/rx | generator Z2 record | As synchronous generator, exported as a negative-output machine. |
 | loads, inverter sources, storage, shunts, switches | none | pandapower IEC SC sequence-network builder does not include these as sequence sources; closed connectivity is reflected by RAW topology. |
 
 PSS/E SEQ dialect details for winding grounding and source impedances are emitted
@@ -130,6 +137,107 @@ def _shift_start_angles(grid: VoltGrid, roots: dict[str, float]) -> dict[str, fl
     return ang
 
 
+def _induction_rx(motor, vn_kv: float) -> float:
+    """Locked-rotor R/X ratio for an induction motor (mirrors the pandapower
+    bridge default ``_iec_motor_rx``): explicit ``motor.rx`` wins, else the
+    IEC 60909 size/voltage defaults."""
+    if motor.rx is not None:
+        return float(motor.rx)
+    if vn_kv <= 1.0:
+        return 0.42
+    poles = int(motor.poles) if motor.poles else 4
+    pole_pairs = max(poles // 2, 1)
+    mw_per_pair = float(motor.pn_mech_mw) / pole_pairs
+    return 0.10 if mw_per_pair >= 1.0 else 0.15
+
+
+def _motor_operating_point(motor) -> tuple[float, float, float]:
+    """(electrical input MW, input Mvar, rated MVA) for a Motor element."""
+    eff = max(float(motor.efficiency_percent) / 100.0, 1e-6)
+    cos_phi = min(max(float(motor.cos_phi), 1e-6), 1.0)
+    loading = float(motor.loading_percent or 100.0) / 100.0
+    p_in = float(motor.pn_mech_mw) * loading / eff
+    q_in = p_in * math.tan(math.acos(cos_phi))
+    s_rated = float(motor.pn_mech_mw) / eff / cos_phi
+    return p_in, q_in, s_rated
+
+
+def _zero_seq_cc_3w(vector_group: str) -> int:
+    """PSS/E three-digit zero-sequence connection code for a 3W transformer.
+
+    One digit per winding (HV, MV, LV), following the per-winding two-winding
+    codes against the zero-sequence star point, mirroring pandapower's model
+    (and PSS/E's own IEC TR 60909 test-network SEQ): 2 = earthed star
+    (ground path at the winding bus), 1 = star with series path to the star
+    point only, 4 = delta or otherwise open in zero sequence.
+    """
+    tokens = re.findall(r"YN|yn|ZN|zn|Y|y|Z|z|D|d", re.sub(r"\d+", "", vector_group or ""))
+    digits = []
+    for tok in tokens[:3]:
+        if tok in ("YN", "yn", "ZN", "zn"):
+            digits.append(2)
+        elif tok in ("D", "d"):
+            digits.append(4)
+        else:
+            digits.append(1)
+    while len(digits) < 3:
+        digits.append(4)
+    return digits[0] * 100 + digits[1] * 10 + digits[2]
+
+
+# RAW section chain emitted when the grid has induction motors: PSS/E reads
+# INDUCTION MACHINE DATA only in its standard position (after GNE DATA), so
+# the intervening sections are terminated empty, as in PSS/E's own files.
+_RAW_TAIL_TO_INDUCTION = [
+    "@! I,   ISW,    PDES,     PTOL,    'ARNAME'",
+    "0 / END OF AREA DATA, BEGIN TWO-TERMINAL DC DATA",
+    "@!  'NAME',   MDC,    RDC,     SETVL,    VSCHD,    VCMOD,    RCOMP,   DELTI,METER   DCVMIN,CCCITMX,CCCACC",
+    "@! IPR,NBR,  ANMXR,  ANMNR,   RCR,    XCR,   EBASR,  TRR,    TAPR,   TMXR,   TMNR,   STPR,    ICR,NDR,   IFR,   ITR,'IDR', XCAPR",
+    "@! IPI,NBI,  ANMXI,  ANMNI,   RCI,    XCI,   EBASI,  TRI,    TAPI,   TMXI,   TMNI,   STPI,    ICI,NDI,   IFI,   ITI,'IDI', XCAPI",
+    "0 / END OF TWO-TERMINAL DC DATA, BEGIN VSC DC LINE DATA",
+    "@!  'NAME',   MDC,  RDC,   O1,  F1,    O2,  F2,    O3,  F3,    O4,  F4",
+    "@!IBUS,TYPE,MODE,  DCSET,  ACSET,  ALOSS,  BLOSS,MINLOSS,  SMAX,   IMAX,   PWF,     MAXQ,   MINQ, VSREG,NREG, RMPCT",
+    "0 / END OF VSC DC LINE DATA, BEGIN IMPEDANCE CORRECTION DATA",
+    "@!I,  T1,   Re(F1), Im(F1),   T2,   Re(F2), Im(F2),   T3,   Re(F3), Im(F3),   T4,   Re(F4), Im(F4),   T5,   Re(F5), Im(F5),   T6,   Re(F6), Im(F6)",
+    "@!    T7,   Re(F7), Im(F7),   T8,   Re(F8), Im(F8),   T9,   Re(F9), Im(F9),   T10, Re(F10),Im(F10),   T11, Re(F11),Im(F11),   T12, Re(F12),Im(F12)",
+    "@!      ...",
+    "0 / END OF IMPEDANCE CORRECTION DATA, BEGIN MULTI-TERMINAL DC DATA",
+    "@!  'NAME',    NCONV,NDCBS,NDCLN,  MDC, VCONV,   VCMOD, VCONVN",
+    "@! IB, N,  ANGMX,  ANGMN,   RC,     XC,     EBAS,   TR,    TAP,    TMXR,   TMNR,   TSTP,   SETVL,   DCPF,  MARG,CNVCOD",
+    "@!IDC, IB,AREA,ZONE,   'DCNAME',  IDC2, RGRND,OWNER",
+    "@!IDC,JDC,'DCCKT',MET,  RDC,      LDC",
+    "0 / END OF MULTI-TERMINAL DC DATA, BEGIN MULTI-SECTION LINE DATA",
+    "@!   I,     J,'ID',MET,DUM1,  DUM2,  DUM3,  DUM4,  DUM5,  DUM6,  DUM7,  DUM8,  DUM9",
+    "0 / END OF MULTI-SECTION LINE DATA, BEGIN ZONE DATA",
+    "@! I,   'ZONAME'",
+    "0 / END OF ZONE DATA, BEGIN INTER-AREA TRANSFER DATA",
+    "@!ARFROM,ARTO,'TRID',PTRAN",
+    "0 / END OF INTER-AREA TRANSFER DATA, BEGIN OWNER DATA",
+    "@! I,   'OWNAME'",
+    "0 / END OF OWNER DATA, BEGIN FACTS DEVICE DATA",
+    "@!  'NAME',         I,     J,MODE,PDES,   QDES,  VSET,   SHMX,   TRMX,   VTMN,   VTMX,   VSMX,    IMX,   LINX,   RMPCT,OWNER,  SET1,    SET2,VSREF, FCREG,NREG,   'MNAME'",
+    "0 / END OF FACTS DEVICE DATA, BEGIN SWITCHED SHUNT DATA",
+    "@!   I,'ID',MODSW,ADJM,ST, VSWHI,  VSWLO, SWREG,NREG, RMPCT,   'RMIDNT',     BINIT,               'N A M E'                  ,S1,N1,    B1, S2,N2,    B2, S3,N3,    B3, S4,N4,    B4, S5,N5,    B5, S6,N6,    B6, S7,N7,    B7, S8,N8,    B8",
+    "0 / END OF SWITCHED SHUNT DATA, BEGIN GNE DATA",
+    "@!  'NAME',        'MODEL',     NTERM,BUS1...BUSNTERM,NREAL,NINTG,NCHAR",
+    "@!ST,OWNER,NMETR",
+    "@! REAL1...REAL(MIN(10,NREAL))",
+    "@! INTG1...INTG(MIN(10,NINTG))",
+    "@! CHAR1...CHAR(MIN(10,NCHAR))",
+    "0 / END OF GNE DATA, BEGIN INDUCTION MACHINE DATA",
+]
+_RAW_TAIL_AFTER_INDUCTION = [
+    "0 / END OF INDUCTION MACHINE DATA, BEGIN LOAD TYPE DATA",
+    "@! 'NAME', 'DESCRIPTION'",
+    "0 / END OF LOAD TYPE DATA, BEGIN INTERFACE DATA",
+    "@! '               NAME                  ',   I,TYPE,RATMAX1, RATMAX2, RATMAX3, RATMAX4, RATMAX5, RATMAX6 ,RATMAX7, RATMAX8, RATMAX9, RATMAX10,RATMAX11,RATMAX12,RATMIN1, RATMIN2, RATMIN3, RATMIN4, RATMIN5, RATMIN6 ,RATMIN7, RATMIN8, RATMIN9, RATMIN10,RATMIN11,RATMIN12",
+    "0 / END OF INTERFACE DATA, BEGIN INTERFACE ELEMENT DATA",
+    "@!                        'NAME'           TYPE,  IBUS,   JBUS,   KBUS, 'DEVNAMEID',DIRECTION, METER, WF",
+    "0 / END OF INTERFACE ELEMENT DATA, BEGIN SUBSTATION DATA",
+    "0 / END OF SUBSTATION DATA",
+]
+
+
 def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     """Export ``grid`` as PSS(R)E RAW v36 text; returns (text, notes)."""
     notes: list[str] = []
@@ -188,7 +296,9 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         number = numbers[bus.id]
         if bus.id in slack_buses:
             ide = 3
-        elif any(g.in_service for g in gens_by_bus.get(bus.id, [])):
+        elif any(g.in_service for g in gens_by_bus.get(bus.id, [])) or any(
+            m.in_service for m in grid.motors if m.bus == bus.id and m.kind == "synchronous"
+        ):
             ide = 2
         else:
             ide = 1
@@ -309,6 +419,34 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             f"1,  100.0,{pt:10.3f},     0.000,0,"
             f" 11,0.6667,   1,0.3333"
         )
+    for motor in grid.motors:
+        if motor.kind != "synchronous":
+            continue
+        p_in, q_in, s_rated = _motor_operating_point(motor)
+        if motor.xdss_pu is not None:
+            zx = float(motor.xdss_pu)
+            if motor.rx is not None:
+                rx_ratio = float(motor.rx)
+            else:
+                vn_m = float(motor.vn_kv) if motor.vn_kv is not None else bus_by_id[motor.bus].vn_kv
+                rx_ratio = 0.15 if vn_m <= 1.0 else (0.05 if s_rated >= 100.0 else 0.07)
+            zr = rx_ratio * zx
+        else:
+            zx = 0.0
+            zr = 0.0
+            notes.append(
+                f"synchronous motor {motor.id}: xdss_pu missing; "
+                "exported generator record with ZR=ZX=0"
+            )
+        gen_counters[motor.bus] = gen_counters.get(motor.bus, 0) + 1
+        ident = _ckt(gen_counters[motor.bus])
+        lines.append(
+            f"{numbers[motor.bus]:>6},{ident},{-p_in:10.3f},{-q_in:10.3f},"
+            f"  9999.000, -9999.000,1.00000,{numbers[motor.bus]:>6},   0,"
+            f"{s_rated:10.3f},{zr:11.5E},{zx:11.5E},0.00000E+00,0.00000E+00,1.00000,"
+            f"{1 if motor.in_service else 0},  100.0,  9999.000, -9999.000,0,"
+            f" 11,0.6667,   1,0.3333"
+        )
 
     # ---- switching device ratings + branches -------------------------------
     lines.append("0 / END OF GENERATOR DATA, BEGIN SWITCHING DEVICE RATING SET DATA")
@@ -382,6 +520,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         if par > 1:
             notes.append(f"transformer {trafo.id}: parallel={par} collapsed into one record")
 
+    trafo3w_counts: dict[tuple[int, int, int], int] = {}
     for trafo in grid.transformers3w:
         # PSS/E v36 three-winding record, five lines: I,J,K header (CW=2: winding
         # voltages in kV; CZ=2: R/X in pu on each pair's SBASE), then R/X/SBASE for
@@ -401,8 +540,9 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         ml = _pair_pu(trafo.vkr_mv_percent, trafo.vk_mv_percent, min(sns[1], sns[2]))
         lh = _pair_pu(trafo.vkr_lv_percent, trafo.vk_lv_percent, min(sns[0], sns[2]))
         stat = 1 if trafo.in_service else 0
+        trafo3w_counts[(i, j, k)] = trafo3w_counts.get((i, j, k), 0) + 1
         lines.append(
-            f"{i:>6},{j:>6},{k:>6},{_ckt(1)}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
+            f"{i:>6},{j:>6},{k:>6},{_ckt(trafo3w_counts[(i, j, k)])}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
             f"{stat},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
         )
         lines.append(
@@ -431,6 +571,26 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             notes.append(f"transformer3w {trafo.id}: zero-sequence values are not represented in RAW transformer record")
 
     lines.append("0 / END OF TRANSFORMER DATA, BEGIN AREA DATA")
+    ind_motors = [m for m in grid.motors if m.kind == "induction" and m.in_service]
+    if ind_motors:
+        lines.extend(_RAW_TAIL_TO_INDUCTION)
+        ind_counters: dict[str, int] = {}
+        for motor in ind_motors:
+            p_in, _q_in, s_rated = _motor_operating_point(motor)
+            vn_m = float(motor.vn_kv) if motor.vn_kv is not None else float(bus_by_id[motor.bus].vn_kv)
+            rx_ratio = _induction_rx(motor, vn_m)
+            x_lr = 1.0 / float(motor.lrc_pu)
+            r_half = rx_ratio * x_lr / 2.0
+            x_half = x_lr / 2.0
+            ind_counters[motor.bus] = ind_counters.get(motor.bus, 0) + 1
+            ident = _ckt(ind_counters[motor.bus])
+            lines.append(
+                f"{numbers[motor.bus]:>6},\"{ident.strip(chr(39)).strip()}\", 1, 1, 2,   1,   1,   1, '                                        ', 1, 1,"
+                f"{s_rated:8.3f},{vn_m:9.3f},1,{p_in:8.4f},  1.000,  1.000,  1.000,  1.000,  1.000,"
+                f"{r_half:.5E},{x_half:.5E},3.00000,{r_half:.5E},{x_half:.5E},{r_half:.5E},{x_half:.5E},0.00000,"
+                f"1.000,0.000,1.200,0.000,0.000,0.000,1.000"
+            )
+        lines.extend(_RAW_TAIL_AFTER_INDUCTION)
     lines.append("Q")
     return "\n".join(lines) + "\n", notes
 
@@ -472,7 +632,7 @@ def _zero_seq_cc(vector_group: str) -> int:
     return 4
 
 
-def grid_to_seq_text(grid: VoltGrid) -> str:
+def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = False) -> str:
     """Export PSS/E v36 sequence data (.seq) paired with :func:`write_raw_file`.
 
     Bus numbers, machine ids and circuit ids follow the RAW writer exactly.
@@ -481,11 +641,21 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
 
     | VoltGrid element | pandapower assumption | SEQ record |
     |---|---|---|
-    | Generator (xdss_pu, rdss_ohm) | Z2 = Z1 = R''+jX''; zero sequence 1000+j1000 pu shunt (isolated) | machine: ZPOS = ZNEG = R''+jX'' on MBASE; ZX0 = X'', earthed through ZRG + jZXG = 9999 + j9999 pu (isolated in the R-only and X-only networks too, which ANSI reduces separately) |
+    | Generator (xdss_pu, rdss_ohm, xdp_pu) | Z2 = Z1 = R''+jX''; zero sequence 1000+j1000 pu shunt (isolated) | machine: ZPOS = ZNEG = R''+jX'' on MBASE, ZXPDV = xdp_pu when set; ZX0 = X'', earthed through ZRG + jZXG = 9999 + j9999 pu (isolated in the R-only and X-only networks too, which ANSI reduces separately) |
     | External grid (S''k, rx, x0x, r0x0) | X0 = x0x*X1, R0 = r0x0*X0, Z2 = Z1 | equivalent swing machine on MBASE = S''k, solidly earthed |
     | Line (r0/x0/c0, fallback r/x/c) | as given | zero-seq non-transformer branch, system pu |
     | Transformer2W (vk0, vkr0, vector_group) | earthed star vs delta per group | zero-seq transformer, CZ0 = 1 (system pu), CC from :func:`_zero_seq_cc` |
+    | Transformer3W (vk0 pairs else vk pairs, vector_group) | star-equivalent zero sequence | zero-seq 3W transformer, CZ0 = CZG = 1 (system pu), three-digit CC from :func:`_zero_seq_cc_3w`; required for PSS/E to build its zero-seq network at all |
+    | Motor induction (lrc_pu, rx) | locked-rotor source | induction machine: ILR2IR = lrc_pu, RTOX = rx (R/X) |
+    | Motor synchronous (xdss_pu, xdp_pu, rx) | generator-like source | machine record as Generator (negative output in RAW) |
     | Loads, static generators, storage | not in IEC 60909 sequence networks | none (run IECS with loadop=2) |
+
+    With ``transient_machine_reactance`` the generator/synchronous-motor
+    ZXPPDV field carries X′d (``xdp_pu``) instead of X″d: PSS/E ``ansi_3``
+    builds its symmetrical-current network from ZXPPDV regardless of
+    ``OPTIONS(1)``, so this is the SEQ equivalent of VoltEngine's ANSI
+    delayed (30-cycle) network. Used only to build delayed-network
+    PSS/E reference data.
     """
     sbase = float(grid.sn_mva or 100.0)
     freq = float(grid.frequency_hz or _FREQUENCY_HZ)
@@ -508,9 +678,11 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
         sn = float(gen.sn_mva)
         vn = float(gen.vn_kv) if gen.vn_kv is not None else bus_vn[gen.bus]
         zx = float(gen.xdss_pu)
+        zxdp = float(gen.xdp_pu) if gen.xdp_pu is not None else zx
+        zxppdv = zxdp if transient_machine_reactance else zx
         zr = float(gen.rdss_ohm) * sn / (vn * vn) if gen.rdss_ohm is not None else 0.0
         out.append(
-            f"{numbers[gen.bus]:>6},{ident},{zr:.8g},{zx:.8g},{zx:.8g},{zx:.8g},"
+            f"{numbers[gen.bus]:>6},{ident},{zr:.8g},{zxppdv:.8g},{zxdp:.8g},{zx:.8g},"
             f"{zr:.8g},{zx:.8g},0,{zx:.8g},1,9999,9999,0"
         )
     for ext in grid.external_grids:
@@ -529,6 +701,27 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
         out.append(
             f"{numbers[ext.bus]:>6},{ident},{r1:.8g},{x1:.8g},{x1:.8g},{x1:.8g},"
             f"{r1:.8g},{x1:.8g},{r0:.8g},{x0:.8g},1,0,0,0"
+        )
+    for motor in grid.motors:
+        if motor.kind != "synchronous":
+            continue
+        gen_counters[motor.bus] = gen_counters.get(motor.bus, 0) + 1
+        ident = _ckt(gen_counters[motor.bus])
+        if motor.xdss_pu is None:
+            continue
+        _p_in, _q_in, s_rated = _motor_operating_point(motor)
+        zx = float(motor.xdss_pu)
+        zxdp = float(motor.xdp_pu) if motor.xdp_pu is not None else zx
+        zxppdv = zxdp if transient_machine_reactance else zx
+        if motor.rx is not None:
+            rx_ratio = float(motor.rx)
+        else:
+            vn_m = float(motor.vn_kv) if motor.vn_kv is not None else bus_vn[motor.bus]
+            rx_ratio = 0.15 if vn_m <= 1.0 else (0.05 if s_rated >= 100.0 else 0.07)
+        zr = rx_ratio * zx
+        out.append(
+            f"{numbers[motor.bus]:>6},{ident},{zr:.8g},{zxppdv:.8g},{zxdp:.8g},{zx:.8g},"
+            f"{zr:.8g},{zx:.8g},0,{zx:.8g},1,9999,9999,0"
         )
     out.append("0 / END OF GENERATOR DATA, BEGIN LOAD DATA")
     out.append("0 / END OF LOAD DATA, BEGIN ZERO SEQ. NON-TRANSFORMER BRANCH DATA")
@@ -570,9 +763,62 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
             f"{i:>6},{j:>6},     0,{_ckt(trafo_counts[key])},1,1,{cc},"
             f"0,0,{r0:.8g},{x0:.8g},0,0,0,0,0,0"
         )
+
+    # ---- three-winding transformers: star-equivalent zero sequence --------
+    # PSS/E builds an (empty) zero-sequence network even for 3ph ANSI work
+    # and fails outright ("Maximum size = 0") when no record exists at all;
+    # the star branches below also carry the SLG model. Pair impedances use
+    # the zero-sequence pairs when all are present, else positive-sequence.
+    trafo3w_counts: dict[tuple[int, int, int], int] = {}
+    for trafo in grid.transformers3w:
+        i, j, k = numbers[trafo.hv_bus], numbers[trafo.mv_bus], numbers[trafo.lv_bus]
+        key = (i, j, k)
+        trafo3w_counts[key] = trafo3w_counts.get(key, 0) + 1
+        sns = (float(trafo.sn_hv_mva), float(trafo.sn_mv_mva), float(trafo.sn_lv_mva))
+
+        def _pair_sys(z_pct: float, r_pct: float, base_a: float, base_b: float) -> complex:
+            scale = sbase / min(base_a, base_b)
+            return complex(
+                float(r_pct) / 100.0 * scale,
+                math.sqrt(max(float(z_pct) ** 2 - float(r_pct) ** 2, 0.0)) / 100.0 * scale,
+            )
+
+        use0 = all(
+            v is not None
+            for v in (trafo.vk0_hv_percent, trafo.vk0_mv_percent, trafo.vk0_lv_percent,
+                      trafo.vkr0_hv_percent, trafo.vkr0_mv_percent, trafo.vkr0_lv_percent)
+        )
+        if use0:
+            z12 = _pair_sys(trafo.vk0_hv_percent, trafo.vkr0_hv_percent, sns[0], sns[1])
+            z23 = _pair_sys(trafo.vk0_mv_percent, trafo.vkr0_mv_percent, sns[1], sns[2])
+            z31 = _pair_sys(trafo.vk0_lv_percent, trafo.vkr0_lv_percent, sns[0], sns[2])
+        else:
+            z12 = _pair_sys(trafo.vk_hv_percent, trafo.vkr_hv_percent, sns[0], sns[1])
+            z23 = _pair_sys(trafo.vk_mv_percent, trafo.vkr_mv_percent, sns[1], sns[2])
+            z31 = _pair_sys(trafo.vk_lv_percent, trafo.vkr_lv_percent, sns[0], sns[2])
+        z1 = (z12 + z31 - z23) / 2.0
+        z2 = (z12 + z23 - z31) / 2.0
+        z3 = (z23 + z31 - z12) / 2.0
+        cc = _zero_seq_cc_3w(trafo.vector_group or "YNyn0d5")
+        out.append(
+            f"{i:>6},{j:>6},{k:>6},'{_ckt(trafo3w_counts[key])}',1,1,{cc},"
+            f"0,0,{z1.real:.8g},{z1.imag:.8g},0,0,{z2.real:.8g},{z2.imag:.8g},"
+            f"0,0,{z3.real:.8g},{z3.imag:.8g},0,0"
+        )
     out.append("0 / END OF ZERO SEQ. TRANSFORMER DATA, BEGIN ZERO SEQ. SWITCHED SHUNT DATA")
     out.append("0 / END OF ZERO SEQ. SWITCHED SHUNT DATA, BEGIN ZERO SEQ. FIXED SHUNT DATA")
     out.append("0 / END OF ZERO SEQ. FIXED SHUNT DATA, BEGIN INDUCTION MACHINE DATA")
+    ind_counters: dict[str, int] = {}
+    for motor in grid.motors:
+        if motor.kind != "induction" or not motor.in_service:
+            continue
+        vn_m = float(motor.vn_kv) if motor.vn_kv is not None else bus_vn[motor.bus]
+        ind_counters[motor.bus] = ind_counters.get(motor.bus, 0) + 1
+        ident = _ckt(ind_counters[motor.bus])
+        out.append(
+            f"{numbers[motor.bus]:>6},{ident},1,0,{float(motor.lrc_pu):.6g},"
+            f"{_induction_rx(motor, vn_m):.6g},0,0,0,0,0,0,0,0,0,0"
+        )
     out.append("0 / END OF INDUCTION MACHINE DATA, BEGIN NON-CONVENTIONAL SOURCE TABLE DATA")
     out.append("0 / END OF NON-CONVENTIONAL SOURCE TABLE DATA, BEGIN NON-CONVENTIONAL SOURCE MACHINE DATA")
     out.append("0 / END OF NON-CONVENTIONAL SOURCE MACHINE DATA")
@@ -580,9 +826,12 @@ def grid_to_seq_text(grid: VoltGrid) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_seq_file(grid: VoltGrid, path: str | Path) -> None:
+def write_seq_file(grid: VoltGrid, path: str | Path, *, transient_machine_reactance: bool = False) -> None:
     """Write paired PSS/E v36 sequence data to ``path``."""
-    Path(path).write_text(grid_to_seq_text(grid), encoding="utf-8")
+    Path(path).write_text(
+        grid_to_seq_text(grid, transient_machine_reactance=transient_machine_reactance),
+        encoding="utf-8",
+    )
 
 
 __all__ = ["grid_to_raw_text", "write_raw_file", "grid_to_seq_text", "write_seq_file"]

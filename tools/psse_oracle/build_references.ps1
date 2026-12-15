@@ -92,6 +92,9 @@ try {
                 if ($Task.ansi_options.basis) {
                     $RunArgs += @("--ansi-basis", [string]$Task.ansi_options.basis)
                 }
+                if ($Task.ansi_options.reactance) {
+                    $RunArgs += @("--ansi-reactance", [string]$Task.ansi_options.reactance)
+                }
             }
         }
 

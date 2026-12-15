@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `86eaaa2`)
+- **VoltEngine:** `0.1.0` (git `b996bb3`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-15T16:17:35+00:00`
-- **Summary:** 37 PASS, 0 FAIL, 0 NO REFERENCE (37 total)
+- **Generated (UTC):** `2026-12-15T16:54:23+00:00`
+- **Summary:** 40 PASS, 0 FAIL, 0 NO REFERENCE (40 total)
 
 ## Summary
 
@@ -46,6 +46,9 @@
 | `tr60909_4_sc_3ph` | `short_circuit_iec` | IEC TR 60909-4 (2000 ed. clause 6 / 2021 ed. clause 9) Table 1 published Ik'' at busbars 1-8 (380/110/30/10 kV network with power-station units, three-winding transformers and asynchronous motors) | 8 | |rel| 0.000% (bus-4) | |rel dIk''|<=0.5% | **PASS** |
 | `tr60909_4_sc_1ph` | `short_circuit_iec` | IEC TR 60909-4 Table 3 published Ik'' (line-to-earth) at busbars 2-5; earthing points: T4 MV star, T1 HV star via 22 ohm reactor R1, Q2 feeder | 4 | |rel| 0.000% (bus-3) | |rel dIk''|<=0.5% | **PASS** |
 | `tr60909_4_sc_2ph` | `short_circuit_iec` | TR 60909-4 publishes no 2ph results; reference values computed with DIgSILENT PowerFactory IEC 60909 (as recorded in pandapower's test_iec60909_4) on the identical network | 8 | |rel| 0.001% (bus-8) | |rel dIk''|<=0.5% | **PASS** |
+| `ansi_3w_3ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV) | 12 | max I |rel| 0.029% (bus-mv); d(X/R) 0.0045 (bus-mv); dMF 0.0004 (bus-mv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
+| `ansi_motors_momentary` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid. | 9 | max I |rel| 0.004% (bus-synmt); d(X/R) 0.0037 (bus-indmt); dMF 0.0044 (bus-synmt) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [momentary comparison] | **PASS** |
+| `ansi_30cycle_delayed` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted). | 6 | max I |rel| 0.003% (bus-mv); d(X/R) 0.0046 (bus-lv) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 [delayed comparison] | **PASS** |
 
 ## Known convention differences vs PSS/E defaults
 
@@ -3492,3 +3495,60 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-6` | `ikss_ka` | 32.530409 | 32.5304 | 9.321e-06 | 0.000% | 0.5% rel | PASS |
 | `bus-7` | `ikss_ka` | 22.161127 | 22.1611 | 2.652e-05 | 0.000% | 0.5% rel | PASS |
 | `bus-8` | `ikss_ka` | 11.758695 | 11.7586 | 9.517e-05 | 0.001% | 0.5% rel | PASS |
+
+### `ansi_3w_3ph` — Three-winding transformer ANSI C37.010 3ph SC (PASS)
+
+- **Study:** `short_circuit_ansi`
+- **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ exported from the same grid; 3W star-point model check at all three windings (115/13.8/4.16 kV)
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-15
+- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-hv` | `symm_ka` | 10.040874 | 10.041 | 1.258e-04 | 0.001% | 0.5% rel | PASS |
+| `bus-hv` | `xr` | 20 | 20 | 3.553e-15 | 0.000% | 0.5% rel | PASS |
+| `bus-hv` | `mf` | 1.058 | 1.058 | 0 | 0.000% | 0.003 abs | PASS |
+| `bus-hv` | `asym_ka` | 10.623245 | 10.621 | 0.002245 | 0.021% | 0.5% rel | PASS |
+| `bus-lv` | `symm_ka` | 21.351763 | 21.352 | 2.369e-04 | 0.001% | 0.5% rel | PASS |
+| `bus-lv` | `xr` | 23.617826 | 23.62 | 0.002174 | 0.009% | 0.5% rel | PASS |
+| `bus-lv` | `mf` | 1.083943 | 1.084 | 5.739e-05 | 0.005% | 0.003 abs | PASS |
+| `bus-lv` | `asym_ka` | 23.144086 | 23.143 | 0.001086 | 0.005% | 0.5% rel | PASS |
+| `bus-mv` | `symm_ka` | 10.914055 | 10.914 | 5.500e-05 | 0.001% | 0.5% rel | PASS |
+| `bus-mv` | `xr` | 24.194504 | 24.19 | 0.004504 | 0.019% | 0.5% rel | PASS |
+| `bus-mv` | `mf` | 1.088362 | 1.088 | 3.615e-04 | 0.033% | 0.003 abs | PASS |
+| `bus-mv` | `asym_ka` | 11.878438 | 11.875 | 0.003438 | 0.029% | 0.5% rel | PASS |
+
+### `ansi_motors_momentary` — ANSI motors (induction + synchronous) momentary duty vs PSS/E (PASS)
+
+- **Study:** `short_circuit_ansi`
+- **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3) on RAW+SEQ with CIMIND induction machine (1500 hp, LRC 6) and synchronous motor (X''d 0.2). PSS/E interrupting symm uses the 1.0xX'' (first-cycle) motor network, so this case compares VoltEngine momentary symm/XR and the multiplying factor; VoltEngine's interrupting network applies the C37.010 bracket multipliers (1.5x here), a documented convention difference of 1.7-2.8% on this grid.
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'subtransient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.05, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-15
+- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=3 cycles @ 60 Hz, E=1 pu, motors=on): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-indmt` | `symm_ka` | 17.881342 | 17.882 | 6.580e-04 | 0.004% | 0.5% rel | PASS |
+| `bus-indmt` | `xr` | 14.916333 | 14.92 | 0.003667 | 0.025% | 0.5% rel | PASS |
+| `bus-indmt` | `mf` | 1.018177 | 1.021 | 0.002823 | 0.276% | 0.01 abs | PASS |
+| `bus-synmt` | `symm_ka` | 14.994372 | 14.995 | 6.278e-04 | 0.004% | 0.5% rel | PASS |
+| `bus-synmt` | `xr` | 14.439298 | 14.44 | 7.015e-04 | 0.005% | 0.5% rel | PASS |
+| `bus-synmt` | `mf` | 1.013557 | 1.018 | 0.004443 | 0.436% | 0.01 abs | PASS |
+| `bus-utility` | `symm_ka` | 22.062542 | 22.063 | 4.581e-04 | 0.002% | 0.5% rel | PASS |
+| `bus-utility` | `xr` | 15.901083 | 15.9 | 0.001083 | 0.007% | 0.5% rel | PASS |
+| `bus-utility` | `mf` | 1.026456 | 1.028 | 0.001544 | 0.150% | 0.01 abs | PASS |
+
+### `ansi_30cycle_delayed` — ANSI 30-cycle delayed network vs PSS/E transient reactance (PASS)
+
+- **Study:** `short_circuit_ansi`
+- **Reference:** PSS/E Xplore 36.7.1 ANSI (ansi_3, OPTIONS(1)=transient) at CPT 30 cycles on RAW+SEQ exported from the same grid with generator X'd written into SEQ ZXPPDV (PSS/E builds its symmetrical network from ZXPPDV regardless of OPTIONS(1)). PSS/E has no separate 30-cycle network; X'd in place of X''d is its equivalent of VoltEngine's delayed network (generators at X'd, motors omitted).
+- **Provenance:** tool=PSS/E Xplore, version=36.7.1, input_kind=raw, sbase_mva=100.0, ansi_options={'activity': 'ANSI (ansi_3)', 'generator_reactance': 'transient', 'decrement': 'local (ac+dc, tables 1-2)', 'basis': 'total', 'contact_parting_s': 0.5, 'prefault_pu': 1.0, 'r_from_x_divisors': [40.0, 80.0, 40.0, 80.0], 'report': 'R and X considered (option 4 = 5)'}, precision=PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals, date=2026-12-15
+- **Messages:** IEEE C37.010 (3ph, e_over_z, total basis, CPT=30 cycles @ 60 Hz, E=1 pu, motors=off): separate R/X networks, transformer taps retained, phase shift/loads/shunts/charging zeroed.
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-hv` | `delayed_sym_ka` | 10.418854 | 10.419 | 1.461e-04 | 0.001% | 0.5% rel | PASS |
+| `bus-hv` | `delayed_xr` | 21.588293 | 21.59 | 0.001707 | 0.008% | 0.5% rel | PASS |
+| `bus-lv` | `delayed_sym_ka` | 24.037924 | 24.038 | 7.619e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-lv` | `delayed_xr` | 30.534649 | 30.53 | 0.004649 | 0.015% | 0.5% rel | PASS |
+| `bus-mv` | `delayed_sym_ka` | 15.104521 | 15.105 | 4.791e-04 | 0.003% | 0.5% rel | PASS |
+| `bus-mv` | `delayed_xr` | 54.419017 | 54.42 | 9.833e-04 | 0.002% | 0.5% rel | PASS |

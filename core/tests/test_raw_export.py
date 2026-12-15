@@ -191,6 +191,118 @@ def test_bus_numbers_fallback_for_non_numeric_ids():
     assert _lf_voltages(roundtripped)
 
 
+@pytest.mark.parametrize(
+    "group, cc",
+    [("YNyn0d5", 224), ("YNyd11", 214), ("Yynd11", 124), ("Yyd0", 114), ("YNynyn0", 222)],
+)
+def test_zero_sequence_connection_codes_3w(group, cc):
+    from voltengine.solvers.raw_export import _zero_seq_cc_3w
+
+    assert _zero_seq_cc_3w(group) == cc
+
+
+def test_sequence_export_3w_star_and_cc():
+    from voltengine.solvers.raw_export import grid_to_seq_text
+
+    grid = VoltGrid(
+        id="seq3w", sn_mva=100,
+        buses=[Bus(id="bus-1", vn_kv=115), Bus(id="bus-2", vn_kv=13.8), Bus(id="bus-3", vn_kv=4.16)],
+        transformers3w=[Transformer3W(
+            id="t3", hv_bus="bus-1", mv_bus="bus-2", lv_bus="bus-3",
+            sn_hv_mva=50, sn_mv_mva=30, sn_lv_mva=20,
+            vn_hv_kv=115, vn_mv_kv=13.8, vn_lv_kv=4.16,
+            vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+            vkr_hv_percent=.4, vkr_mv_percent=.3, vkr_lv_percent=.5,
+            vector_group="YNyn0d5",
+        )],
+    )
+    text = grid_to_seq_text(grid)
+
+    def pair(z_pct, r_pct, s_pair):
+        return complex(r_pct / 100 * 100 / s_pair, math.sqrt(z_pct**2 - r_pct**2) / 100 * 100 / s_pair)
+
+    z12 = pair(10, .4, 30)   # HV-MV on min(50, 30)
+    z23 = pair(8, .3, 20)    # MV-LV on min(30, 20)
+    z31 = pair(12, .5, 20)   # HV-LV on min(50, 20)
+    z1, z2, z3 = (z12 + z31 - z23) / 2, (z12 + z23 - z31) / 2, (z23 + z31 - z12) / 2
+
+    record = None
+    for ln in text.splitlines():
+        fields = [f.strip() for f in ln.split(",")]
+        if fields[:3] == ["1", "2", "3"] and len(fields) == 21:
+            record = fields
+    assert record is not None
+    assert record[6] == "224"  # YN=2, yn=2, d=4
+    assert float(record[9]) == pytest.approx(z1.real)
+    assert float(record[10]) == pytest.approx(z1.imag)
+    assert float(record[13]) == pytest.approx(z2.real)
+    assert float(record[14]) == pytest.approx(z2.imag)
+    assert float(record[17]) == pytest.approx(z3.real)
+    assert float(record[18]) == pytest.approx(z3.imag)
+
+
+def test_motor_export_raw_seq():
+    from voltengine.cgm.models import Motor
+    from voltengine.solvers.raw_export import grid_to_raw_text, grid_to_seq_text
+
+    grid = VoltGrid(
+        id="motors", sn_mva=100, frequency_hz=60,
+        buses=[Bus(id="bus-101", vn_kv=13.8), Bus(id="bus-102", vn_kv=13.8), Bus(id="bus-103", vn_kv=13.8)],
+        motors=[
+            Motor(id="m-ind", bus="bus-102", pn_mech_mw=1.119, vn_kv=13.8, cos_phi=0.9,
+                  efficiency_percent=95.0, lrc_pu=6.0, rx=0.05),
+            Motor(id="m-syn", bus="bus-103", kind="synchronous", pn_mech_mw=3.42, vn_kv=13.8,
+                  cos_phi=0.9, efficiency_percent=95.0, xdss_pu=0.2, rx=0.025),
+        ],
+    )
+    raw, _notes = grid_to_raw_text(grid)
+    assert "0 / END OF GNE DATA, BEGIN INDUCTION MACHINE DATA" in raw
+    assert "0 / END OF INDUCTION MACHINE DATA, BEGIN LOAD TYPE DATA" in raw
+    cimind = [ln for ln in raw.splitlines() if ln.startswith('   102,"')]
+    assert len(cimind) == 1 and "1.309" in cimind[0] and "1.1779" in cimind[0]
+    syn = [ln for ln in raw.splitlines() if ln.startswith("   103,'1 '")]
+    assert len(syn) == 1 and "-3.600" in syn[0]  # negative PG synchronous motor
+
+    seq = grid_to_seq_text(grid)
+    ind = [ln for ln in seq.splitlines() if ln.strip().startswith("102,")]
+    assert len(ind) == 1
+    fields = [f.strip() for f in ind[0].split(",")]
+    assert float(fields[4]) == pytest.approx(6.0)    # ILR2IR = LRC
+    assert float(fields[5]) == pytest.approx(0.05)   # RTOX = rx
+    machine = [ln for ln in seq.splitlines() if ln.strip().startswith("103,")]
+    assert len(machine) == 1
+    mfields = [f.strip() for f in machine[0].split(",")]
+    assert float(mfields[3]) == pytest.approx(0.2)   # ZXPPDV = xdss
+
+    roundtripped, _info = parse_raw_text(raw)
+    assert len(roundtripped.buses) == 3
+
+
+def test_generator_seq_transient_reactance():
+    from voltengine.cgm.models import Generator
+    from voltengine.solvers.raw_export import grid_to_seq_text
+
+    grid = VoltGrid(
+        id="genxdp", sn_mva=100,
+        buses=[Bus(id="bus-1", vn_kv=13.8)],
+        generators=[Generator(id="g", bus="bus-1", p_mw=10, sn_mva=25, vn_kv=13.8,
+                              xdss_pu=0.15, xdp_pu=0.25, rdss_ohm=0.014283, cos_phi=0.9)],
+    )
+    text = grid_to_seq_text(grid)
+    machine = [ln for ln in text.splitlines() if ln.strip().startswith("1,")]
+    assert len(machine) == 1
+    fields = [f.strip() for f in machine[0].split(",")]
+    assert float(fields[3]) == pytest.approx(0.15)  # ZXPPDV = X''d
+    assert float(fields[4]) == pytest.approx(0.25)  # ZXPDV = X'd
+
+    transient = grid_to_seq_text(grid, transient_machine_reactance=True)
+    tfields = [f.strip() for f in
+               [ln for ln in transient.splitlines() if ln.strip().startswith("1,")][0].split(",")]
+    assert float(tfields[3]) == pytest.approx(0.25)  # ZXPPDV carries X'd (delayed network)
+    assert float(tfields[4]) == pytest.approx(0.25)  # ZXPDV = X'd unchanged
+    assert float(tfields[5]) == pytest.approx(0.15)  # ZXSDV untouched
+
+
 def test_export_roundtrip_preserves_short_circuit_savnw():
     grid, _info = load_raw_file(FIXTURES / "savnw.raw")
     before = run_short_circuit(grid, fault="3ph", case="max")

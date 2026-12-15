@@ -393,6 +393,57 @@ export function ansiDutyRows(grid: Grid, results: unknown): AnsiDutyRow[] {
     });
 }
 
+export interface AndesInstallState {
+  state: "idle" | "running" | "done" | "error";
+  message: string;
+  target: string;
+}
+
+export interface AndesRuntimeStatus {
+  runtime_python: string | null;
+  in_process: boolean;
+  frozen: boolean;
+  andes_version: string | null;
+  default_dir: string | null;
+  base_python: string | null;
+  install: AndesInstallState;
+  messages: string[];
+}
+
+/** Normalise the GET /studies/dynamics-andes/status payload (defensive). */
+export function parseAndesRuntimeStatus(payload: unknown): AndesRuntimeStatus {
+  const body = rec(payload);
+  const install = rec(body.install);
+  const state = install.state;
+  return {
+    runtime_python: typeof body.runtime_python === "string" ? body.runtime_python : null,
+    in_process: body.in_process === true,
+    frozen: body.frozen === true,
+    andes_version: typeof body.andes_version === "string" ? body.andes_version : null,
+    default_dir: typeof body.default_dir === "string" ? body.default_dir : null,
+    base_python: typeof body.base_python === "string" ? body.base_python : null,
+    install: {
+      state: state === "running" || state === "done" || state === "error" ? state : "idle",
+      message: typeof install.message === "string" ? install.message : "",
+      target: typeof install.target === "string" ? install.target : "",
+    },
+    messages: Array.isArray(body.messages) ? body.messages.map(String) : [],
+  };
+}
+
+/** One-line ANDES availability label for the runtime panel. */
+export function andesRuntimeLabel(status: AndesRuntimeStatus): string {
+  if (status.install.state === "running") return "Installing ANDES runtime…";
+  if (status.runtime_python) {
+    return status.andes_version
+      ? `ANDES ${status.andes_version} · external runtime`
+      : "External ANDES runtime found (version check failed — see messages)";
+  }
+  if (status.in_process) return "ANDES available in-process (development install)";
+  if (status.install.state === "error") return "ANDES runtime install failed";
+  return "ANDES runtime not installed";
+}
+
 export function summarizeAnalysis(action: string, payload: unknown): string[] {
   const body = rec(payload);
   switch (action) {

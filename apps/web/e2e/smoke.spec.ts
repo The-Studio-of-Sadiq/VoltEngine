@@ -210,6 +210,16 @@ test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => 
   await expect(page.locator(".titlebar")).toBeVisible();
 });
 
+test("ANDES runtime panel shows status and install controls", async ({ page }) => {
+  await gotoApp(page);
+  const panel = page.locator(".andes-runtime-panel");
+  await panel.scrollIntoViewIfNeeded();
+  await expect(panel).toContainText("ANDES runtime");
+  await expect(panel.getByRole("button", { name: "Refresh status" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Install ANDES runtime" })).toBeVisible();
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
 test("SLD PDF export downloads a PDF", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");

@@ -104,6 +104,22 @@ if (-not (Test-Path $OutputBinary)) {
     throw "Expected PyInstaller output not found: $OutputBinary"
 }
 
+# Bundle the VoltEngine core wheel so the frozen app can pip-install it into
+# the external ANDES runtime (solvers/andes_runtime.find_core_wheel).
+$WheelDir = Join-Path $WorkDir "wheel"
+New-Item -ItemType Directory -Force -Path $WheelDir | Out-Null
+Write-Host "Building VoltEngine core wheel for the ANDES runtime installer..."
+& (Join-Path $RepoRoot ".venv\Scripts\python.exe") -m pip wheel (Join-Path $RepoRoot "core") --no-deps --wheel-dir $WheelDir
+if ($LASTEXITCODE -ne 0) {
+    throw "Core wheel build failed."
+}
+$Wheel = Get-ChildItem -Path $WheelDir -Filter "voltengine-*.whl" | Select-Object -First 1
+if (-not $Wheel) {
+    throw "Core wheel not found in $WheelDir"
+}
+Copy-Item -Path $Wheel.FullName -Destination (Join-Path $OutputFolder "_internal\voltengine-core.whl") -Force
+Write-Host "Bundled core wheel: $($Wheel.Name)"
+
 $files = Get-ChildItem -Path $OutputFolder -Recurse -File
 $SizeMB = [Math]::Round((($files | Measure-Object -Property Length -Sum).Sum) / 1MB, 2)
 Write-Host "Sidecar folder written to $OutputFolder ($SizeMB MB, $($files.Count) files)"

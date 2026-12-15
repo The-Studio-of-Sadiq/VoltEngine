@@ -444,6 +444,8 @@ kbd {
 .results-table-wrap { height: 100%; overflow: auto; }
 .ansi-duty-wrap { padding: 10px 12px 14px; }
 .ansi-duty-wrap .results-table-wrap { height: auto; }
+.andes-runtime-panel { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 10px; }
+.andes-runtime-panel .study-file-actions { grid-template-columns: 1fr; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { position: sticky; top: 0; padding: 8px 13px; background: var(--panel-raised); color: var(--muted); text-align: left; font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
 td { padding: 7px 13px; border-top: 1px solid var(--hairline); color: var(--body); font-variant-numeric: tabular-nums; }

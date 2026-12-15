@@ -69,13 +69,16 @@ import {
 import { applyCableProposal, type CableSizingReport } from "./model/cable";
 import { buildSldSvg, svgToPngBlob } from "./model/sldExport";
 import {
+  andesRuntimeLabel,
   ansiDutyRows,
   buildStudyRequest,
   extractTable,
   isAnsiScResults,
   LINE_CONSTANT_PRESETS,
+  parseAndesRuntimeStatus,
   STUDY_ACTIONS,
   summarizeAnalysis,
+  type AndesRuntimeStatus,
   type FaultCase,
   type FaultType,
   type LineConstantsForm,
@@ -466,6 +469,8 @@ function App() {
   const [pairDownstream, setPairDownstream] = useState("");
   const [pairCti, setPairCti] = useState("0.3");
   const [modeTab, setModeTab] = useState<"home" | "sld" | "annotations">("sld");
+  const [andesStatus, setAndesStatus] = useState<AndesRuntimeStatus | null>(null);
+  const [andesBusy, setAndesBusy] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const rawInput = useRef<HTMLInputElement>(null);
@@ -613,6 +618,58 @@ function App() {
   useEffect(() => {
     if (solverStatus === "ready") void refreshPacks();
   }, [solverStatus, refreshPacks]);
+
+  const refreshAndesStatus = useCallback(async () => {
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/studies/dynamics-andes/status`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setAndesStatus(parseAndesRuntimeStatus(await response.json()));
+    } catch {
+      setAndesStatus(null);
+    }
+  }, [resolveApiBase]);
+
+  useEffect(() => {
+    if (solverStatus === "ready") void refreshAndesStatus();
+  }, [solverStatus, refreshAndesStatus]);
+
+  useEffect(() => {
+    if (andesStatus?.install.state !== "running") return;
+    const timer = window.setInterval(() => void refreshAndesStatus(), 3000);
+    return () => window.clearInterval(timer);
+  }, [andesStatus?.install.state, refreshAndesStatus]);
+
+  const installAndesRuntime = useCallback(async () => {
+    setAndesBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/studies/dynamics-andes/install`, { method: "POST" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      log("info", "ANDES runtime install started (downloads from PyPI) — polling status.");
+      await refreshAndesStatus();
+    } catch (error) {
+      log("error", `ANDES install could not start: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setAndesBusy(false);
+    }
+  }, [log, refreshAndesStatus, resolveApiBase]);
+
+  const removeAndesRuntime = useCallback(async () => {
+    setAndesBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/studies/dynamics-andes/remove`, { method: "POST" });
+      const body = (await response.json().catch(() => ({}))) as { message?: string; detail?: string };
+      if (!response.ok) throw new Error(body.detail ?? `HTTP ${response.status}`);
+      log("info", body.message ?? "ANDES runtime removed.");
+      await refreshAndesStatus();
+    } catch (error) {
+      log("error", `ANDES runtime remove failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setAndesBusy(false);
+    }
+  }, [log, refreshAndesStatus, resolveApiBase]);
 
   const applyPack = useCallback((pack: PackInfo) => {
     updateGrid((model) => ({
@@ -2414,6 +2471,22 @@ function App() {
               event.currentTarget.value = "";
             }} />
             <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the Analysis toolbar group drives SC, duty and motor studies.</div>
+            <div className="andes-runtime-panel">
+              <div className="section-heading"><span>ANDES runtime</span><span className="eyebrow">GPL engine · external</span></div>
+              <div className="pack-manager-note">
+                {andesStatus ? andesRuntimeLabel(andesStatus) : "Status unavailable (solver offline — start the app or retry)."}
+                {andesStatus?.runtime_python ? <><br />Python: <span className="mono">{andesStatus.runtime_python}</span></> : null}
+                {andesStatus?.base_python ? <><br />Base Python for install: <span className="mono">{andesStatus.base_python}</span></> : null}
+                {andesStatus && !andesStatus.runtime_python && !andesStatus.in_process ? <><br />Install creates a venv at <span className="mono">{andesStatus.default_dir}</span> and downloads ANDES from PyPI (needs Python 3.12+ on PATH or <span className="mono">VOLTENGINE_ANDES_BASE_PYTHON</span>).</> : null}
+                {andesStatus?.install.message ? <><br />{andesStatus.install.message}</> : null}
+                {andesStatus?.messages.length ? <>{andesStatus.messages.map((message) => <span key={message}><br />{message}</span>)}</> : null}
+              </div>
+              <div className="study-file-actions">
+                <button disabled={andesBusy || andesStatus?.install.state === "running"} onClick={() => void refreshAndesStatus()}>Refresh status</button>
+                <button disabled={andesBusy || andesStatus?.install.state === "running" || !!andesStatus?.runtime_python} onClick={() => void installAndesRuntime()}>Install ANDES runtime</button>
+                <button disabled={andesBusy || andesStatus?.install.state === "running" || !andesStatus?.runtime_python} onClick={() => void removeAndesRuntime()}>Remove ANDES runtime</button>
+              </div>
+            </div>
           </section>
           <section className="pack-manager-section" id="sec-ai">
             <div className="section-heading"><span>AI assistant</span><span className="eyebrow">BYOK · G1/G3–G6</span></div>

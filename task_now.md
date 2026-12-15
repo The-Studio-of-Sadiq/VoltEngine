@@ -18,7 +18,7 @@ Done when: each item is a passing case in `docs/validation/REPORT.md` and the su
 ## 2. Missing UI
 
 - [ ] **ANSI results view:** first-cycle, interrupting and 30-cycle duty per bus, with the breaker duty check.
-- [ ] **ANDES installer in the app:** install, detect and remove the separate ANDES runtime from inside the app (today it is `tools/andes_runtime/install.ps1`).
+- [x] **ANDES installer in the app:** install, detect and remove the separate ANDES runtime from inside the app (today it is `tools/andes_runtime/install.ps1`). — Done 2026-12-15: `solvers/andes_runtime.py` gained base-Python discovery (`VOLTENGINE_ANDES_BASE_PYTHON` → dev interpreter → PATH `python3`/`python`/`py -3`), bundled core-wheel lookup (`VOLTENGINE_CORE_WHEEL`, `_MEIPASS`, exe dir), a background install thread with pollable state, and `remove_runtime` (app-managed dir only); API `POST /studies/dynamics-andes/install` + `/remove` (409 while installing), status payload extended (`base_python`, `default_dir`, `install`); sidecar build scripts bundle `voltengine-core.whl` into `_internal/` via `pip wheel` (verified locally, 298 KB); web ANDES runtime panel (status, Install/Remove, 3 s polling while running) with `parseAndesRuntimeStatus`/`andesRuntimeLabel`. Tests: core 470 passed + 1 skipped (+8), web 111 passed (+4), E2E "ANDES runtime panel shows status and install controls" PASS.
 - [ ] **Transient stability results in the UI:** plots of rotor angle, speed and voltage, using the classical model or ANDES.
 
 Done when: each view works in the browser and in the desktop app, with web tests.

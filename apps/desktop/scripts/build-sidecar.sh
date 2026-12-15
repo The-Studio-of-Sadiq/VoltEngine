@@ -67,6 +67,18 @@ echo "Building onedir sidecar with PyInstaller for $TARGET_TRIPLE..."
 
 [ -f "$OUTPUT_BINARY" ] || { echo "Expected PyInstaller output not found: $OUTPUT_BINARY" >&2; exit 1; }
 chmod +x "$OUTPUT_BINARY"
+
+# Bundle the VoltEngine core wheel so the frozen app can pip-install it into
+# the external ANDES runtime (solvers/andes_runtime.find_core_wheel).
+WHEEL_DIR="$WORK_DIR/wheel"
+mkdir -p "$WHEEL_DIR"
+echo "Building VoltEngine core wheel for the ANDES runtime installer..."
+"$VENV_PY" -m pip wheel "$REPO_ROOT/core" --no-deps --wheel-dir "$WHEEL_DIR"
+WHEEL="$(ls "$WHEEL_DIR"/voltengine-*.whl 2>/dev/null | head -n 1)"
+[ -n "$WHEEL" ] || { echo "Core wheel not found in $WHEEL_DIR" >&2; exit 1; }
+mkdir -p "$OUTPUT_FOLDER/_internal"
+cp "$WHEEL" "$OUTPUT_FOLDER/_internal/voltengine-core.whl"
+echo "Bundled core wheel: $(basename "$WHEEL")"
 echo "Sidecar folder written to $OUTPUT_FOLDER ($OUTPUT_BINARY)"
 
 if [ "$SKIP_SMOKE" = "1" ]; then exit 0; fi

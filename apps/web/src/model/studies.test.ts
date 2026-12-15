@@ -3,12 +3,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Grid } from "./flow";
 import {
+  andesRuntimeLabel,
   ansiDutyRows,
   buildLineConstantsPayload,
   buildStudyRequest,
   extractTable,
   isAnsiScResults,
   LINE_CONSTANT_PRESETS,
+  parseAndesRuntimeStatus,
   STUDY_ACTIONS,
   summarizeAnalysis,
 } from "./studies";
@@ -478,5 +480,46 @@ describe("ansiDutyRows / isAnsiScResults", () => {
     expect(rows[0].breaker_id).toBeNull();
     expect(rows[0].breaker_ok).toBeNull();
     expect(rows[0].making_ok).toBeNull();
+  });
+});
+
+describe("parseAndesRuntimeStatus / andesRuntimeLabel", () => {
+  it("parses an installed external runtime and labels it with the version", () => {
+    const status = parseAndesRuntimeStatus({
+      runtime_python: "C:\\andes\\Scripts\\python.exe",
+      in_process: false,
+      frozen: true,
+      andes_version: "2.1.0",
+      default_dir: "C:\\Users\\x\\.voltengine\\andes-runtime",
+      base_python: "C:\\Python312\\python.exe",
+      install: { state: "done", message: "installed", target: "C:\\Users\\x\\.voltengine\\andes-runtime" },
+      messages: [],
+    });
+    expect(status.runtime_python).toContain("python.exe");
+    expect(status.install.state).toBe("done");
+    expect(andesRuntimeLabel(status)).toBe("ANDES 2.1.0 · external runtime");
+  });
+
+  it("labels in-process development installs", () => {
+    const status = parseAndesRuntimeStatus({ runtime_python: null, in_process: true, install: { state: "idle" } });
+    expect(andesRuntimeLabel(status)).toContain("in-process");
+  });
+
+  it("running install takes precedence; error state is labelled", () => {
+    const running = parseAndesRuntimeStatus({
+      runtime_python: "C:\\andes\\python.exe",
+      install: { state: "running", message: "…" },
+    });
+    expect(andesRuntimeLabel(running)).toBe("Installing ANDES runtime…");
+    const failed = parseAndesRuntimeStatus({ install: { state: "error", message: "boom" } });
+    expect(andesRuntimeLabel(failed)).toBe("ANDES runtime install failed");
+  });
+
+  it("defaults garbage payloads to not-installed", () => {
+    const status = parseAndesRuntimeStatus(null);
+    expect(status).toMatchObject({ runtime_python: null, in_process: false, andes_version: null });
+    expect(status.install.state).toBe("idle");
+    expect(andesRuntimeLabel(status)).toBe("ANDES runtime not installed");
+    expect(parseAndesRuntimeStatus({ install: { state: "bogus" } }).install.state).toBe("idle");
   });
 });

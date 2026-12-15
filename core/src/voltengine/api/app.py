@@ -667,6 +667,31 @@ def dynamics_andes_status() -> dict:
     return runtime_status()
 
 
+@app.post("/studies/dynamics-andes/install")
+def dynamics_andes_install() -> dict:
+    """Start installing the external ANDES runtime in a background thread.
+
+    Downloads ANDES from PyPI into ``~/.voltengine/andes-runtime``; poll
+    ``GET /studies/dynamics-andes/status`` (``install.state``) for progress.
+    """
+    from voltengine.solvers.andes_runtime import start_install
+
+    return {"install": start_install()}
+
+
+@app.post("/studies/dynamics-andes/remove")
+def dynamics_andes_remove() -> dict:
+    """Remove the app-managed ANDES runtime venv."""
+    from voltengine.solvers import andes_runtime
+
+    if andes_runtime.install_state()["state"] == "running":
+        raise HTTPException(status_code=409, detail="ANDES runtime install is running; wait for it to finish.")
+    try:
+        return andes_runtime.remove_runtime()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not remove the ANDES runtime: {exc}") from exc
+
+
 @app.post("/studies/dynamics-andes")
 def dynamics_andes(payload: dict) -> dict:
     """ANDES RMS transient stability (GPL engine, kept out of process).

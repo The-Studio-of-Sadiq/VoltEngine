@@ -709,6 +709,7 @@ def dynamics_andes(payload: dict) -> dict:
         "dt": float(payload.get("dt", payload.get("dt_s", 0.01))),
         "base_mva": float(payload.get("base_mva", 100.0)),
         "machine_params": payload.get("machine_params"),
+        "detailed": payload.get("detailed"),
     }
     events = payload.get("events")
     try:
@@ -723,6 +724,23 @@ def dynamics_andes(payload: dict) -> dict:
         raise HTTPException(status_code=501, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/emt-smib")
+def emt_smib(payload: dict) -> dict:
+    """EMT transient simulation of a synchronous machine on an infinite bus.
+
+    Body: {"params": {frequency_hz, H, D, xd, x_prime_pu, tdp0_s, r_pu,
+    x_pu, v_inf_pu, p0_pu, v_term_pu, efd_pu?, pm_pu?, tf, dt,
+    fault?: {t_on_s, t_off_s, rf_pu}}} — all pu on machine base.
+    """
+    from voltengine.solvers.emt_smib import simulate_emt_smib
+
+    params = payload.get("params") or payload
+    try:
+        return simulate_emt_smib(params)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/studies/pypsa-der")

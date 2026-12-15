@@ -96,19 +96,23 @@ function chartFor(series: DynamicsSeries, key: "angle" | "speed" | "voltage"): S
 
 /** Rotor angle / speed / bus-voltage plots for transient-stability results. */
 export function DynamicsPlots({ action, payload }: { action: string; payload: unknown }) {
-  if (action !== "run_dynamics" && action !== "dynamics_andes") return null;
+  if (action !== "run_dynamics" && action !== "dynamics_andes" && action !== "emt_smib") return null;
   const series = dynamicsSeries(payload);
   if (!series) return null;
   const angle = chartFor(series, "angle");
   const speed = chartFor(series, "speed");
   const voltage = chartFor(series, "voltage");
-  if (!angle && !speed && !voltage) return null;
+  const va = series.va && series.va.length >= 2 ? plotSeries(series.t, { "va": series.va }) : null;
+  const ia = series.ia && series.ia.length >= 2 ? plotSeries(series.t, { "ia": series.ia }) : null;
+  if (!angle && !speed && !voltage && !va && !ia) return null;
   return (
     <section className="dyn-plots">
       <h4>Transient stability — time series</h4>
       {angle && <PlotFigure title="Rotor angle" yLabel="Angle (°)" series={angle} caption="machine angle vs time" />}
       {speed && <PlotFigure title="Speed" yLabel={series.speedLabel} series={speed} caption={series.speedLabel} />}
       {voltage && <PlotFigure title="Bus voltage" yLabel="Voltage (p.u.)" series={voltage} caption="bus voltage magnitude vs time" />}
+      {va && <PlotFigure title="Terminal voltage waveform" yLabel="va (p.u.)" series={va} caption="instantaneous phase-a voltage" />}
+      {ia && <PlotFigure title="Machine current waveform" yLabel="ia (p.u.)" series={ia} caption="instantaneous phase-a current" />}
     </section>
   );
 }

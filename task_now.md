@@ -42,7 +42,7 @@ Tracking issue: https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/3 (note
 ## 5. Earthing and dynamics depth
 
 - [x] **Two-layer soil earthing (EN 50522 / IEEE 80 two-layer).** Add two-layer soil resistivity and design to it, validated against a published example. — `EarthingGrid.soil_resistivity2_ohm_m` + `soil_layer_depth_m`; Sullivan-type equivalent resistivity for Sverak Rg, ρ1 kept for mesh/step; exact Wenner two-layer series helper. Validated vs IEEE 80 Annex B.5 BEM (Rg 1.299 vs 1.353 Ω, Em 47.6% vs 49.66% GPR, Es 21.6% vs 18.33% GPR); note `docs/reference-data/earthing-two-layer.md`.
-- [ ] **Detailed RMS and EMT dynamics.** Detailed machine, exciter and governor models for RMS simulation, then an EMT engine path; validated against a reference tool.
+- [x] **Detailed RMS and EMT dynamics.** Detailed machine, exciter and governor models for RMS simulation, then an EMT engine path; validated against a reference tool. — Detailed RMS: ANDES GENROU + EXST1/TGOV1 when `Generator.xd_pu` is set (per-machine, overridable via `machine_params`, `detailed` flag on the API), classical engine now honours `h_s`/`d_pu`; verified against a Kundur SMIB GENROU+EXST1+TGOV1 run in ANDES itself (δ0 61.6°, stable recovery). EMT: new `solvers/emt_smib.py` dq-flux SMIB (Park-derived flux states, RK4, phasor steady-state init, `POST /studies/emt-smib`, web "EMT SMIB" study action with va/ia waveform plots); validated analytically — exact steady state (zero drift), fault dip (V 1.05→0.135), DC-offset asymmetry, swing period 0.98 s vs analytic 0.938 s (±25% band, first-swing amplitude effect).
 
 ## 6. Build the app release
 

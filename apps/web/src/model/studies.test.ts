@@ -90,6 +90,19 @@ describe("buildStudyRequest", () => {
     expect(andes.body).toMatchObject({ tf: 10.0, dt: 0.01 });
   });
 
+  it("builds the EMT SMIB request with a terminal fault and no grid", () => {
+    const emt = buildStudyRequest("emt_smib", grid, "pack-iec-global", opts);
+    expect(emt.endpoint).toBe("/studies/emt-smib");
+    expect(emt.body.params).toMatchObject({
+      frequency_hz: 50,
+      x_prime_pu: 0.3,
+      tf: 2.0,
+      fault: { t_on_s: 0.3, t_off_s: 0.45, rf_pu: 0.02 },
+    });
+    expect(emt.body.grid).toBeUndefined();
+    expect(STUDY_ACTIONS.map((a) => a.id)).toContain("emt_smib");
+  });
+
   it("derives IEEE 519 Isc/IL from short-circuit results and target-bus load", () => {
     // Factory grid: no SC results yet, so Isc defaults to 25 kA;
     // bus-mcc has a 0.25 MW load at 0.4 kV, pf 0.9.
@@ -240,6 +253,18 @@ describe("summarizeAnalysis / extractTable", () => {
     expect(unstable.join("\n")).toContain("No in-service synchronous generators.");
 
     expect(summarizeAnalysis("dynamics_andes", {})[0]).toContain("see table / JSON");
+  });
+
+  it("summarises EMT SMIB from initial conditions and delta range", () => {
+    const lines = summarizeAnalysis("emt_smib", {
+      converged: true,
+      solver: "emt-dq-flux-rk4",
+      delta_deg: [29, 47, 25],
+      initial: { delta0_deg: 29.2, e_prime_pu: 1.14, efd_pu: 1.697 },
+    });
+    expect(lines[0]).toContain("converged");
+    expect(lines[1]).toContain("29.2");
+    expect(lines[1]).toContain("47.0");
   });
 
   it("summarises IEEE 519 pass/fail and extracts per-order rows", () => {
@@ -553,6 +578,22 @@ describe("dynamicsSeries / plotSeries", () => {
     expect(series!.speed["gen-1"]).toEqual([1, 0.98, 1.001]);
     expect(Object.keys(series!.voltage)).toEqual(["bus-1", "bus-2"]);
     expect(series!.speedLabel).toBe("Speed (p.u.)");
+  });
+
+  it("normalises the EMT SMIB payload (flat arrays + waveforms)", () => {
+    const series = dynamicsSeries({
+      t: [0, 0.5, 1],
+      delta_deg: [29, 45, 25],
+      omega_pu: [1, 1.01, 0.998],
+      v_term_pu: [1.05, 0.14, 1.0],
+      va_pu: [0, 1.4, -0.7],
+      ia_pu: [0, -2.1, 1.0],
+    });
+    expect(series!.angle.SMIB).toEqual([29, 45, 25]);
+    expect(series!.speed.SMIB).toEqual([1, 1.01, 0.998]);
+    expect(series!.voltage.terminal).toEqual([1.05, 0.14, 1.0]);
+    expect(series!.va).toEqual([0, 1.4, -0.7]);
+    expect(series!.ia).toEqual([0, -2.1, 1.0]);
   });
 
   it("returns null without usable series", () => {

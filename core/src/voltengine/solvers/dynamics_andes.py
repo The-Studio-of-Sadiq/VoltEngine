@@ -1,10 +1,24 @@
-"""ANDES RMS transient stability (GENCLS classical model).
+"""ANDES RMS transient stability (GENCLS classical, GENROU detailed).
 
 GPL ISOLATION: ANDES (https://github.com/CURENT/andes) is GPL-licensed and is
 an *optional* dependency of VoltEngine (extra ``dynamics`` in pyproject.toml).
 It is imported lazily inside :func:`run_andes` only; importing this module,
 the rest of ``voltengine``, and the classical solver in
 ``voltengine.solvers.dynamics`` never require ANDES.
+
+Detailed RMS mode (task_now Step 5): generators with synchronous-reactance
+data (``Generator.xd_pu`` set, or ``detailed=True``) use ANDES ``GENROU``
+(two-axis round-rotor machine with damper windings) plus an IEEE ``EXST1``
+exciter and a steam ``TGOV1`` governor instead of classical ``GENCLS``.
+Mapping: xd/x'd/x''d/T'd0/T''d0 from ``xd_pu``/``xdp_pu``/``xdss_pu``/
+``t_dp0_s``/``t_dpp0_s``; q-axis defaults xq = 0.9 xd, xq1 = 1.5 x'd,
+xq2 = x''d, Tq10 = T'd0/20, Tq20 = 0.05 s; leakage xl = min(0.15, x''d);
+ra = 0; no saturation (kp = kw = S10 = 0, S12 = 1). EXST1/TGOV1 defaults are
+the ANDES Kundur two-area case values. All overridable per generator via
+``machine_params[gid]`` keys ``xd/xq/xd1/xd2/xq1/xq2/xl/ra/Td10/Td20/Tq10/Tq20``
+plus nested ``exciter``/``governor`` dicts. GENROU ``M = 2*H`` (verified on
+an SMIB: stable swing, ~0.94 s period for the test case in
+``tests/test_dynamics_andes_detailed.py``).
 
 Model mapping (VoltGrid -> ANDES 2.0, verified empirically against
 andes 2.0.0 in the repo venv):
@@ -68,9 +82,10 @@ Returns a plain dict (same spirit as ``solvers/dynamics.py``):
 ``{"converged", "pflow_converged", "tds_converged", "t", "gen_angle_deg",
 "gen_speed_pu", "bus_vm_pu", "max_angle_separation_deg", "stable",
 "loss_of_synchronism", "messages", "solver"}``.
-``gen_speed_pu`` is the ANDES GENCLS ``omega`` state (absolute pu of rated
-frequency, ~1.0 at synchronism). Series are downsampled to at most 2000
-points. ``max_angle_separation_deg`` is, for >= 2 machines, the maximum over
+``gen_speed_pu`` is the ANDES GENCLS/GENROU ``omega`` state (absolute pu of
+rated frequency, ~1.0 at synchronism). ``machine_models`` records the ANDES
+machine model used per generator (``GENCLS`` or ``GENROU``); series are
+downsampled to at most 2000 points. ``max_angle_separation_deg`` is, for >= 2 machines, the maximum over
 time of (max delta - min delta); for a single machine, the maximum absolute
 deviation of delta from its initial value. ``stable`` is
 ``tds completed and separation < 180 deg``.
@@ -89,6 +104,18 @@ _DEFAULT_D = 1.0
 _DEFAULT_XD1 = 0.25
 _MAX_POINTS = 2000
 
+# IEEE EXST1 exciter defaults (ANDES Kundur two-area case values).
+_EXST1_DEFAULTS = {
+    "TR": 0.02, "VIMAX": 0.2, "VIMIN": 0.0, "TC": 1.0, "TB": 1.0, "KA": 50.0,
+    "TA": 0.05, "VRMAX": 8.0, "VRMIN": -3.0, "KC": 0.2, "KF": 0.1, "TF": 1.0,
+}
+# Steam TGOV1 governor defaults (ANDES Kundur two-area case values; valve
+# limits in pu on machine base instead of the case file's MW-scaled values).
+_TGOV1_DEFAULTS = {
+    "R": 0.05, "wref0": 1.0, "VMAX": 1.2, "VMIN": 0.0,
+    "T1": 0.49, "T2": 2.1, "T3": 7.0, "Dt": 0.0,
+}
+
 
 def _empty_result(messages: list[str], *, pflow_converged: bool = False) -> dict:
     return {
@@ -100,6 +127,8 @@ def _empty_result(messages: list[str], *, pflow_converged: bool = False) -> dict
         "gen_speed_pu": {},
         "bus_vm_pu": {},
         "max_angle_separation_deg": 0.0,
+        "machine_models": {},
+        "detailed_machines": [],
         "stable": False,
         "loss_of_synchronism": [],
         "messages": list(messages),
@@ -131,12 +160,17 @@ def run_andes(
     dt: float = 0.01,
     base_mva: float = 100.0,
     machine_params: dict | None = None,
+    detailed: bool | None = None,
 ) -> dict:
     """ANDES RMS transient stability for a VoltGrid.
 
     See the module docstring for the model mapping, event format and the
     returned dict shape. Raises RuntimeError (with an install hint) when
     ANDES is not installed, and ValueError for malformed events.
+
+    ``detailed``: None (default) uses GENROU+EXST1+TGOV1 for generators with
+    ``xd_pu`` set and GENCLS for the rest; True/False forces the mode for all
+    machines (per-generator ``machine_params[gid]["detailed"]`` wins).
     """
     try:
         import andes
@@ -239,11 +273,12 @@ def run_andes(
         )
 
     gencls_idx_by_gen: dict[str, str] = {}
+    machine_model_by_gen: dict[str, str] = {}
     for g in gens:
         bus = bus_by_id[g.bus]
         mp = machine_params.get(g.id, {}) or {}
-        h_s = float(mp.get("H", _DEFAULT_H))
-        d_coeff = float(mp.get("D", _DEFAULT_D))
+        h_s = float(mp.get("H", g.h_s if g.h_s is not None else _DEFAULT_H))
+        d_coeff = float(mp.get("D", g.d_pu if g.d_pu is not None else _DEFAULT_D))
         xd_default = float(g.xdss_pu) if g.xdss_pu is not None else _DEFAULT_XD1
         xd1 = float(mp.get("xd1", mp.get("xd_pu", xd_default)))
         if g.id == slack_linked_gen_id:
@@ -262,20 +297,65 @@ def run_andes(
                 vmax=1.5,
                 vmin=0.5,
             )
-        gencls_idx = f"{g.id}__gencls"
-        ss.add(
-            "GENCLS",
-            idx=gencls_idx,
-            bus=bus_idx[g.bus],
-            gen=gen_ref,
-            Sn=float(g.sn_mva),
-            Vn=float(bus.vn_kv),
-            fn=freq,
-            D=d_coeff,
-            M=2.0 * h_s,
-            xd1=xd1,
+        gen_detailed = bool(
+            mp.get("detailed", detailed if detailed is not None else g.xd_pu is not None)
         )
-        gencls_idx_by_gen[g.id] = gencls_idx
+        if gen_detailed:
+            dyn_idx = f"{g.id}__genrou"
+            xdp = float(mp.get("xd1", g.xdp_pu if g.xdp_pu is not None else xd1))
+            xd = float(mp.get("xd", g.xd_pu if g.xd_pu is not None else 6.0 * xdp))
+            xd2 = float(mp.get("xd2", g.xdss_pu if g.xdss_pu is not None else 0.85 * xdp))
+            td10 = float(mp.get("Td10", g.t_dp0_s if g.t_dp0_s is not None else 8.0))
+            ss.add(
+                "GENROU",
+                idx=dyn_idx,
+                bus=bus_idx[g.bus],
+                gen=gen_ref,
+                Sn=float(g.sn_mva),
+                Vn=float(bus.vn_kv),
+                fn=freq,
+                D=d_coeff,
+                M=2.0 * h_s,
+                ra=float(mp.get("ra", 0.0)),
+                xl=float(mp.get("xl", min(0.15, xd2))),
+                xq=float(mp.get("xq", 0.9 * xd)),
+                kp=float(mp.get("kp", 0.0)),
+                kw=float(mp.get("kw", 0.0)),
+                S10=float(mp.get("S10", 0.0)),
+                S12=float(mp.get("S12", 1.0)),
+                xd=xd,
+                xd1=xdp,
+                xd2=xd2,
+                xq1=float(mp.get("xq1", 1.5 * xdp)),
+                xq2=float(mp.get("xq2", xd2)),
+                Td10=td10,
+                Td20=float(mp.get("Td20", g.t_dpp0_s if g.t_dpp0_s is not None else 0.03)),
+                Tq10=float(mp.get("Tq10", td10 / 20.0)),
+                Tq20=float(mp.get("Tq20", 0.05)),
+            )
+            exc = {**_EXST1_DEFAULTS, **(mp.get("exciter") or {})}
+            exc = {k: v for k, v in exc.items() if k in _EXST1_DEFAULTS}
+            ss.add("EXST1", idx=f"{g.id}__exciter", syn=dyn_idx, **exc)
+            gov = {**_TGOV1_DEFAULTS, **(mp.get("governor") or {})}
+            gov = {k: v for k, v in gov.items() if k in _TGOV1_DEFAULTS}
+            ss.add("TGOV1", idx=f"{g.id}__governor", syn=dyn_idx, **gov)
+            machine_model_by_gen[g.id] = "GENROU"
+        else:
+            dyn_idx = f"{g.id}__gencls"
+            ss.add(
+                "GENCLS",
+                idx=dyn_idx,
+                bus=bus_idx[g.bus],
+                gen=gen_ref,
+                Sn=float(g.sn_mva),
+                Vn=float(bus.vn_kv),
+                fn=freq,
+                D=d_coeff,
+                M=2.0 * h_s,
+                xd1=xd1,
+            )
+            machine_model_by_gen[g.id] = "GENCLS"
+        gencls_idx_by_gen[g.id] = dyn_idx
 
     for ld in grid.loads:
         if not ld.in_service or ld.bus not in bus_idx:
@@ -532,6 +612,8 @@ def run_andes(
             for bid, series in bus_vm.items()
         },
         "max_angle_separation_deg": float(separation),
+        "machine_models": dict(machine_model_by_gen),
+        "detailed_machines": sorted(g for g, m in machine_model_by_gen.items() if m == "GENROU"),
         "stable": bool(tds_ok and separation < 180.0),
         "loss_of_synchronism": loss,
         "messages": messages,
@@ -552,19 +634,30 @@ def _extract_series(ss, gencls_idx_by_gen: dict[str, str], bus_idx: dict[str, in
     xs = np.asarray(ss.dae.ts.x, dtype=float)
     ys = np.asarray(ss.dae.ts.y, dtype=float)
     inv_gencls = {v: k for k, v in gencls_idx_by_gen.items()}
-    try:
-        gencls_ids = [str(x) for x in ss.GENCLS.idx.v]
-        delta_addr = np.asarray(ss.GENCLS.delta.a).ravel()
-        omega_addr = np.asarray(ss.GENCLS.omega.a).ravel()
-    except Exception:
-        gencls_ids, delta_addr, omega_addr = [], np.array([]), np.array([])
+    # Both GENCLS and GENROU expose delta/omega states; read whichever exists.
+    dyn_ids: list[str] = []
+    delta_addr_list: list = []
+    omega_addr_list: list = []
+    for model in ("GENCLS", "GENROU"):
+        try:
+            devs = getattr(ss, model)
+            ids = [str(x) for x in devs.idx.v]
+            d_addr = np.asarray(devs.delta.a).ravel()
+            o_addr = np.asarray(devs.omega.a).ravel()
+        except Exception:
+            continue
+        for k, andes_idx in enumerate(ids):
+            if andes_idx in inv_gencls:
+                dyn_ids.append(andes_idx)
+                delta_addr_list.append(d_addr[k] if k < len(d_addr) else -1)
+                omega_addr_list.append(o_addr[k] if k < len(o_addr) else -1)
     if xs.ndim == 2 and xs.shape[0] == n:
-        for k, andes_idx in enumerate(gencls_ids):
+        for andes_idx, a_delta, a_omega in zip(dyn_ids, delta_addr_list, omega_addr_list):
             gid = inv_gencls.get(andes_idx)
-            if gid is None or k >= len(delta_addr):
+            if gid is None:
                 continue
-            a_delta = int(delta_addr[k])
-            a_omega = int(omega_addr[k]) if k < len(omega_addr) else -1
+            a_delta = int(a_delta)
+            a_omega = int(a_omega)
             if 0 <= a_delta < xs.shape[1]:
                 gen_angle[gid] = xs[:, a_delta]
             if 0 <= a_omega < xs.shape[1]:

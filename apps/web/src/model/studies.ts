@@ -33,6 +33,7 @@ export type StudyActionId =
   | "reliability"
   | "unbalanced_lf"
   | "dynamics_andes"
+  | "emt_smib"
   | "ieee519"
   | "pypsa_der"
   | "hosting_capacity"
@@ -66,6 +67,7 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "reliability", label: "Distribution reliability", description: "Load-point FMECA and IEEE 1366 system indices" },
   { id: "unbalanced_lf", label: "Unbalanced load flow", description: "Per-phase voltages, currents and VUF (2% default limit)" },
   { id: "dynamics_andes", label: "ANDES stability", description: "ANDES RMS transient stability for a fault at the target bus" },
+  { id: "emt_smib", label: "EMT SMIB", description: "dq-flux EMT single-machine infinite-bus with a terminal fault (waveforms)" },
   { id: "ieee519", label: "IEEE 519 check", description: "Harmonic-current limits at the target bus from Isc/IL (default 5th/7th/11th)" },
   { id: "pypsa_der", label: "DER/BESS dispatch (8760 h)", description: "PyPSA hourly DER + storage dispatch optimisation over a full year (synthesised profiles)" },
   { id: "hosting_capacity", label: "PV hosting capacity", description: "Additional PV (MW) the target bus can host before overload/curtailment (168 h representative week)" },
@@ -269,6 +271,27 @@ export function buildStudyRequest(
           dt: 0.01,
         },
       };
+    case "emt_smib":
+      return {
+        endpoint: "/studies/emt-smib",
+        body: {
+          params: {
+            frequency_hz: 50,
+            H: 5,
+            D: 1,
+            xd: 1.8,
+            x_prime_pu: 0.3,
+            tdp0_s: 8,
+            x_pu: 0.4,
+            v_inf_pu: 1.0,
+            p0_pu: 0.8,
+            v_term_pu: 1.05,
+            tf: 2.0,
+            dt: 0.00025,
+            fault: { t_on_s: 0.3, t_off_s: 0.45, rf_pu: 0.02 },
+          },
+        },
+      };
     case "ieee519": {
       const results = rec(grid.results);
       const scStudy = rec(results.short_circuit);
@@ -450,6 +473,8 @@ export interface DynamicsSeries {
   speed: Record<string, number[]>;
   voltage: Record<string, number[]>;
   speedLabel: string;
+  va?: number[];
+  ia?: number[];
 }
 
 function numArray(value: unknown): number[] {
@@ -469,6 +494,8 @@ function seriesRecord(value: unknown): Record<string, number[]> {
  * Normalise a transient-stability payload into time-aligned series. Handles
  * both engines: classical (`machines[id].delta_deg` / `speed_deviation_pu`,
  * no voltages) and ANDES (`gen_angle_deg` / `gen_speed_pu` / `bus_vm_pu`).
+ * EMT SMIB payloads (`delta_deg` / `omega_pu` / `v_term_pu` / `va_pu` / `ia_pu`
+ * flat arrays) map onto the same figures plus instantaneous waveforms.
  */
 export function dynamicsSeries(payload: unknown): DynamicsSeries | null {
   const body = rec(payload);
@@ -483,6 +510,19 @@ export function dynamicsSeries(payload: unknown): DynamicsSeries | null {
       speed: seriesRecord(body.gen_speed_pu),
       voltage: seriesRecord(body.bus_vm_pu),
       speedLabel: "Speed (p.u.)",
+    };
+  }
+
+  const emtDelta = numArray(body.delta_deg);
+  if (emtDelta.length >= 2 && numArray(body.va_pu).length >= 2) {
+    return {
+      t,
+      angle: { SMIB: emtDelta },
+      speed: { SMIB: numArray(body.omega_pu) },
+      voltage: { terminal: numArray(body.v_term_pu) },
+      speedLabel: "Speed (p.u.)",
+      va: numArray(body.va_pu),
+      ia: numArray(body.ia_pu),
     };
   }
 
@@ -818,6 +858,16 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `Max angle separation ${fmt(body.max_angle_separation_deg, 1)}°.`,
         loss.length ? `Loss of synchronism: ${loss.join(", ")}.` : "No loss of synchronism.",
         ...messages.slice(0, 4),
+      ];
+    }
+    case "emt_smib": {
+      const initial = rec(body.initial);
+      const deltas = numArray(body.delta_deg).filter((v) => Number.isFinite(v));
+      const deltaMax = deltas.length ? Math.max(...deltas) : null;
+      return [
+        `EMT SMIB: ${body.converged ? "converged" : "did not converge"} · solver ${String(body.solver ?? "emt-dq-flux-rk4")}.`,
+        `Initial δ₀ ${fmt(initial.delta0_deg, 1)}°, E′ ${fmt(initial.e_prime_pu, 3)} p.u., Efd ${fmt(initial.efd_pu, 3)} p.u. · max δ ${fmt(deltaMax, 1)}°.`,
+        "Balanced terminal fault 0.30–0.45 s (rf 0.02 p.u.); va/ia are instantaneous waveforms — see plots.",
       ];
     }
     case "ieee519": {

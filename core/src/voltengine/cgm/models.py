@@ -486,6 +486,14 @@ class ShortCircuitBusResult(_Base):
         default=None,
         description="Share of fault current from local synchronous machines (ANSI decrement split, A6)",
     )
+    momentary_sym_ka: float | None = Field(
+        default=None,
+        description="ANSI C37.010 first-cycle (momentary) symmetrical duty, kA rms (ANSI path only)",
+    )
+    delayed_sym_ka: float | None = Field(
+        default=None,
+        description="ANSI C37.010 30-cycle (time-delayed) symmetrical duty, kA rms (ANSI 3ph/2ph path only)",
+    )
 
 
 class Violation(_Base):

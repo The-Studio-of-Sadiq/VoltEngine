@@ -200,6 +200,16 @@ test("short-circuit study runs via F6 and reports converged", async ({ page }) =
   await expect(page.locator(".titlebar")).toBeVisible();
 });
 
+test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator(".pack-row", { hasText: "ANSI US (60 Hz)" }).click();
+  await page.keyboard.press("F6");
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+  await expect(page.locator(".ansi-duty-wrap")).toContainText("ANSI C37.010 duty");
+  await expect(page.locator(".ansi-duty-wrap table tbody tr").first()).toBeVisible();
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
 test("SLD PDF export downloads a PDF", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");

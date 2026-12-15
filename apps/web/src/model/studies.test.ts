@@ -3,9 +3,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Grid } from "./flow";
 import {
+  ansiDutyRows,
   buildLineConstantsPayload,
   buildStudyRequest,
   extractTable,
+  isAnsiScResults,
   LINE_CONSTANT_PRESETS,
   STUDY_ACTIONS,
   summarizeAnalysis,
@@ -413,5 +415,68 @@ describe("line constants", () => {
     expect(table?.columns).toEqual(["kind", "r_ohm_per_km", "x1_ohm_per_km", "c1_nf_per_km", "r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km"]);
     expect(table?.rows[0].kind).toBe("overhead");
     expect(table?.rows[0].c1_nf_per_km).toBe(123.4);
+  });
+});
+
+describe("ansiDutyRows / isAnsiScResults", () => {
+  const ansiResults = {
+    study: "short_circuit",
+    converged: true,
+    solver: "ANSI/IEEE C37.010 E/X",
+    short_circuit: {
+      "bus-a": { ikss_ka: 20, ip_ka: 45, interrupting_ka: 21, momentary_sym_ka: 22, delayed_sym_ka: 18 },
+      "bus-b": { ikss_ka: 8, ip_ka: 12, interrupting_ka: 8.4, momentary_sym_ka: 8.6, delayed_sym_ka: null },
+    },
+  };
+  const ansiGrid = {
+    buses: [
+      { id: "bus-a", vn_kv: 11 },
+      { id: "bus-b", vn_kv: 0.4 },
+    ],
+    switches: [
+      { id: "cb-a", kind: "CB", bus: "bus-a", element_type: "bus", element: "bus-b", rated_breaking_ka: 20, rated_making_ka: 50 },
+      { id: "cb-b", kind: "CB", bus: "bus-b", element_type: "bus", element: "bus-a", rated_breaking_ka: 10 },
+      { id: "ds-a", kind: "DS", bus: "bus-a", element_type: "bus", element: "bus-b", rated_breaking_ka: 1 },
+    ],
+  } as unknown as Grid;
+
+  it("detects ANSI results by solver name or interrupting duty", () => {
+    expect(isAnsiScResults(ansiResults)).toBe(true);
+    expect(isAnsiScResults({ solver: "pandapower IEC 60909", short_circuit: { "bus-a": { ikss_ka: 20 } } })).toBe(false);
+    expect(isAnsiScResults({ short_circuit: { "bus-a": { interrupting_ka: 21 } } })).toBe(true);
+    expect(isAnsiScResults(null)).toBe(false);
+  });
+
+  it("maps first-cycle, interrupting and 30-cycle duties per bus", () => {
+    const rows = ansiDutyRows(ansiGrid, ansiResults);
+    expect(rows.map((r) => r.bus_id)).toEqual(["bus-a", "bus-b"]);
+    expect(rows[0]).toMatchObject({
+      momentary_sym_ka: 22,
+      ip_ka: 45,
+      interrupting_sym_ka: 20,
+      interrupting_asym_ka: 21,
+      delayed_sym_ka: 18,
+    });
+    expect(rows[1].delayed_sym_ka).toBeNull();
+  });
+
+  it("fails the breaker check when asym duty exceeds the CB rating (DS ignored)", () => {
+    const rows = ansiDutyRows(ansiGrid, ansiResults);
+    // bus-a: asym 21 kA > cb-a Icu 20 kA -> FAIL; peak 45 <= making 50 -> PASS.
+    expect(rows[0].breaker_id).toBe("cb-a");
+    expect(rows[0].breaker_rating_ka).toBe(20);
+    expect(rows[0].breaker_ok).toBe(false);
+    expect(rows[0].making_ok).toBe(true);
+    // bus-b: asym 8.4 <= 10 kA -> PASS; no making rating -> null.
+    expect(rows[1].breaker_ok).toBe(true);
+    expect(rows[1].making_ok).toBeNull();
+  });
+
+  it("returns null breaker verdicts when no rated CB sits at the bus", () => {
+    const bare = { buses: ansiGrid.buses, switches: [] } as unknown as Grid;
+    const rows = ansiDutyRows(bare, ansiResults);
+    expect(rows[0].breaker_id).toBeNull();
+    expect(rows[0].breaker_ok).toBeNull();
+    expect(rows[0].making_ok).toBeNull();
   });
 });

@@ -2768,6 +2768,32 @@
           "default": null,
           "description": "Share of fault current from local synchronous machines (ANSI decrement split, A6)",
           "title": "Local Generation Fraction"
+        },
+        "momentary_sym_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ANSI C37.010 first-cycle (momentary) symmetrical duty, kA rms (ANSI path only)",
+          "title": "Momentary Sym Ka"
+        },
+        "delayed_sym_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ANSI C37.010 30-cycle (time-delayed) symmetrical duty, kA rms (ANSI 3ph/2ph path only)",
+          "title": "Delayed Sym Ka"
         }
       },
       "required": [

@@ -69,8 +69,10 @@ import {
 import { applyCableProposal, type CableSizingReport } from "./model/cable";
 import { buildSldSvg, svgToPngBlob } from "./model/sldExport";
 import {
+  ansiDutyRows,
   buildStudyRequest,
   extractTable,
+  isAnsiScResults,
   LINE_CONSTANT_PRESETS,
   STUDY_ACTIONS,
   summarizeAnalysis,
@@ -1941,6 +1943,11 @@ function App() {
     });
   }, [results, resultKind, sortAscending, sortKey]);
 
+  const ansiRows = useMemo(
+    () => (results && resultKind === "short_circuit" && isAnsiScResults(results) ? ansiDutyRows(grid, results) : []),
+    [grid, results, resultKind],
+  );
+
   const violations = results?.violations ?? [];
   const analysisTable = analysis ? extractTable(analysis.payload) : null;
   const cableReport: CableSizingReport | null =
@@ -2661,6 +2668,23 @@ function App() {
               {!results && <tr><td colSpan={4} className="empty-row">Run a study to see bus voltages, branch loading and short-circuit current.</td></tr>}
               {results && resultRows.length === 0 && <tr><td colSpan={4} className="empty-row">The solver returned no result rows.</td></tr>}
             </tbody></table></div>}
+          {activeTab === "Results" && ansiRows.length > 0 && <div className="ansi-duty-wrap">
+            <div className="section-heading"><span>ANSI C37.010 duty</span><small>first-cycle · interrupting asym at contact parting vs breaker rating · 30-cycle</small></div>
+            <div className="results-table-wrap"><table><thead><tr><th>Bus</th><th>1st-cycle sym (kA)</th><th>Peak Ip (kA)</th><th>Interrupting sym (kA)</th><th>Interrupting asym (kA)</th><th>30-cycle sym (kA)</th><th>Breaker check</th><th>Making</th></tr></thead><tbody>
+              {ansiRows.map((row) => (
+                <tr key={row.bus_id} onClick={() => select(row.bus_id)}>
+                  <td className="mono">{row.bus_id}</td>
+                  <td className="mono">{row.momentary_sym_ka != null ? row.momentary_sym_ka.toFixed(2) : "—"}</td>
+                  <td className="mono">{row.ip_ka != null ? row.ip_ka.toFixed(2) : "—"}</td>
+                  <td className="mono">{row.interrupting_sym_ka != null ? row.interrupting_sym_ka.toFixed(2) : "—"}</td>
+                  <td className="mono">{row.interrupting_asym_ka != null ? row.interrupting_asym_ka.toFixed(2) : "—"}</td>
+                  <td className="mono">{row.delayed_sym_ka != null ? row.delayed_sym_ka.toFixed(2) : "—"}</td>
+                  <td>{row.breaker_ok == null ? "—" : <span className={`pill ${row.breaker_ok ? "good" : "bad"}`}>{row.breaker_id} · {row.breaker_rating_ka?.toFixed(1)} kA · {row.breaker_ok ? "PASS" : "FAIL"}</span>}</td>
+                  <td>{row.making_ok == null ? "—" : <span className={`pill ${row.making_ok ? "good" : "bad"}`}>{row.making_ok ? "PASS" : "FAIL"}</span>}</td>
+                </tr>
+              ))}
+            </tbody></table></div>
+          </div>}
           {activeTab === "Problems" && <div className="problem-list">{violations.length ? violations.map((problem, index) => <button key={`${problem.element}-${problem.rule}-${index}`} className={`problem-row ${problem.severity}`} onClick={() => select(problem.element)}><span className="problem-level">{problem.severity}</span><b>{problem.element}</b><span>{problem.message}</span></button>) : <div className="drawer-empty">{results ? "No violations reported." : "Run a study to inspect standards violations."}</div>}</div>}
           {activeTab === "Console" && <div className="console-list">{logs.map((entry, index) => <div className={`console-line ${entry.level}`} key={`${entry.time}-${index}`}><time>{entry.time}</time><span>{entry.text}</span></div>)}</div>}
           {activeTab === "Studies" && (analysis

@@ -531,6 +531,14 @@ export type InterruptingKa = number | null;
  */
 export type LocalGenerationFraction = number | null;
 /**
+ * ANSI C37.010 first-cycle (momentary) symmetrical duty, kA rms (ANSI path only)
+ */
+export type MomentarySymKa = number | null;
+/**
+ * ANSI C37.010 30-cycle (time-delayed) symmetrical duty, kA rms (ANSI 3ph/2ph path only)
+ */
+export type DelayedSymKa = number | null;
+/**
  * Dotted rules.yaml path, e.g. load_flow.bus_voltage_pu
  */
 export type Rule = string;
@@ -1216,6 +1224,8 @@ export interface ShortCircuitBusResult {
   skss_mw?: SkssMw;
   interrupting_ka?: InterruptingKa;
   local_generation_fraction?: LocalGenerationFraction;
+  momentary_sym_ka?: MomentarySymKa;
+  delayed_sym_ka?: DelayedSymKa;
 }
 export interface Violation {
   rule: Rule;

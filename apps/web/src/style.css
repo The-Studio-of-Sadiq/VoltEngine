@@ -442,6 +442,8 @@ kbd {
 .study-pack { align-self: center; color: var(--faint); font-family: "JetBrains Mono", monospace; font-size: 12px; margin-left: 10px; white-space: nowrap; }
 .drawer-content { flex: 1; min-height: 0; overflow: auto; }
 .results-table-wrap { height: 100%; overflow: auto; }
+.ansi-duty-wrap { padding: 10px 12px 14px; }
+.ansi-duty-wrap .results-table-wrap { height: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { position: sticky; top: 0; padding: 8px 13px; background: var(--panel-raised); color: var(--muted); text-align: left; font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
 td { padding: 7px 13px; border-top: 1px solid var(--hairline); color: var(--body); font-variant-numeric: tabular-nums; }

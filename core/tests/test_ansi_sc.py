@@ -84,6 +84,11 @@ def test_ansi_supports_single_phase_and_two_phase():
     assert duty_2ph.interrupting_ka == pytest.approx(scale * duty_3ph.interrupting_ka, rel=1e-12)
     assert duty_2ph.ith_ka == pytest.approx(scale * duty_3ph.ith_ka, rel=1e-12)
     assert duty_2ph.skss_mw == pytest.approx(scale * duty_3ph.skss_mw, rel=1e-12)
+    # ANSI view fields: first-cycle and 30-cycle symmetrical duties.
+    assert duty_3ph.momentary_sym_ka is not None and duty_3ph.momentary_sym_ka > 0
+    assert duty_2ph.momentary_sym_ka == pytest.approx(scale * duty_3ph.momentary_sym_ka, rel=1e-12)
+    assert duty_3ph.delayed_sym_ka is not None and duty_3ph.delayed_sym_ka > 0
+    assert duty_2ph.delayed_sym_ka == pytest.approx(scale * duty_3ph.delayed_sym_ka, rel=1e-12)
 
 
 def test_ansi_requires_source_data():

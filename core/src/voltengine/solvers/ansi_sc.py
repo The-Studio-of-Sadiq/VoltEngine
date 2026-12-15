@@ -6,6 +6,8 @@ Delegates the full ANSI/IEEE C37.010 (and C37.13 LV) E/X calculation to
 
 - ``ikss_ka`` <- interrupting symmetrical E/X (kA rms)
 - ``interrupting_ka`` <- MF * interrupting symmetrical E/X (kA rms)
+- ``momentary_sym_ka`` <- first-cycle symmetrical duty (kA rms)
+- ``delayed_sym_ka`` <- 30-cycle (time-delayed) symmetrical duty (kA rms; 3ph/2ph only)
 - ``ip_ka`` <- first-cycle momentary peak (kA peak) for ``3ph``/``2ph``, or SLG peak for ``1ph``
 - ``ith_ka`` <- thermal-equivalent interrupting current over ``thermal_time_s`` (kA rms)
 - ``skss_mw`` <- ``sqrt(3) * vn_kv * ikss_ka`` (MVA)
@@ -85,6 +87,8 @@ def run_ansi_short_circuit(
             skss_mw=float(math.sqrt(3.0) * bus_res.vn_kv * ik_ka),
             interrupting_ka=float(bus_res.interrupting_asym_ka),
             local_generation_fraction=float(bus_res.local_generation_fraction),
+            momentary_sym_ka=float(bus_res.momentary_sym_ka),
+            delayed_sym_ka=(float(bus_res.delayed_sym_ka) if bus_res.delayed_sym_ka is not None else None),
         )
 
     results.elapsed_ms = (time.perf_counter() - started) * 1000.0

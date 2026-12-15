@@ -330,6 +330,69 @@ function fmt(value: unknown, digits = 2): string {
   return n == null ? "—" : n.toFixed(digits);
 }
 
+export interface AnsiDutyRow {
+  bus_id: string;
+  momentary_sym_ka: number | null;
+  ip_ka: number | null;
+  interrupting_sym_ka: number | null;
+  interrupting_asym_ka: number | null;
+  delayed_sym_ka: number | null;
+  breaker_id: string | null;
+  breaker_rating_ka: number | null;
+  breaker_ok: boolean | null;
+  making_ok: boolean | null;
+}
+
+/** True when a StudyResults payload came from the ANSI C37.010 solver. */
+export function isAnsiScResults(results: unknown): boolean {
+  const body = rec(results);
+  if (typeof body.solver === "string" && body.solver.startsWith("ANSI")) return true;
+  return Object.values(rec(body.short_circuit)).some((v) => num(rec(v).interrupting_ka) != null);
+}
+
+/**
+ * Per-bus ANSI C37.010 duty rows (first-cycle, interrupting, 30-cycle) with a
+ * breaker check: interrupting asymmetrical duty vs the smallest rated breaking
+ * capacity (Icu) of any CB at the bus, and peak vs the smallest making rating.
+ * `breaker_ok`/`making_ok` are null when no rated CB sits at the bus.
+ */
+export function ansiDutyRows(grid: Grid, results: unknown): AnsiDutyRow[] {
+  const sc = rec(rec(results).short_circuit);
+  const switches = (grid.switches ?? []).map(rec);
+  return Object.keys(sc)
+    .sort()
+    .map((bus_id) => {
+      const duty = rec(sc[bus_id]);
+      const asym = num(duty.interrupting_ka);
+      const ip = num(duty.ip_ka);
+      let breaker: Record<string, unknown> | null = null;
+      let rating: number | null = null;
+      let making: number | null = null;
+      for (const sw of switches) {
+        if (sw.kind !== "CB" || sw.bus !== bus_id) continue;
+        const breaking = num(sw.rated_breaking_ka);
+        if (breaking != null && (rating == null || breaking < rating)) {
+          rating = breaking;
+          breaker = sw;
+        }
+        const makingKa = num(sw.rated_making_ka);
+        if (makingKa != null && (making == null || makingKa < making)) making = makingKa;
+      }
+      return {
+        bus_id,
+        momentary_sym_ka: num(duty.momentary_sym_ka),
+        ip_ka: ip,
+        interrupting_sym_ka: num(duty.ikss_ka),
+        interrupting_asym_ka: asym,
+        delayed_sym_ka: num(duty.delayed_sym_ka),
+        breaker_id: breaker ? String(breaker.id ?? "") : null,
+        breaker_rating_ka: rating,
+        breaker_ok: rating == null || asym == null ? null : asym <= rating,
+        making_ok: making == null || ip == null ? null : ip <= making,
+      };
+    });
+}
+
 export function summarizeAnalysis(action: string, payload: unknown): string[] {
   const body = rec(payload);
   switch (action) {

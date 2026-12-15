@@ -1,11 +1,11 @@
 {
   "voltengine_version": "0.1.0",
-  "git_sha": "551ca20",
+  "git_sha": "86eaaa2",
   "pandapower_version": "3.5.6",
-  "generated_at": "2026-12-14T16:37:53+00:00",
+  "generated_at": "2026-12-15T16:17:35+00:00",
   "summary": {
-    "total": 34,
-    "pass": 34,
+    "total": 37,
+    "pass": 37,
     "fail": 0,
     "no_reference": 0
   },
@@ -34887,6 +34887,292 @@
         },
         "precision": "PSS/E report rounding: kA 3 decimals, X/R 2 decimals, factor 3 decimals",
         "date": "2026-12-14"
+      }
+    },
+    {
+      "case_id": "tr60909_4_sc_3ph",
+      "title": "IEC TR 60909-4 HV test network 3ph SC (max)",
+      "study": "short_circuit_iec",
+      "reference_source": "IEC TR 60909-4 (2000 ed. clause 6 / 2021 ed. clause 9) Table 1 published Ik'' at busbars 1-8 (380/110/30/10 kV network with power-station units, three-winding transformers and asynchronous motors)",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 8,
+      "worst_summary": "|rel| 0.000% (bus-4)",
+      "tolerance_summary": "|rel dIk''|<=0.5%",
+      "rows": [
+        {
+          "element": "bus-1",
+          "quantity": "ikss_ka",
+          "voltengine_value": 40.64472598109426,
+          "reference_value": 40.6447,
+          "abs_delta": 2.598109426088513e-05,
+          "rel_delta": 6.392246531745869e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-2",
+          "quantity": "ikss_ka",
+          "voltengine_value": 31.783059104661284,
+          "reference_value": 31.7831,
+          "abs_delta": 4.089533871720619e-05,
+          "rel_delta": 1.2867007534572205e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-3",
+          "quantity": "ikss_ka",
+          "voltengine_value": 19.672955815687725,
+          "reference_value": 19.673,
+          "abs_delta": 4.41843122729324e-05,
+          "rel_delta": 2.2459366783374374e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-4",
+          "quantity": "ikss_ka",
+          "voltengine_value": 16.22765568831998,
+          "reference_value": 16.2277,
+          "abs_delta": 4.4311680017727895e-05,
+          "rel_delta": 2.7306198671239856e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-5",
+          "quantity": "ikss_ka",
+          "voltengine_value": 33.189412635358735,
+          "reference_value": 33.1894,
+          "abs_delta": 1.2635358736190483e-05,
+          "rel_delta": 3.807046447417092e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-6",
+          "quantity": "ikss_ka",
+          "voltengine_value": 37.56288115662659,
+          "reference_value": 37.5629,
+          "abs_delta": 1.884337341095943e-05,
+          "rel_delta": 5.0164852583159e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-7",
+          "quantity": "ikss_ka",
+          "voltengine_value": 25.58946471881111,
+          "reference_value": 25.5895,
+          "abs_delta": 3.528118888951326e-05,
+          "rel_delta": 1.3787369385690717e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-8",
+          "quantity": "ikss_ka",
+          "voltengine_value": 13.577771642844228,
+          "reference_value": 13.5778,
+          "abs_delta": 2.8357155771985276e-05,
+          "rel_delta": 2.088494142790826e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "Buses missing in reference: ['bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']"
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "IEC TR 60909-4 published results (Table 1)",
+        "version": "2000 ed. clause 6 / 2021 ed. clause 9",
+        "source": "IEC TR 60909-4 Table 1: Ik'' at busbars 1-8 for the 380/110/30/10 kV test network; identical values reproduced by DIgSILENT PowerFactory and NEPLAN validity reports and asserted in pandapower's test_iec60909_4.py"
+      }
+    },
+    {
+      "case_id": "tr60909_4_sc_1ph",
+      "title": "IEC TR 60909-4 HV test network 1ph SC (max)",
+      "study": "short_circuit_iec",
+      "reference_source": "IEC TR 60909-4 Table 3 published Ik'' (line-to-earth) at busbars 2-5; earthing points: T4 MV star, T1 HV star via 22 ohm reactor R1, Q2 feeder",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 4,
+      "worst_summary": "|rel| 0.000% (bus-3)",
+      "tolerance_summary": "|rel dIk''|<=0.5%",
+      "rows": [
+        {
+          "element": "bus-2",
+          "quantity": "ikss_ka",
+          "voltengine_value": 15.972215601487227,
+          "reference_value": 15.9722,
+          "abs_delta": 1.5601487225680444e-05,
+          "rel_delta": 9.76790124446253e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-3",
+          "quantity": "ikss_ka",
+          "voltengine_value": 10.410564308438468,
+          "reference_value": 10.4106,
+          "abs_delta": 3.5691561532047444e-05,
+          "rel_delta": 3.4283865994320637e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-4",
+          "quantity": "ikss_ka",
+          "voltengine_value": 9.049797092041043,
+          "reference_value": 9.0498,
+          "abs_delta": 2.9079589562996944e-06,
+          "rel_delta": 3.213285328183711e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-5",
+          "quantity": "ikss_ka",
+          "voltengine_value": 17.045199643716973,
+          "reference_value": 17.0452,
+          "abs_delta": 3.562830279690843e-07,
+          "rel_delta": 2.090224978111634e-08,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "Buses missing in reference: ['bus-1', 'bus-6', 'bus-7', 'bus-8', 'bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']"
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "IEC TR 60909-4 published results (Table 3)",
+        "version": "2000 ed. clause 6 / 2021 ed. clause 9",
+        "source": "IEC TR 60909-4 Table 3: Ik'' (line-to-earth) at busbars 2-5; identical values reproduced by DIgSILENT PowerFactory and NEPLAN validity reports and asserted in pandapower's test_iec60909_4.py"
+      }
+    },
+    {
+      "case_id": "tr60909_4_sc_2ph",
+      "title": "IEC TR 60909-4 HV test network 2ph SC (max)",
+      "study": "short_circuit_iec",
+      "reference_source": "TR 60909-4 publishes no 2ph results; reference values computed with DIgSILENT PowerFactory IEC 60909 (as recorded in pandapower's test_iec60909_4) on the identical network",
+      "status": "PASS",
+      "converged": true,
+      "n_compared": 8,
+      "worst_summary": "|rel| 0.001% (bus-8)",
+      "tolerance_summary": "|rel dIk''|<=0.5%",
+      "rows": [
+        {
+          "element": "bus-1",
+          "quantity": "ikss_ka",
+          "voltengine_value": 35.19936522948502,
+          "reference_value": 35.1994,
+          "abs_delta": 3.477051497924322e-05,
+          "rel_delta": 9.878155587664342e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-2",
+          "quantity": "ikss_ka",
+          "voltengine_value": 27.524936594618964,
+          "reference_value": 27.5249,
+          "abs_delta": 3.6594618965324344e-05,
+          "rel_delta": 1.3295096064045409e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-3",
+          "quantity": "ikss_ka",
+          "voltengine_value": 17.037279503914384,
+          "reference_value": 17.0373,
+          "abs_delta": 2.049608561449645e-05,
+          "rel_delta": 1.2030125439181357e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-4",
+          "quantity": "ikss_ka",
+          "voltengine_value": 14.053562069952152,
+          "reference_value": 14.0536,
+          "abs_delta": 3.793004784746756e-05,
+          "rel_delta": 2.6989559861862843e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-5",
+          "quantity": "ikss_ka",
+          "voltengine_value": 28.742874478904895,
+          "reference_value": 28.7429,
+          "abs_delta": 2.552109510389755e-05,
+          "rel_delta": 8.879095395348957e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-6",
+          "quantity": "ikss_ka",
+          "voltengine_value": 32.53040932097442,
+          "reference_value": 32.5304,
+          "abs_delta": 9.320974420745642e-06,
+          "rel_delta": 2.86531196073385e-07,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-7",
+          "quantity": "ikss_ka",
+          "voltengine_value": 22.16112651573604,
+          "reference_value": 22.1611,
+          "abs_delta": 2.6515736038845716e-05,
+          "rel_delta": 1.196499092501984e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        },
+        {
+          "element": "bus-8",
+          "quantity": "ikss_ka",
+          "voltengine_value": 11.758695169487071,
+          "reference_value": 11.7586,
+          "abs_delta": 9.516948707144479e-05,
+          "rel_delta": 8.093606983097035e-06,
+          "tolerance": 0.005,
+          "tolerance_kind": "rel",
+          "passed": true
+        }
+      ],
+      "messages": [
+        "Buses missing in reference: ['bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']"
+      ],
+      "diagnosis": null,
+      "provenance": {
+        "tool": "DIgSILENT PowerFactory (IEC 60909)",
+        "version": "values as recorded in pandapower test_iec60909_4.py (test_iec_60909_4_2ph)",
+        "source": "IEC TR 60909-4 publishes no two-phase results; reference Ik''/ip computed with DIgSILENT PowerFactory IEC 60909 on the identical TR test network, as asserted in pandapower's test suite"
       }
     }
   ],

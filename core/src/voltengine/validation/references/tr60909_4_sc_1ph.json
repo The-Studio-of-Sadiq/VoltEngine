@@ -1,0 +1,15 @@
+{
+  "case_id": "tr60909_4_sc_1ph",
+  "study": "short_circuit_iec",
+  "provenance": {
+    "tool": "IEC TR 60909-4 published results (Table 3)",
+    "version": "2000 ed. clause 6 / 2021 ed. clause 9",
+    "source": "IEC TR 60909-4 Table 3: Ik'' (line-to-earth) at busbars 2-5; identical values reproduced by DIgSILENT PowerFactory and NEPLAN validity reports and asserted in pandapower's test_iec60909_4.py"
+  },
+  "buses": {
+    "bus-2": {"base_kv": 110.0, "ik1_ka": 15.9722, "ip1_ka": 40.5086},
+    "bus-3": {"base_kv": 110.0, "ik1_ka": 10.4106, "ip1_ka": 24.2424},
+    "bus-4": {"base_kv": 110.0, "ik1_ka": 9.0498, "ip1_ka": 20.5464},
+    "bus-5": {"base_kv": 110.0, "ik1_ka": 17.0452, "ip1_ka": 42.8337}
+  }
+}

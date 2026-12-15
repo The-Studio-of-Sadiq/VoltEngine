@@ -167,6 +167,135 @@ def _factory_unbalanced_factory():
     return grid
 
 
+def load_tr60909_4_grid():
+    """IEC TR 60909-4 high-voltage test network (2000 ed. clause 6 / 2021 ed. clause 9).
+
+    Equipment data per TR 60909-4 Table 7 as reproduced by DIgSILENT's
+    IEC comparison report; topology per the TR circuit diagram (fault
+    locations are busbars 1-8; ``bus-h`` is T3's separate 30 kV LV busbar,
+    ``bus-hg1``/``bus-hg2`` the generator terminals, ``bus-t5lv``/``bus-t6lv``
+    the unused LV windings of T5/T6). Reactor R1 (XR1 = 22 ohm) is the HV
+    neutral earthing reactance of T1. Cross-checked against pandapower's
+    ``test_iec60909_4`` network build.
+    """
+    from voltengine.cgm.models import VoltGrid
+
+    sqrt3 = 1.7320508075688772
+    q1_s_sc = 38.0 * 380.0 * sqrt3
+    q2_s_sc = 16.0 * 110.0 * sqrt3
+
+    def line(ident, from_bus, to_bus, length_km, r, x, r0, x0, kind="overhead"):
+        return {
+            "id": ident, "from_bus": from_bus, "to_bus": to_bus, "kind": kind,
+            "length_km": length_km, "r_ohm_per_km": r, "x_ohm_per_km": x,
+            "c_nf_per_km": 0.0, "max_i_ka": 10.0,
+            "r0_ohm_per_km": r0, "x0_ohm_per_km": x0, "c0_nf_per_km": 0.0,
+        }
+
+    def trafo3w(ident, hv, mv, lv, vector_group, sn=(350.0, 350.0, 50.0),
+                vn=(400.0, 120.0, 30.0), vk=(21.0, 7.0, 10.0), vkr=(0.26, 0.16, 0.16),
+                vk0=(44.1, 6.299627, 6.299627), vkr0=(0.26, 0.03714286, 0.03714286),
+                tap_step_percent=0.0):
+        return {
+            "id": ident, "hv_bus": hv, "mv_bus": mv, "lv_bus": lv,
+            "sn_hv_mva": sn[0], "sn_mv_mva": sn[1], "sn_lv_mva": sn[2],
+            "vn_hv_kv": vn[0], "vn_mv_kv": vn[1], "vn_lv_kv": vn[2],
+            "vk_hv_percent": vk[0], "vk_mv_percent": vk[1], "vk_lv_percent": vk[2],
+            "vkr_hv_percent": vkr[0], "vkr_mv_percent": vkr[1], "vkr_lv_percent": vkr[2],
+            "vk0_hv_percent": vk0[0], "vk0_mv_percent": vk0[1], "vk0_lv_percent": vk0[2],
+            "vkr0_hv_percent": vkr0[0], "vkr0_mv_percent": vkr0[1], "vkr0_lv_percent": vkr0[2],
+            "vector_group": vector_group,
+            "tap_min": -10, "tap_max": 10, "tap_pos": 0,
+            "tap_step_percent": tap_step_percent,
+        }
+
+    return VoltGrid.model_validate({
+        "schema_version": "1.1",
+        "id": "tr60909-4-test-network",
+        "name": "IEC TR 60909-4 HV test network",
+        "frequency_hz": 50,
+        "sn_mva": 1.0,
+        "buses": [
+            {"id": "bus-1", "vn_kv": 380.0},
+            {"id": "bus-2", "vn_kv": 110.0},
+            {"id": "bus-3", "vn_kv": 110.0},
+            {"id": "bus-4", "vn_kv": 110.0},
+            {"id": "bus-5", "vn_kv": 110.0},
+            {"id": "bus-6", "vn_kv": 10.0},
+            {"id": "bus-7", "vn_kv": 10.0},
+            {"id": "bus-8", "vn_kv": 30.0},
+            {"id": "bus-h", "vn_kv": 30.0},
+            {"id": "bus-hg1", "vn_kv": 21.0},
+            {"id": "bus-hg2", "vn_kv": 10.5},
+            {"id": "bus-t5lv", "vn_kv": 10.5},
+            {"id": "bus-t6lv", "vn_kv": 10.5},
+        ],
+        "external_grids": [
+            {"id": "q1", "bus": "bus-1", "s_sc_max_mva": q1_s_sc,
+             "s_sc_min_mva": q1_s_sc / 10.0, "rx_max": 0.1, "rx_min": 0.1,
+             "x0x_max": 3.0, "r0x0_max": 0.15},
+            {"id": "q2", "bus": "bus-5", "s_sc_max_mva": q2_s_sc,
+             "s_sc_min_mva": q2_s_sc / 10.0, "rx_max": 0.1, "rx_min": 0.1,
+             "x0x_max": 3.3, "r0x0_max": 0.2},
+        ],
+        "generators": [
+            {"id": "g1", "bus": "bus-hg1", "p_mw": 127.5, "sn_mva": 150.0,
+             "vn_kv": 21.0, "xdss_pu": 0.14, "rdss_ohm": 0.002, "cos_phi": 0.85,
+             "tags": {"power_station_trafo": "t1", "pg_percent": "0"}},
+            {"id": "g2", "bus": "bus-hg2", "p_mw": 90.0, "sn_mva": 100.0,
+             "vn_kv": 10.5, "xdss_pu": 0.16, "rdss_ohm": 0.005, "cos_phi": 0.9,
+             "tags": {"power_station_trafo": "t2", "pg_percent": "7.5"}},
+            {"id": "g3", "bus": "bus-6", "p_mw": 0.0, "sn_mva": 10.0,
+             "vn_kv": 10.5, "xdss_pu": 0.1, "rdss_ohm": 0.018, "cos_phi": 0.8,
+             "tags": {"pg_percent": "0"}},
+        ],
+        "transformers": [
+            {"id": "t1", "hv_bus": "bus-4", "lv_bus": "bus-hg1", "sn_mva": 150.0,
+             "vn_hv_kv": 115.0, "vn_lv_kv": 21.0, "vk_percent": 16.0, "vkr_percent": 0.5,
+             "vk0_percent": 15.2, "vkr0_percent": 0.5, "vector_group": "YNd5",
+             "shift_degree": 150.0,
+             "tags": {"power_station_unit": "true", "oltc": "true", "pt_percent": "12",
+                      "xn_ohm": "22", "mag0_percent": "10000", "si0_hv_partial": "0.5"}},
+            {"id": "t2", "hv_bus": "bus-3", "lv_bus": "bus-hg2", "sn_mva": 100.0,
+             "vn_hv_kv": 120.0, "vn_lv_kv": 10.5, "vk_percent": 12.0, "vkr_percent": 0.5,
+             "vk0_percent": 12.0, "vkr0_percent": 0.5, "vector_group": "Yd5",
+             "shift_degree": 150.0,
+             "tags": {"power_station_unit": "true", "mag0_percent": "10000",
+                      "si0_hv_partial": "0.5"}},
+        ],
+        "transformers3w": [
+            trafo3w("t3", "bus-1", "bus-2", "bus-h", "YNyd", tap_step_percent=0.1),
+            trafo3w("t4", "bus-1", "bus-2", "bus-8", "Yynd", tap_step_percent=0.1),
+            trafo3w("t5", "bus-5", "bus-6", "bus-t5lv", "Yyd", sn=(31.5, 31.5, 31.5),
+                    vn=(115.0, 10.5, 10.5), vk=(12.0, 12.0, 12.0), vkr=(0.5, 0.5, 0.5),
+                    vk0=(12.0, 12.0, 12.0), vkr0=(0.5, 0.5, 0.5)),
+            trafo3w("t6", "bus-5", "bus-6", "bus-t6lv", "Yynd", sn=(31.5, 31.5, 31.5),
+                    vn=(115.0, 10.5, 10.5), vk=(12.0, 12.0, 12.0), vkr=(0.5, 0.5, 0.5),
+                    vk0=(12.0, 12.0, 12.0), vkr0=(0.5, 0.5, 0.5)),
+        ],
+        "motors": [
+            {"id": "m1", "bus": "bus-7", "pn_mech_mw": 5.0, "vn_kv": 10.0,
+             "cos_phi": 0.88, "efficiency_percent": 97.5, "lrc_pu": 5.0,
+             "rx": 0.1, "poles": 2},
+            {"id": "m2a", "bus": "bus-7", "pn_mech_mw": 2.0, "vn_kv": 10.0,
+             "cos_phi": 0.89, "efficiency_percent": 96.8, "lrc_pu": 5.2,
+             "rx": 0.1, "poles": 4},
+            {"id": "m2b", "bus": "bus-7", "pn_mech_mw": 2.0, "vn_kv": 10.0,
+             "cos_phi": 0.89, "efficiency_percent": 96.8, "lrc_pu": 5.2,
+             "rx": 0.1, "poles": 4},
+        ],
+        "lines": [
+            line("l1", "bus-2", "bus-3", 20.0, 0.12, 0.39, 0.32, 1.26),
+            line("l2", "bus-3", "bus-4", 10.0, 0.12, 0.39, 0.32, 1.26),
+            line("l3a", "bus-2", "bus-5", 5.0, 0.12, 0.39, 0.52, 1.86),
+            line("l3b", "bus-2", "bus-5", 5.0, 0.12, 0.39, 0.52, 1.86),
+            line("l4", "bus-5", "bus-3", 10.0, 0.096, 0.388, 0.22, 1.1),
+            line("l5", "bus-5", "bus-4", 15.0, 0.12, 0.386, 0.22, 1.1),
+            line("l6", "bus-6", "bus-7", 1.0, 0.082, 0.086, 0.082, 0.086, kind="cable"),
+        ],
+    })
+
+
 _LF_TOLERANCES = {"vm_pu": {"abs": 1e-3}, "va_degree": {"abs": 0.05}}
 _SC_TOLERANCES = {"ikss_ka": {"rel": 0.02}}
 _ANSI_TOLERANCES = {
@@ -570,6 +699,50 @@ CASES: tuple[ValidationCase, ...] = (
                 "E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False.",
             ),
         )
+    ),
+    ValidationCase(
+        id="tr60909_4_sc_3ph",
+        title="IEC TR 60909-4 HV test network 3ph SC (max)",
+        study="short_circuit_iec",
+        grid_factory=load_tr60909_4_grid,
+        reference_file=REFERENCES_DIR / "tr60909_4_sc_3ph.json",
+        reference_source=(
+            "IEC TR 60909-4 (2000 ed. clause 6 / 2021 ed. clause 9) Table 1 published "
+            "Ik'' at busbars 1-8 (380/110/30/10 kV network with power-station units, "
+            "three-winding transformers and asynchronous motors)"
+        ),
+        compared_quantities=("ikss_ka",),
+        tolerances={"ikss_ka": {"rel": 0.005}},
+        extra={"allow_extra_buses": True},
+    ),
+    ValidationCase(
+        id="tr60909_4_sc_1ph",
+        title="IEC TR 60909-4 HV test network 1ph SC (max)",
+        study="short_circuit_iec",
+        grid_factory=load_tr60909_4_grid,
+        reference_file=REFERENCES_DIR / "tr60909_4_sc_1ph.json",
+        reference_source=(
+            "IEC TR 60909-4 Table 3 published Ik'' (line-to-earth) at busbars 2-5; "
+            "earthing points: T4 MV star, T1 HV star via 22 ohm reactor R1, Q2 feeder"
+        ),
+        compared_quantities=("ikss_ka",),
+        tolerances={"ikss_ka": {"rel": 0.005}},
+        extra={"fault": "1ph", "allow_extra_buses": True},
+    ),
+    ValidationCase(
+        id="tr60909_4_sc_2ph",
+        title="IEC TR 60909-4 HV test network 2ph SC (max)",
+        study="short_circuit_iec",
+        grid_factory=load_tr60909_4_grid,
+        reference_file=REFERENCES_DIR / "tr60909_4_sc_2ph.json",
+        reference_source=(
+            "TR 60909-4 publishes no 2ph results; reference values computed with "
+            "DIgSILENT PowerFactory IEC 60909 (as recorded in pandapower's "
+            "test_iec60909_4) on the identical network"
+        ),
+        compared_quantities=("ikss_ka",),
+        tolerances={"ikss_ka": {"rel": 0.005}},
+        extra={"fault": "2ph", "allow_extra_buses": True},
     ),
 )
 

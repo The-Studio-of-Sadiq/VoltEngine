@@ -1,9 +1,9 @@
 # VoltEngine Validation Report
 
-- **VoltEngine:** `0.1.0` (git `551ca20`)
+- **VoltEngine:** `0.1.0` (git `86eaaa2`)
 - **pandapower:** `3.5.6`
-- **Generated (UTC):** `2026-12-14T16:37:53+00:00`
-- **Summary:** 34 PASS, 0 FAIL, 0 NO REFERENCE (34 total)
+- **Generated (UTC):** `2026-12-15T16:17:35+00:00`
+- **Summary:** 37 PASS, 0 FAIL, 0 NO REFERENCE (37 total)
 
 ## Summary
 
@@ -43,6 +43,9 @@
 | `ieee14_ansi_1ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case14 RAW+SEQ with typical SC data; VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 48 | max I |rel| 0.154% (bus-4); d(X/R) 0.0049 (bus-1); dMF 0.0014 (bus-4); 8 zero-seq island bus(es) max |d| 1.0 A | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ieee30_ansi_1ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case30 RAW+SEQ with typical SC data; VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 120 | max I |rel| 0.112% (bus-29); d(X/R) 0.0050 (bus-29); dMF 0.0006 (bus-8) | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
 | `ieee39_ansi_1ph` | `short_circuit_ansi` | PSS/E Xplore 36.7.1 ANSI (ansi_3 SLG) on case39 RAW+SEQ with typical SC data; VoltEngine aligned: (2X1+X0)/3, decrement_mode=local, basis=total, contact_parting_s=0.05 (3.0 cyc @ 60 Hz), E=1.0 pu, impedance_method=e_over_z, R=0->X/40 branches & X/80 machines, include_motors=False. | 149 | max I |rel| 0.072% (bus-20); d(X/R) 0.0049 (bus-14); dMF 0.0008 (bus-19); 7 zero-seq island bus(es) max |d| 0.0 A | symm/asym<=0.5%, xr<=max(0.02,0.5%), mf<=0.003 | **PASS** |
+| `tr60909_4_sc_3ph` | `short_circuit_iec` | IEC TR 60909-4 (2000 ed. clause 6 / 2021 ed. clause 9) Table 1 published Ik'' at busbars 1-8 (380/110/30/10 kV network with power-station units, three-winding transformers and asynchronous motors) | 8 | |rel| 0.000% (bus-4) | |rel dIk''|<=0.5% | **PASS** |
+| `tr60909_4_sc_1ph` | `short_circuit_iec` | IEC TR 60909-4 Table 3 published Ik'' (line-to-earth) at busbars 2-5; earthing points: T4 MV star, T1 HV star via 22 ohm reactor R1, Q2 feeder | 4 | |rel| 0.000% (bus-3) | |rel dIk''|<=0.5% | **PASS** |
+| `tr60909_4_sc_2ph` | `short_circuit_iec` | TR 60909-4 publishes no 2ph results; reference values computed with DIgSILENT PowerFactory IEC 60909 (as recorded in pandapower's test_iec60909_4) on the identical network | 8 | |rel| 0.001% (bus-8) | |rel dIk''|<=0.5% | **PASS** |
 
 ## Known convention differences vs PSS/E defaults
 
@@ -3439,3 +3442,53 @@ Informational live runs comparing VoltEngine with its own defaults against PSS/E
 | `bus-9` | `lg_xr` | 12.60371 | 12.6 | 0.00371 | 0.029% | 0.5% rel | PASS |
 | `bus-9` | `lg_mf` | 1.054433 | 1.055 | 5.666e-04 | 0.054% | 0.003 abs | PASS |
 | `bus-9` | `lg_asym_ka` | 1.749995 | 1.751 | 0.001005 | 0.057% | 0.5% rel | PASS |
+
+### `tr60909_4_sc_3ph` — IEC TR 60909-4 HV test network 3ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** IEC TR 60909-4 (2000 ed. clause 6 / 2021 ed. clause 9) Table 1 published Ik'' at busbars 1-8 (380/110/30/10 kV network with power-station units, three-winding transformers and asynchronous motors)
+- **Provenance:** tool=IEC TR 60909-4 published results (Table 1), version=2000 ed. clause 6 / 2021 ed. clause 9
+- **Messages:** Buses missing in reference: ['bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-1` | `ikss_ka` | 40.644726 | 40.6447 | 2.598e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-2` | `ikss_ka` | 31.783059 | 31.7831 | 4.090e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-3` | `ikss_ka` | 19.672956 | 19.673 | 4.418e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-4` | `ikss_ka` | 16.227656 | 16.2277 | 4.431e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-5` | `ikss_ka` | 33.189413 | 33.1894 | 1.264e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-6` | `ikss_ka` | 37.562881 | 37.5629 | 1.884e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-7` | `ikss_ka` | 25.589465 | 25.5895 | 3.528e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-8` | `ikss_ka` | 13.577772 | 13.5778 | 2.836e-05 | 0.000% | 0.5% rel | PASS |
+
+### `tr60909_4_sc_1ph` — IEC TR 60909-4 HV test network 1ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** IEC TR 60909-4 Table 3 published Ik'' (line-to-earth) at busbars 2-5; earthing points: T4 MV star, T1 HV star via 22 ohm reactor R1, Q2 feeder
+- **Provenance:** tool=IEC TR 60909-4 published results (Table 3), version=2000 ed. clause 6 / 2021 ed. clause 9
+- **Messages:** Buses missing in reference: ['bus-1', 'bus-6', 'bus-7', 'bus-8', 'bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-2` | `ikss_ka` | 15.972216 | 15.9722 | 1.560e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-3` | `ikss_ka` | 10.410564 | 10.4106 | 3.569e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-4` | `ikss_ka` | 9.049797 | 9.0498 | 2.908e-06 | 0.000% | 0.5% rel | PASS |
+| `bus-5` | `ikss_ka` | 17.0452 | 17.0452 | 3.563e-07 | 0.000% | 0.5% rel | PASS |
+
+### `tr60909_4_sc_2ph` — IEC TR 60909-4 HV test network 2ph SC (max) (PASS)
+
+- **Study:** `short_circuit_iec`
+- **Reference:** TR 60909-4 publishes no 2ph results; reference values computed with DIgSILENT PowerFactory IEC 60909 (as recorded in pandapower's test_iec60909_4) on the identical network
+- **Provenance:** tool=DIgSILENT PowerFactory (IEC 60909), version=values as recorded in pandapower test_iec60909_4.py (test_iec_60909_4_2ph)
+- **Messages:** Buses missing in reference: ['bus-h', 'bus-hg1', 'bus-hg2', 'bus-t5lv', 'bus-t6lv']
+
+| element | quantity | VoltEngine | reference | abs delta | rel delta | tolerance | pass |
+|---|---|---:|---:|---:|---:|---|---|
+| `bus-1` | `ikss_ka` | 35.199365 | 35.1994 | 3.477e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-2` | `ikss_ka` | 27.524937 | 27.5249 | 3.659e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-3` | `ikss_ka` | 17.03728 | 17.0373 | 2.050e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-4` | `ikss_ka` | 14.053562 | 14.0536 | 3.793e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-5` | `ikss_ka` | 28.742874 | 28.7429 | 2.552e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-6` | `ikss_ka` | 32.530409 | 32.5304 | 9.321e-06 | 0.000% | 0.5% rel | PASS |
+| `bus-7` | `ikss_ka` | 22.161127 | 22.1611 | 2.652e-05 | 0.000% | 0.5% rel | PASS |
+| `bus-8` | `ikss_ka` | 11.758695 | 11.7586 | 9.517e-05 | 0.001% | 0.5% rel | PASS |

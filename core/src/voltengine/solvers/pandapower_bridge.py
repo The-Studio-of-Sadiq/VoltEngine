@@ -163,6 +163,9 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
             params["oltc"] = _parse_bool_tag(trafo.tags["oltc"])
         if "pt_percent" in trafo.tags:
             params["pt_percent"] = float(trafo.tags["pt_percent"])
+        for tag_name in ("xn_ohm", "mag0_percent", "mag0_rx", "si0_hv_partial"):
+            if tag_name in trafo.tags:
+                params[tag_name] = float(trafo.tags[tag_name])
         index = pp.create_transformer_from_parameters(**params)
         record(trafo.id, "trafo", index)
 

@@ -271,7 +271,12 @@ def _run_short_circuit_iec_case(case: ValidationCase) -> CaseResult:
             f"{worst_floor.abs_delta * 1000:.1f} A (floor {_NEAR_ZERO_FLOOR_KA * 1000:.0f} A)"
         )
 
-    passed = bool(rows) and not missing_ve and not missing_ref and all(r.passed for r in rows)
+    passed = (
+        bool(rows)
+        and not missing_ve
+        and (bool(case.extra.get("allow_extra_buses", False)) or not missing_ref)
+        and all(r.passed for r in rows)
+    )
     return CaseResult(
         case_id=case.id,
         title=case.title,

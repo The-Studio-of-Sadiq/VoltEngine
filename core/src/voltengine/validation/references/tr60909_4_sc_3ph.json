@@ -1,0 +1,19 @@
+{
+  "case_id": "tr60909_4_sc_3ph",
+  "study": "short_circuit_iec",
+  "provenance": {
+    "tool": "IEC TR 60909-4 published results (Table 1)",
+    "version": "2000 ed. clause 6 / 2021 ed. clause 9",
+    "source": "IEC TR 60909-4 Table 1: Ik'' at busbars 1-8 for the 380/110/30/10 kV test network; identical values reproduced by DIgSILENT PowerFactory and NEPLAN validity reports and asserted in pandapower's test_iec60909_4.py"
+  },
+  "buses": {
+    "bus-1": {"base_kv": 380.0, "ik3_ka": 40.6447, "ip3_ka": 100.5677},
+    "bus-2": {"base_kv": 110.0, "ik3_ka": 31.7831, "ip3_ka": 80.6079},
+    "bus-3": {"base_kv": 110.0, "ik3_ka": 19.6730, "ip3_ka": 45.8111},
+    "bus-4": {"base_kv": 110.0, "ik3_ka": 16.2277, "ip3_ka": 36.8427},
+    "bus-5": {"base_kv": 110.0, "ik3_ka": 33.1894, "ip3_ka": 83.4033},
+    "bus-6": {"base_kv": 10.0, "ik3_ka": 37.5629, "ip3_ka": 98.1434},
+    "bus-7": {"base_kv": 10.0, "ik3_ka": 25.5895, "ip3_ka": 51.6899},
+    "bus-8": {"base_kv": 30.0, "ik3_ka": 13.5778, "ip3_ka": 36.9227}
+  }
+}

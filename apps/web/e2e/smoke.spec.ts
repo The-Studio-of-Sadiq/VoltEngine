@@ -220,6 +220,21 @@ test("ANDES runtime panel shows status and install controls", async ({ page }) =
   await expect(page.locator(".titlebar")).toBeVisible();
 });
 
+test("transient stability plots render for a dynamics run", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator(".mode-tab", { hasText: "Home" }).click();
+  await expect(page.locator(".home-view")).toBeVisible();
+  await page.locator(".home-row", { hasText: "ieee9" }).first().locator("button").click();
+  await expect(page.locator(".home-head h1")).toContainText("ieee9", { timeout: 30_000 });
+  await page.locator(".mode-tab", { hasText: "SLD Editor" }).click();
+  const dynamicsRow = page.locator(".tool-row").filter({ has: page.getByText("Dynamics", { exact: true }) });
+  await dynamicsRow.locator("button").first().click();
+  await expect(page.locator(".dyn-plots")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".dyn-plot figcaption").first()).toContainText("Rotor angle");
+  await expect(page.locator(".dyn-svg polyline").first()).toBeAttached();
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
 test("SLD PDF export downloads a PDF", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");

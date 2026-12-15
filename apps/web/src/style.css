@@ -446,6 +446,14 @@ kbd {
 .ansi-duty-wrap .results-table-wrap { height: auto; }
 .andes-runtime-panel { margin-top: 14px; border-top: 1px solid var(--hairline); padding-top: 10px; }
 .andes-runtime-panel .study-file-actions { grid-template-columns: 1fr; }
+.dyn-plots { padding: 4px 12px 10px; }
+.dyn-plots h4 { margin: 8px 0 2px; font-size: 13px; }
+.dyn-plot { margin: 10px 0 0; }
+.dyn-plot figcaption { font-size: 12px; margin-bottom: 5px; }
+.dyn-caption { color: var(--muted); }
+.dyn-svg { width: 100%; max-width: 860px; height: auto; border: 1px solid var(--hairline); border-radius: 8px; background: var(--panel); }
+.dyn-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 5px; font-size: 12px; }
+.dyn-legend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; border-radius: 2px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { position: sticky; top: 0; padding: 8px 13px; background: var(--panel-raised); color: var(--muted); text-align: left; font-size: 12px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
 td { padding: 7px 13px; border-top: 1px solid var(--hairline); color: var(--body); font-variant-numeric: tabular-nums; }

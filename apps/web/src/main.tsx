@@ -100,6 +100,7 @@ import {
 } from "./platform";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { ReliabilityUnbalancedPanel } from "./components/ReliabilityUnbalancedPanel";
+import { DynamicsPlots } from "./components/DynamicsPlots";
 import { DcEarthingEditor } from "./components/DcEarthingEditor";
 import { DcEarthingResults } from "./components/DcEarthingResults";
 import { useEditor } from "./store";
@@ -2764,6 +2765,7 @@ function App() {
             ? <div className="analysis-wrap">
                 <div className="analysis-head"><b>{analysis.title}</b><ul className="analysis-summary">{analysis.summary.map((line, index) => <li key={index}>{line}</li>)}</ul>{analysis.action === "arc_flash" && <button className="toolbar-btn" disabled={busy} onClick={() => void downloadArcLabels()}>NFPA 70E labels (PDF)</button>}</div>
                 <ReliabilityUnbalancedPanel action={analysis.action} payload={analysis.payload} />
+                <DynamicsPlots action={analysis.action} payload={analysis.payload} />
                 <DcEarthingResults action={analysis.action} payload={analysis.payload} />
                 {analysisTable && <div className="results-table-wrap analysis-table"><table><thead><tr>{analysisTable.columns.map((col) => <th key={col}>{col}</th>)}</tr></thead><tbody>
                   {analysisTable.rows.slice(0, 200).map((row, index) => <tr key={index}>{analysisTable.columns.map((col) => <td className="mono" key={col}>{formatCell(row[col])}</td>)}</tr>)}

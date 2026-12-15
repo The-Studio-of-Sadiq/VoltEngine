@@ -7,10 +7,12 @@ import {
   ansiDutyRows,
   buildLineConstantsPayload,
   buildStudyRequest,
+  dynamicsSeries,
   extractTable,
   isAnsiScResults,
   LINE_CONSTANT_PRESETS,
   parseAndesRuntimeStatus,
+  plotSeries,
   STUDY_ACTIONS,
   summarizeAnalysis,
 } from "./studies";
@@ -521,5 +523,71 @@ describe("parseAndesRuntimeStatus / andesRuntimeLabel", () => {
     expect(status.install.state).toBe("idle");
     expect(andesRuntimeLabel(status)).toBe("ANDES runtime not installed");
     expect(parseAndesRuntimeStatus({ install: { state: "bogus" } }).install.state).toBe("idle");
+  });
+});
+
+describe("dynamicsSeries / plotSeries", () => {
+  it("normalises the classical dynamics payload (machines)", () => {
+    const series = dynamicsSeries({
+      t: [0, 0.5, 1],
+      machines: {
+        "gen-2": { delta_deg: [40, 55, 42], speed_deviation_pu: [0, 0.01, -0.002] },
+        "gen-1": { delta_deg: [35, 38, 36], speed_deviation_pu: [0, 0.001, 0] },
+      },
+    });
+    expect(series).not.toBeNull();
+    expect(Object.keys(series!.angle)).toEqual(["gen-1", "gen-2"]);
+    expect(series!.angle["gen-2"]).toEqual([40, 55, 42]);
+    expect(series!.speedLabel).toContain("deviation");
+    expect(series!.voltage).toEqual({});
+  });
+
+  it("normalises the ANDES payload (gen_angle_deg / bus_vm_pu)", () => {
+    const series = dynamicsSeries({
+      t: [0, 1, 2],
+      gen_angle_deg: { "gen-1": [30, -20, 33] },
+      gen_speed_pu: { "gen-1": [1, 0.98, 1.001] },
+      bus_vm_pu: { "bus-1": [1, 0.2, 0.99], "bus-2": [1.02, 0.9, 1.01] },
+    });
+    expect(series!.angle["gen-1"]).toEqual([30, -20, 33]);
+    expect(series!.speed["gen-1"]).toEqual([1, 0.98, 1.001]);
+    expect(Object.keys(series!.voltage)).toEqual(["bus-1", "bus-2"]);
+    expect(series!.speedLabel).toBe("Speed (p.u.)");
+  });
+
+  it("returns null without usable series", () => {
+    expect(dynamicsSeries(null)).toBeNull();
+    expect(dynamicsSeries({ t: [0, 1] })).toBeNull();
+    expect(dynamicsSeries({ t: [0], machines: { g: { delta_deg: [1] } } })).toBeNull();
+    expect(dynamicsSeries({ t: [0, 1], machines: { g: { delta_deg: [1] } } })).toBeNull();
+  });
+
+  it("maps series to shared-domain polyline points inside the plot box", () => {
+    const plot = plotSeries([0, 1, 2], { a: [0, 10, 0], b: [5, 5, 5] }, 640, 220);
+    expect(plot).not.toBeNull();
+    expect(plot!.yMin).toBe(0);
+    expect(plot!.yMax).toBe(10);
+    expect(plot!.xMin).toBe(0);
+    expect(plot!.xMax).toBe(2);
+    const ptsA = plot!.points.a.split(" ").map((p) => p.split(",").map(Number));
+    const ptsB = plot!.points.b.split(" ").map((p) => p.split(",").map(Number));
+    // a peaks at the middle (smallest y); b is flat in between.
+    expect(ptsA[1][1]).toBeLessThan(ptsA[0][1]);
+    expect(ptsB[0][1]).toBeGreaterThan(ptsA[1][1]);
+    expect(ptsB[0][1]).toBeLessThan(ptsA[0][1]);
+    for (const [x, y] of [...ptsA, ...ptsB]) {
+      expect(x).toBeGreaterThanOrEqual(56);
+      expect(x).toBeLessThanOrEqual(640 - 12);
+      expect(y).toBeGreaterThanOrEqual(12);
+      expect(y).toBeLessThanOrEqual(220 - 28);
+    }
+  });
+
+  it("expands a flat series domain and skips non-finite samples", () => {
+    const plot = plotSeries([0, 1, 2], { flat: [3, 3, 3], sparse: [1, Number.NaN, 2] });
+    expect(plot).not.toBeNull();
+    expect(plot!.yMax).toBeGreaterThan(plot!.yMin);
+    expect(plot!.points.sparse.split(" ")).toHaveLength(2);
+    expect(plotSeries([0, 1], { only: [1] })).toBeNull();
   });
 });

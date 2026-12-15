@@ -444,6 +444,131 @@ export function andesRuntimeLabel(status: AndesRuntimeStatus): string {
   return "ANDES runtime not installed";
 }
 
+export interface DynamicsSeries {
+  t: number[];
+  angle: Record<string, number[]>;
+  speed: Record<string, number[]>;
+  voltage: Record<string, number[]>;
+  speedLabel: string;
+}
+
+function numArray(value: unknown): number[] {
+  return Array.isArray(value) ? value.map((v) => num(v) ?? Number.NaN) : [];
+}
+
+function seriesRecord(value: unknown): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const [id, series] of Object.entries(rec(value))) {
+    const arr = numArray(series);
+    if (arr.length >= 2) out[id] = arr;
+  }
+  return out;
+}
+
+/**
+ * Normalise a transient-stability payload into time-aligned series. Handles
+ * both engines: classical (`machines[id].delta_deg` / `speed_deviation_pu`,
+ * no voltages) and ANDES (`gen_angle_deg` / `gen_speed_pu` / `bus_vm_pu`).
+ */
+export function dynamicsSeries(payload: unknown): DynamicsSeries | null {
+  const body = rec(payload);
+  const t = numArray(body.t).filter((v) => Number.isFinite(v));
+  if (t.length < 2) return null;
+
+  const andesAngle = seriesRecord(body.gen_angle_deg);
+  if (Object.keys(andesAngle).length) {
+    return {
+      t,
+      angle: andesAngle,
+      speed: seriesRecord(body.gen_speed_pu),
+      voltage: seriesRecord(body.bus_vm_pu),
+      speedLabel: "Speed (p.u.)",
+    };
+  }
+
+  const machines = rec(body.machines);
+  const angle: Record<string, number[]> = {};
+  const speed: Record<string, number[]> = {};
+  for (const id of Object.keys(machines).sort()) {
+    const machine = rec(machines[id]);
+    const delta = numArray(machine.delta_deg);
+    if (delta.length >= 2) angle[id] = delta;
+    const dev = numArray(machine.speed_deviation_pu);
+    if (dev.length >= 2) speed[id] = dev;
+  }
+  if (!Object.keys(angle).length) return null;
+  return { t, angle, speed, voltage: {}, speedLabel: "Speed deviation (p.u.)" };
+}
+
+export interface SeriesPlot {
+  points: Record<string, string>;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
+
+export const DYN_PLOT_WIDTH = 640;
+export const DYN_PLOT_HEIGHT = 220;
+const DYN_PAD = { left: 56, right: 12, top: 12, bottom: 28 };
+
+/**
+ * Map time series onto SVG polyline points with shared x/y domains across
+ * series. Strides long series to at most ~400 points; pairs are matched
+ * index-wise against ``t`` and non-finite samples are skipped.
+ */
+export function plotSeries(
+  t: number[],
+  byId: Record<string, number[]>,
+  width = DYN_PLOT_WIDTH,
+  height = DYN_PLOT_HEIGHT,
+): SeriesPlot | null {
+  const paired: Record<string, Array<[number, number]>> = {};
+  let xMin = Number.POSITIVE_INFINITY;
+  let xMax = Number.NEGATIVE_INFINITY;
+  let yMin = Number.POSITIVE_INFINITY;
+  let yMax = Number.NEGATIVE_INFINITY;
+  for (const [id, values] of Object.entries(byId)) {
+    const n = Math.min(t.length, values.length);
+    const stride = Math.max(1, Math.ceil(n / 400));
+    const pairs: Array<[number, number]> = [];
+    for (let i = 0; i < n; i += stride) {
+      const tv = t[i];
+      const vv = values[i];
+      if (!Number.isFinite(tv) || !Number.isFinite(vv)) continue;
+      pairs.push([tv, vv]);
+      xMin = Math.min(xMin, tv);
+      xMax = Math.max(xMax, tv);
+      yMin = Math.min(yMin, vv);
+      yMax = Math.max(yMax, vv);
+    }
+    if (pairs.length >= 2) paired[id] = pairs;
+  }
+  if (!Object.keys(paired).length) return null;
+  if (xMax <= xMin) {
+    xMin -= 0.5;
+    xMax += 0.5;
+  }
+  if (yMax <= yMin) {
+    const pad = Math.max(Math.abs(yMin) * 0.05, 1);
+    yMin -= pad;
+    yMax += pad;
+  }
+  const innerW = width - DYN_PAD.left - DYN_PAD.right;
+  const innerH = height - DYN_PAD.top - DYN_PAD.bottom;
+  const points: Record<string, string> = {};
+  for (const [id, pairs] of Object.entries(paired)) {
+    points[id] = pairs
+      .map(([tv, vv]) => {
+        const x = DYN_PAD.left + ((tv - xMin) / (xMax - xMin)) * innerW;
+        const y = DYN_PAD.top + (1 - (vv - yMin) / (yMax - yMin)) * innerH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  }
+  return { points, xMin, xMax, yMin, yMax };
+}
+
 export function summarizeAnalysis(action: string, payload: unknown): string[] {
   const body = rec(payload);
   switch (action) {

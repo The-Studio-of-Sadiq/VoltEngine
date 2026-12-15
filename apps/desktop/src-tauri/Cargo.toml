@@ -1,6 +1,6 @@
 [package]
 name = "voltengine"
-version = "0\.2\.0"
+version = "0.2.0"
 description = "VoltEngine offline power-systems IDE"
 authors = ["VoltEngine Contributors"]
 edition = "2021"

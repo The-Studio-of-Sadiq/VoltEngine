@@ -1,0 +1,178 @@
+{
+  "project": "VoltEngine",
+  "version": "0.3.0",
+  "generated": "2026-12-16",
+  "source": {
+    "app": "apps/web (Vite + React)",
+    "sample": "examples/factory_substation.volt.json",
+    "viewport": "1440x900",
+    "deviceScaleFactor": 1,
+    "theme": "light and dark"
+  },
+  "artifacts": {
+    "frames": "screens/",
+    "contactSheet": "VoltEngine_UI_Contact_Sheet.png",
+    "book": "VoltEngine_UI_Visual_Book.pdf",
+    "referenceMockups": "reference-mockups/"
+  },
+  "frames": [
+    {
+      "id": "01",
+      "file": "screens/01-overview-light.png",
+      "title": "Overview",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 5,
+      "description": "Project dashboard: counts, solver/pack status, latest study, quick actions, benchmarks and annotations."
+    },
+    {
+      "id": "02",
+      "file": "screens/02-sld-loadflow-light.png",
+      "title": "SLD Editor — Load Flow",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 6,
+      "description": "Single-line diagram with load-flow results on nodes and edges; Results drawer lists element, ID, value and current."
+    },
+    {
+      "id": "03",
+      "file": "screens/03-sld-shortcircuit-light.png",
+      "title": "SLD Editor — Short Circuit",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 7,
+      "description": "Short-circuit study on the diagram: fault currents at buses and branches; the drawer holds the duty table."
+    },
+    {
+      "id": "04",
+      "file": "screens/04-results-duty-light.png",
+      "title": "Results — Duty",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 8,
+      "description": "Short-circuit results table (IK'' / IP) with the diagram behind it; rows map back to equipment."
+    },
+    {
+      "id": "05",
+      "file": "screens/05-tcc-coordination-light.png",
+      "title": "TCC — Coordination",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 9,
+      "description": "Time–current coordination: relay form, IEC inverse curves and the operating-time result (13,131 A → 0.802 s)."
+    },
+    {
+      "id": "06",
+      "file": "screens/06-studies-n1-light.png",
+      "title": "Studies — Contingency N-1",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 10,
+      "description": "N-1 screening: 3 outage cases, worst loading, isolated-bus instances and a per-case results table."
+    },
+    {
+      "id": "07",
+      "file": "screens/07-data-light.png",
+      "title": "Data",
+      "theme": "light",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 11,
+      "description": "Equipment sheets for buses, transformers, lines, loads and PV, plus DC/earthing tables; bulk cell edit."
+    },
+    {
+      "id": "08",
+      "file": "screens/08-overview-dark.png",
+      "title": "Overview",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 12,
+      "description": "The same dashboard in dark theme: inverted surfaces, re-tuned borders and accessible contrast."
+    },
+    {
+      "id": "09",
+      "file": "screens/09-sld-shortcircuit-dark.png",
+      "title": "SLD Editor — Short Circuit",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 13,
+      "description": "Diagram and duty table in dark: wires, badges and selection states re-tuned for the dark canvas."
+    },
+    {
+      "id": "10",
+      "file": "screens/10-tcc-coordination-dark.png",
+      "title": "TCC — Coordination",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "bookPage": 14,
+      "description": "Coordination plot and relay form in dark, with the same IEC curve semantics."
+    }
+  ],
+  "designSystem": {
+    "source": "apps/web/src/style.css",
+    "light": {
+      "bg": "#F7F9FB",
+      "panel": "#FFFFFF",
+      "canvas": "#FCFDFE",
+      "border": "#E1E6EA",
+      "text": "#20262D",
+      "body": "#33414D",
+      "muted": "#5E6D79",
+      "accent": "#2BB889",
+      "accentInk": "#0F6B54",
+      "info": "#2B6CB8",
+      "purple": "#7A4FC0",
+      "teal": "#0E7C86",
+      "warning": "#8A5A00",
+      "critical": "#B3261E"
+    },
+    "dark": {
+      "bg": "#11171C",
+      "panel": "#182026",
+      "canvas": "#151E25",
+      "border": "#2E3E4B",
+      "text": "#E9EFF4",
+      "body": "#C9D6E1",
+      "muted": "#A9BCCC",
+      "accent": "#35C48F",
+      "accentInk": "#63D6AB"
+    },
+    "type": {
+      "ui": "Inter",
+      "mono": "JetBrains Mono",
+      "minimumPx": 12,
+      "scalePx": [10, 11, 12, 12.5, 13, 14, 16, 17, 22, 24, 26, 31, 42, 76]
+    },
+    "layout": {
+      "titlebar": 42,
+      "modeTabs": 44,
+      "toolbar": 98,
+      "workspaceColumns": [310, "1fr", 330],
+      "drawer": 236,
+      "statusbar": 28,
+      "minWindow": 860
+    }
+  },
+  "figma": {
+    "nativeImport": ["png", "jpg"],
+    "pdf": "not a native Figma import; use a PDF-to-Figma plugin if needed",
+    "editableVectors": false,
+    "frameSize": "1440x900",
+    "notes": "Drag each PNG onto the canvas, then Frame selection. The PDF is a review copy."
+  },
+  "referenceMockups": [
+    "VoltEngine_UI_IDE_SLD_Copilot_Mockup.jpg",
+    "VoltEngine_UI_TCC_BOM_Compliance_Mockup.jpg",
+    "VoltEngine_UI_Global_IDE_SLD_Copilot_Mockup.jpg",
+    "VoltEngine_UI_Global_TCC_BOM_Compliance_Mockup.jpg"
+  ]
+}

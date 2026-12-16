@@ -1,6 +1,6 @@
 {
   "currency": "USD",
-  "effective_date": "2026-01-01",
+  "effective_date": "2026-12-16",
   "items": {
     "cb-acb-1000": {
       "unit": "each",
@@ -685,6 +685,930 @@
       "material_cost": 18000,
       "installation_cost": 3500,
       "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-4000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-380v": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x35-16": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x95-50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-630": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-120": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-6300": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x50-25": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x300": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-acb-3wl1-size-i-3wl11-n-s-h-630-2000": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-1000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-20000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-35": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-630": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x400": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x25-16": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-120": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-2000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-acb-sace-emax-2-e2-2-e4-2-e6-2-250-6300": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-60ktl-m0-400v": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-16": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-sungrow-sg350hx": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-300": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-250ktl-h1": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-100": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-8000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x300": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-1250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-5000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-480v": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-2000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x185-95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-1250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-1000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x50-25": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-400": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x120": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-4000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-12500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-1000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x150-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x240-120": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-400": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-25": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-mccb-tmax-xt4-n-s-h-l-v-160-250": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-schneider-electric-mccb-compact-nsx100-630-16-630": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-basic-11-0-0-415-250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-10000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-240": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-1600": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-800": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-schneider-electric-vcb-evolis-7-2-12-17-5-kv-630-2500": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-mccb-tmax-xt2-n-s-h-l-v-160": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x240-120": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x240": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-35": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-1000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-mv-fuse-schneider-electric-fusarc-cf": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-1600": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-1250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x25-16": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-400v": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-3150": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-1600": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-acb-sace-emax-2-e1-2-250-1600": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x400": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-630": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-1000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-mv-fuse-abb-cef-cef-s-cef-vt-cmf": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x120-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x35-16": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-schneider-electric-acb-masterpact-mtz1-h1-h2-h3-l1-630-1600": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-basic-11-0-0-415-100": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-vcb-3ah37-3ah38-3ah36-gen-vcb-3150-15000": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-3150": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-2500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-100": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-105ktl-h1": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-2500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x400-185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-1600": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-3150": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x400-185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-2000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-1600": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x70-35": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-power-crt-33-0-0-415-16000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-2000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-2500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-400": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-1250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-2000": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-300": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-acb-3wl1-size-ii-3wl12-n-s-h-c-800-4000": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-25": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-energypac-oil-distribution-cu-tier-1-11-0-0-415-2500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-330ktl-h1-h2": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x185-95": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x300-150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-sungrow-sg110cx": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x70-35": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-500": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-630": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-mccb-tmax-xt3-n-s-250": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x240": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-al-xlpe-armoured-is-7098-3x120-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-19-33-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x150-70": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x95-50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-mccb-3va1-3va2-100-1250": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x50": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-basic-11-0-0-415-400": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-vcb-3ae2-3ak7-gen-vcb-12-17-5-kv-1250-4000": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-800": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-1250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-jeddah-cables-6-35-11-kv-1c-cu-xlpe-pvc-trefoil-iec-60502-2-630": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-100": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-mccb-tmax-xt1-b-c-n-s-h-160": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-185ktl-h1": {
+      "unit": "each",
+      "material_cost": 100,
+      "installation_cost": 50,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-acb-3wl1-size-iii-3wl13-h-c-4000-6300": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-tumetic-tunorma-oil-c-c-11-0-0-415-100": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-400": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-eu-reg-548-2014-liquid-immersed-tier-2-max-11-0-0-415-250": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-800": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-havells-1-1-kv-3-5c-cu-xlpe-armoured-is-7098-3x300-150": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-siemens-acb-3wa1-3wa11-12-13-630-6300": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cb-abb-vcb-vd4-12-17-5-24-36-40-5-kv-630-4000": {
+      "unit": "each",
+      "material_cost": 1200,
+      "installation_cost": 300,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-siemens-energy-careco-geafol-cast-resin-11-0-0-415-2500": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-caledonian-eland-0-6-1-kv-3c-cu-xlpe-iec-60502-1-240": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "cbl-ampo-cable-6-35-11-kv-3c-cu-xlpe-swa-pvc-iec-60502-2-3x185": {
+      "unit": "meter",
+      "material_cost": 50,
+      "installation_cost": 20,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
+    },
+    "tx-abb-ecodry-cast-resin-ultra-11-0-0-415-630": {
+      "unit": "each",
+      "material_cost": 5000,
+      "installation_cost": 2000,
+      "source_note": "Auto-generated placeholder; replace with current local supplier quotation."
     }
   }
 }

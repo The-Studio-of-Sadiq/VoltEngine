@@ -38,7 +38,7 @@ describe("editor store study results", () => {
     expect(useEditor.getState().past).toHaveLength(0);
   });
 
-  it("clears results only when a node position change has ended and moved it", () => {
+  it("records one undo step when a drag ends, and keeps results: moving a symbol changes no answer", () => {
     useEditor.getState().setResult(loadFlowResult);
 
     useEditor.getState().applyNodeChanges([
@@ -50,7 +50,7 @@ describe("editor store study results", () => {
     useEditor.getState().applyNodeChanges([
       { type: "position", id: "bus-11kv", position: { x: 420, y: 180 }, dragging: false },
     ]);
-    expect(useEditor.getState().results).toBeNull();
+    expect(useEditor.getState().results).toBe(loadFlowResult);
     expect(useEditor.getState().past).toHaveLength(1);
   });
 
@@ -59,7 +59,7 @@ describe("editor store study results", () => {
 
     useEditor.getState().updateGrid((grid) => ({
       ...grid,
-      buses: grid.buses?.map((bus) => bus.id === "bus-11kv" ? { ...bus, name: "Updated bus" } : bus),
+      buses: grid.buses?.map((bus) => bus.id === "bus-11kv" ? { ...bus, vn_kv: 10 } : bus),
     }));
 
     expect(useEditor.getState().results).toBeNull();
@@ -274,5 +274,54 @@ describe("editor store workspace tabs", () => {
     expect(useEditor.getState().dirty).toBe(true);
     const active = useEditor.getState().tabs.find((tab) => tab.id === useEditor.getState().activeTabId);
     expect(active?.dirty).toBe(true);
+  });
+});
+
+describe("documents, undo and late answers", () => {
+  const blank = (id: string) => ({ id, buses: [{ id: "b", vn_kv: 11 }] }) as unknown as ReturnType<typeof useEditor.getState>["grid"];
+
+  it("undoing an Open brings back the old file name too, so Save cannot overwrite the wrong file", () => {
+    const { replaceGrid, undo, redo } = useEditor.getState();
+    replaceGrid(blank("a"), { filePath: "C:/a.volt.json", fileName: "a.volt.json" });
+    replaceGrid(blank("b"), { filePath: "C:/b.volt.json", fileName: "b.volt.json" });
+    undo();
+    expect(useEditor.getState()).toMatchObject({ grid: { id: "a" }, currentFilePath: "C:/a.volt.json" });
+    redo();
+    expect(useEditor.getState()).toMatchObject({ grid: { id: "b" }, currentFilePath: "C:/b.volt.json" });
+  });
+
+  it("undoing an edit after Save as keeps the new file name", () => {
+    const store = useEditor.getState();
+    store.replaceGrid(blank("a"), { filePath: "C:/a.volt.json", fileName: "a.volt.json" });
+    store.updateGrid((grid) => ({ ...grid, name: "x" }));
+    store.markSaved({ filePath: "C:/copy.volt.json", fileName: "copy.volt.json" });
+    store.undo();
+    expect(useEditor.getState().currentFilePath).toBe("C:/copy.volt.json");
+  });
+
+  it("an answer for an older model is shown as out of date but never stored with the new one", () => {
+    const store = useEditor.getState();
+    store.replaceGrid(blank("a"));
+    const sent = useEditor.getState().grid;
+    store.updateGrid((grid) => ({ ...grid, buses: [{ ...grid.buses![0], vn_kv: 33 }] }));
+    store.setResult(loadFlowResult, sent);
+    expect(useEditor.getState().overlays.load_flow).toBeDefined();
+    expect(useEditor.getState().results).toBeNull();
+    expect(useEditor.getState().grid.results?.load_flow).toBeUndefined();
+  });
+
+  it("keeps undo history and results while another tab is on screen", () => {
+    const store = useEditor.getState();
+    store.replaceGrid(blank("a"));
+    store.updateGrid((grid) => ({ ...grid, buses: [{ ...grid.buses![0], vn_kv: 33 }] }));
+    store.setResult(loadFlowResult);
+    const { activeTabId, doc, past } = useEditor.getState();
+    const other = store.openTab(blank("t"));
+    expect(useEditor.getState()).toMatchObject({ past: [], overlays: {} });
+    expect(useEditor.getState().doc).not.toBe(doc);
+    store.switchTab(activeTabId);
+    expect(useEditor.getState()).toMatchObject({ doc, past });
+    expect(useEditor.getState().overlays.load_flow).toBeDefined();
+    store.closeTab(other);
   });
 });

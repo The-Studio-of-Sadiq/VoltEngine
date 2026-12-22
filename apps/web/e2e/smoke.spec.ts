@@ -14,6 +14,25 @@ async function gotoApp(page: Page): Promise<void> {
   expect(errors, `page errors on load: ${errors.join("; ")}`).toEqual([]);
 }
 
+/** Place a busbar the way a person does: pick it, then click empty drawing. */
+async function addBusbar(page: Page): Promise<void> {
+  await page.locator('.palette-item[data-kind="bus"]').click();
+  await page.locator(".react-flow__pane").click({ position: { x: 120, y: 90 } });
+}
+
+/** Pick a menu command from the title bar. */
+async function menu(page: Page, name: string, item: string): Promise<void> {
+  await page.locator(".app-menu > summary", { hasText: name }).click();
+  await page.locator(".app-menu[open] .menu-dropdown button", { hasText: item }).first().click();
+}
+
+/** Open "All studies", pick one, and run it. */
+async function runStudyFromList(page: Page, id: string): Promise<void> {
+  await page.locator('.mode-tab[data-mode="all"]').click();
+  await page.locator(`.study-row[data-study="${id}"]`).click();
+  await page.locator(".primary-button").click();
+}
+
 async function nodeCount(page: Page): Promise<number> {
   return page.locator(".react-flow__node").count();
 }
@@ -21,13 +40,13 @@ async function nodeCount(page: Page): Promise<number> {
 test("loads the sample grid and stays mounted", async ({ page }) => {
   await gotoApp(page);
   await expect(page.locator(".react-flow__node")).toHaveCount(8);
-  await expect(page.locator(".panel-title")).toContainText("Properties");
+  await expect(page.locator(".right-panel")).toContainText("Select equipment");
 });
 
 test("adding a busbar keeps the UI alive (P0 regression)", async ({ page }) => {
   await gotoApp(page);
   const before = await nodeCount(page);
-  await page.locator('.toolbar-equip-item[title*="Busbar"]').click();
+  await addBusbar(page);
   await expect(page.locator(".react-flow__node")).toHaveCount(before + 1);
   // The reported failure mode was a fully blank window.
   await expect(page.locator(".titlebar")).toBeVisible();
@@ -37,7 +56,7 @@ test("adding a busbar keeps the UI alive (P0 regression)", async ({ page }) => {
 test("select, drag, delete and undo an element (P0 regression)", async ({ page }) => {
   await gotoApp(page);
   const before = await nodeCount(page);
-  await page.locator('.toolbar-equip-item[title*="Busbar"]').click();
+  await addBusbar(page);
   await expect(page.locator(".react-flow__node")).toHaveCount(before + 1);
 
   // Select the newly added (last) node from the canvas.
@@ -64,17 +83,15 @@ test("select, drag, delete and undo an element (P0 regression)", async ({ page }
   await expect(page.locator(".react-flow__node")).toHaveCount(before + 1);
 });
 
-test("annotation: add, edit inline, and keep the UI mounted", async ({ page }) => {
+test("notes: add, edit inline, and keep the UI mounted", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".mode-tab", { hasText: "Annotations" }).click();
-  await expect(page.locator(".annotation-hint")).toBeVisible();
-  await page.locator(".annotation-hint button").click();
+  await page.getByRole("button", { name: "Add note" }).last().click();
   await expect(page.locator(".annotation-node")).toHaveCount(1);
   await page.locator(".annotation-node").dblclick();
   const editor = page.locator(".annotation-node textarea");
   await expect(editor).toBeVisible();
   await editor.fill("Check cooler duty");
-  await page.locator(".react-flow__pane").click({ position: { x: 30, y: 30 } });
+  await page.locator(".react-flow__pane").click({ position: { x: 30, y: 90 } });
   await expect(page.locator(".annotation-node")).toContainText("Check cooler duty");
   await expect(page.locator(".titlebar")).toBeVisible();
 });
@@ -84,49 +101,137 @@ test("load flow runs to convergence and marks the document unsaved (P3 regressio
   await page.locator(".primary-button").click();
   await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
   // Rounded human time ("123 ms" or "2.51 s"), never a raw float such as 149.32970000015445.
-  await expect(page.locator(".study-status")).toHaveText(/· (\d+ ms|\d+\.\d\d s)/);
+  await expect(page.locator(".study-status")).toHaveText(/ in (\d+ ms|\d+\.\d\d s)\./);
   await expect(page.locator(".statusbar")).toContainText("Unsaved changes");
 });
 
-test("home view loads a benchmark (P1 regression path)", async ({ page }) => {
+test("example network opens from the File menu (P1 regression path)", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".mode-tab", { hasText: "Home" }).click();
-  await expect(page.locator(".home-view")).toBeVisible();
-  const row = page.locator(".home-row", { hasText: "ieee9" }).first();
-  await row.locator("button").click();
-  await expect(page.locator(".home-head h1")).toContainText("ieee9", { timeout: 30_000 });
-  await page.locator(".mode-tab", { hasText: "SLD Editor" }).click();
+  await menu(page, "File", "ieee9");
+  await expect(page.locator(".titlebar-file")).toContainText("ieee9", { timeout: 30_000 });
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
+  // It arrives with every busbar on nearly the same spot, so it must be laid out.
+  const boxes = await page.locator(".react-flow__node:has(.sld-bus)").evaluateAll((nodes) => nodes.map((node) => { const { x, y } = node.getBoundingClientRect(); return [x, y]; }));
+  expect(boxes).toHaveLength(9);
+  const overlapping = boxes.filter(([x, y], i) => boxes.some(([u, v], j) => j !== i && Math.hypot(x - u, y - v) < 15));
+  expect(overlapping).toEqual([]);
 });
 
-test("TCC tab: add relays + pair, run coordination, PASS verdict renders", async ({ page }) => {
+test("coordination: devices from breakers, too close, find settings, drag a curve, undo", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".drawer-tabs button", { hasText: "TCC" }).click();
-  await expect(page.locator(".tcc-wrap")).toBeVisible();
+  await expect(page.locator(".statusbar")).toContainText("Solver ready", { timeout: 60_000 });
+  await page.locator('.mode-tab[data-mode="tcc"]').click();
+  await page.getByRole("button", { name: "Create from breakers" }).click();
+  await expect(page.locator(".relay-row")).toHaveCount(2);
+  await expect(page.locator(".tcc-curve")).toHaveCount(2);
+  await expect(page.locator(".pair-row")).toContainText("Too close", { timeout: 60_000 });
 
-  const form = page.locator(".tcc-form").first();
+  await page.getByRole("button", { name: "Find settings" }).click();
+  await expect(page.locator(".pair-row")).toContainText("Selective");
+
+  // Drag the upstream curve down: the margin must fail again, and one undo restores it.
+  const at = await page.locator('[data-relay="relay-1"] .tcc-grab').evaluate((path: SVGPathElement) => {
+    const point = path.getPointAtLength(path.getTotalLength() * 0.6);
+    const box = path.ownerSVGElement!.getBoundingClientRect();
+    return { x: box.left + point.x, y: box.top + point.y };
+  });
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".pair-row")).toContainText("Too close");
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".pair-row")).toContainText("Selective");
+});
+
+test("coordination: add devices and a pair by hand", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.mode-tab[data-mode="tcc"]').click();
+  await page.getByRole("button", { name: "Add device" }).click();
+  const form = page.locator(".device-form");
   // Downstream (fast, sensitive) then upstream (slow, secure).
   await form.getByLabel(/Pickup/).fill("100");
-  await form.getByLabel(/TMS/).fill("0.2");
-  await form.locator("button", { hasText: "Add relay" }).click();
-  await expect(page.locator(".tcc-relay-row")).toHaveCount(1);
+  await form.getByLabel(/Time dial/).fill("0.2");
+  await form.getByRole("button").click();
+  await expect(page.locator(".relay-row")).toHaveCount(1);
   await form.getByLabel(/Pickup/).fill("200");
-  await form.getByLabel(/TMS/).fill("1");
-  await form.locator("button", { hasText: "Add relay" }).click();
-  await expect(page.locator(".tcc-relay-row")).toHaveCount(2);
+  await form.getByLabel(/Time dial/).fill("1");
+  await form.getByRole("button").click();
+  await expect(page.locator(".relay-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "Add pair" }).click();
+  await page.locator(".pair-form").getByRole("button").click();
+  await expect(page.locator(".pair-row")).toContainText("Selective", { timeout: 60_000 });
+});
 
-  await page.locator(".tcc-form").nth(1).locator("button", { hasText: "Add pair" }).click();
-  await expect(page.locator(".tcc-pair-chip")).toContainText("relay-1 → relay-2");
+test("results stay visible but marked out of date after an edit, and F5 clears that", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator(".primary-button").click();
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await page.locator('.tree-row[data-id="load-main"]').click();
+  const power = page.locator(".right-panel").getByLabel(/Active power/).first();
+  await power.fill("0.9");
+  await power.press("Enter");
+  await expect(page.locator(".study-status")).toContainText("Out of date");
+  await expect(page.locator(".canvas-wrap")).toHaveClass(/stale/);
+  await power.fill("1.2");
+  await power.press("F5"); // must solve with the value just typed
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await expect(page.locator(".canvas-wrap")).not.toHaveClass(/stale/);
+  await expect(page.locator('.tree-row[data-id="load-main"]')).toContainText("1200 kW");
+});
 
-  await page.locator(".tcc-head button", { hasText: "Run coordination" }).click();
-  await expect(page.locator(".tcc-plot path")).toHaveCount(2, { timeout: 60_000 });
-  await expect(page.locator(".tcc-table-wrap")).toContainText("PASS");
+test("F5 in the data sheet saves the cell, then solves with it", async ({ page }) => {
+  await gotoApp(page);
+  const cell = page.getByLabel("Active, MW, Factory Load");
+  await cell.fill("0.5");
+  await cell.press("F5");
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await expect(page.locator(".canvas-wrap")).not.toHaveClass(/stale/);
+  await expect(page.locator('.tree-row[data-id="load-main"]')).toContainText("500 kW");
+});
+
+test("an answer that arrives after switching tabs is not shown in the other tab", async ({ page }) => {
+  await gotoApp(page);
+  await expect(page.locator(".statusbar")).toContainText("Solver ready", { timeout: 60_000 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/studies/load-flow", async (route) => { await held; await route.continue(); });
+  await page.locator(".primary-button").click();
+  await expect(page.locator(".study-status")).toContainText("Running");
+  await menu(page, "File", "Copy into a new tab");
+  const answered = page.waitForResponse("**/studies/load-flow");
+  release();
+  await answered;
+  await expect(page.locator(".primary-button")).toBeEnabled();
+  await expect(page.locator(".study-status")).toContainText("Not run yet");
+});
+
+test("a load is connected to the busbar that was clicked, and Escape cancels placing", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.palette-item[data-kind="load"]').click();
+  await expect(page.locator(".canvas-tag.tool")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".canvas-tag.tool")).toHaveCount(0);
+  await page.locator('.palette-item[data-kind="load"]').click();
+  await page.locator('.react-flow__node[data-id="bus-mcc"] .sld-hit').click();
+  await expect(page.locator(".react-flow__node")).toHaveCount(9);
+  await expect(page.locator(".right-panel").getByLabel(/Connected bus/)).toHaveValue("bus-mcc");
+});
+
+test("selection follows between drawing, list and table", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.mode-tab[data-mode="lf"]').click();
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await page.locator('.dock tr[data-id="tr-1"]').click();
+  await expect(page.locator('.tree-row.on[data-id="tr-1"]')).toBeVisible();
+  await expect(page.locator(".selected-card")).toContainText("TR-1");
+  await page.locator('.sld-switch[data-element="cb-mcc"]').click();
+  await expect(page.locator(".selected-card")).toContainText("MCCB 630A");
 });
 
 test("auto-size cables: factory feeder passes all criteria", async ({ page }) => {
   await gotoApp(page);
-  const row = page.locator(".tool-row").filter({ has: page.getByText("Auto-size cables", { exact: true }) });
-  await row.locator("button").first().click();
+  await runStudyFromList(page, "cable_sizing");
   await expect(page.locator(".cable-table-wrap")).toContainText("cbl-mcc", { timeout: 60_000 });
   await expect(page.locator(".cable-table-wrap")).toContainText("ok");
   await expect(page.locator(".titlebar")).toBeVisible();
@@ -134,6 +239,7 @@ test("auto-size cables: factory feeder passes all criteria", async ({ page }) =>
 
 test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
   await gotoApp(page);
+  await menu(page, "Tools", "Costing");
   await page.locator("#sec-outputs select").first().selectOption("GBP");
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#sec-outputs button", { hasText: "BOM (XLSX)" }).click();
@@ -144,14 +250,14 @@ test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
 
 test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
   await gotoApp(page);
-  const row = page.locator(".tool-row").filter({ has: page.getByText("Arc flash", { exact: true }) });
-  await row.locator("button").first().click();
-  await expect(page.locator(".analysis-wrap")).toContainText("IEEE 1584-2018", { timeout: 60_000 });
-  await expect(page.locator(".analysis-wrap")).toContainText("PPE category");
-  await expect(page.locator(".titlebar")).toBeVisible();
+  await page.locator('.mode-tab[data-mode="arc"]').click();
+  await page.locator(".primary-button").click();
+  await expect(page.locator(".study-status")).toContainText("IEEE 1584-2018. Highest at", { timeout: 60_000 });
+  await expect(page.locator(".arc-table")).toContainText("PPE category");
+  await expect(page.locator(".arc-table tbody tr")).toHaveCount(3);
 
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".analysis-wrap button", { hasText: "NFPA 70E labels" }).click();
+  await page.locator(".dock button", { hasText: "NFPA 70E labels" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-arc-flash-labels.pdf");
 });
@@ -159,14 +265,14 @@ test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
 test("SLD export downloads SVG", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".grouped-toolbar button", { hasText: "SLD SVG" }).click();
+  await menu(page, "Export", "Drawing (SVG)");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-sld.svg");
 });
 
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".statusbar .mini-button").click();
+  await page.locator(".theme-button").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const stored = await page.evaluate(() => window.localStorage.getItem("voltengine-theme"));
   expect(stored).toBe("dark");
@@ -178,7 +284,7 @@ test("save/open round-trip: saved JSON reopens to the same node count", async ({
 
   // Save downloads the grid JSON; capture it to a temp file.
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".grouped-toolbar button", { hasText: "Save" }).first().click();
+  await menu(page, "File", "Save");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/\.volt\.json$/);
   await expect(page.locator(".statusbar")).toContainText("Saved");
@@ -186,7 +292,7 @@ test("save/open round-trip: saved JSON reopens to the same node count", async ({
   await download.saveAs(savedPath);
 
   // Mutate the canvas, then reopen the saved file: count must return to 8.
-  await page.locator('.toolbar-equip-item[title*="Busbar"]').click();
+  await addBusbar(page);
   await expect(page.locator(".react-flow__node")).toHaveCount(9);
   await page.locator('input[type="file"][accept=".json,.volt.json"]').first().setInputFiles(savedPath);
   await expect(page.locator(".react-flow__node")).toHaveCount(8, { timeout: 30_000 });
@@ -202,7 +308,9 @@ test("short-circuit study runs via F6 and reports converged", async ({ page }) =
 
 test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
   await gotoApp(page);
+  await menu(page, "Tools", "Standards");
   await page.locator(".pack-row", { hasText: "ANSI US (60 Hz)" }).click();
+  await page.getByRole("button", { name: "Close panel" }).click();
   await page.keyboard.press("F6");
   await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
   await expect(page.locator(".ansi-duty-wrap")).toContainText("ANSI C37.010 duty");
@@ -212,6 +320,8 @@ test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => 
 
 test("ANDES runtime panel shows status and install controls", async ({ page }) => {
   await gotoApp(page);
+  await page.locator('.mode-tab[data-mode="all"]').click();
+  await page.locator('.study-row[data-study="dynamics_andes"]').click();
   const panel = page.locator(".andes-runtime-panel");
   await panel.scrollIntoViewIfNeeded();
   await expect(panel).toContainText("ANDES runtime");
@@ -222,13 +332,9 @@ test("ANDES runtime panel shows status and install controls", async ({ page }) =
 
 test("transient stability plots render for a dynamics run", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".mode-tab", { hasText: "Home" }).click();
-  await expect(page.locator(".home-view")).toBeVisible();
-  await page.locator(".home-row", { hasText: "ieee9" }).first().locator("button").click();
-  await expect(page.locator(".home-head h1")).toContainText("ieee9", { timeout: 30_000 });
-  await page.locator(".mode-tab", { hasText: "SLD Editor" }).click();
-  const dynamicsRow = page.locator(".tool-row").filter({ has: page.getByText("Dynamics", { exact: true }) });
-  await dynamicsRow.locator("button").first().click();
+  await menu(page, "File", "ieee9");
+  await expect(page.locator(".titlebar-file")).toContainText("ieee9", { timeout: 30_000 });
+  await runStudyFromList(page, "run_dynamics");
   await expect(page.locator(".dyn-plots")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(".dyn-plot figcaption").first()).toContainText("Rotor angle");
   await expect(page.locator(".dyn-svg polyline").first()).toBeAttached();
@@ -238,7 +344,7 @@ test("transient stability plots render for a dynamics run", async ({ page }) => 
 test("SLD PDF export downloads a PDF", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".grouped-toolbar button", { hasText: "SLD PDF" }).click();
+  await menu(page, "Export", "Drawing (PDF)");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-sld.pdf");
 });
@@ -246,7 +352,7 @@ test("SLD PDF export downloads a PDF", async ({ page }) => {
 test("PSS/E RAW export downloads voltengine.raw", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".grouped-toolbar button", { hasText: "RAW" }).click();
+  await menu(page, "Export", "PSS/E RAW");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine.raw");
 });
@@ -254,13 +360,14 @@ test("PSS/E RAW export downloads voltengine.raw", async ({ page }) => {
 test("DOCX report export downloads voltengine-report.docx", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await page.locator(".grouped-toolbar button", { hasText: "DOCX" }).click();
+  await menu(page, "Export", "DOCX");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-report.docx");
 });
 
 test("pack rate editor enables Update rate once pack dir and item id are set", async ({ page }) => {
   await gotoApp(page);
+  await menu(page, "Tools", "Costing");
   const outputs = page.locator("#sec-outputs");
   await outputs.getByLabel(/Pack dir/).fill("standards/packs/pack-iec-global");
   await outputs.getByLabel(/Rate item id/).fill("cable-240mm2");
@@ -269,21 +376,14 @@ test("pack rate editor enables Update rate once pack dir and item id are set", a
 
 test("new studies are listed and IEEE 519 / OpenDSS / ANDES run", async ({ page }) => {
   await gotoApp(page);
-  for (const label of ["OpenDSS unbalanced LF", "ANDES stability", "IEEE 519 check"]) {
-    await expect(page.locator(".tool-row").filter({ has: page.getByText(label, { exact: true }) })).toHaveCount(1);
-  }
-
-  const ieeeRow = page.locator(".tool-row").filter({ has: page.getByText("IEEE 519 check", { exact: true }) });
-  await ieeeRow.locator("button").first().click();
+  await runStudyFromList(page, "ieee519");
   await expect(page.locator(".analysis-wrap")).toContainText("IEEE 519: PASS", { timeout: 60_000 });
 
-  const opendssRow = page.locator(".tool-row").filter({ has: page.getByText("OpenDSS unbalanced LF", { exact: true }) });
-  await opendssRow.locator("button").first().click();
+  await runStudyFromList(page, "opendss_lf");
   await expect(page.locator(".analysis-wrap")).toContainText("OpenDSS unbalanced LF", { timeout: 60_000 });
   await expect(page.locator(".analysis-wrap")).toContainText("Losses");
 
-  const andesRow = page.locator(".tool-row").filter({ has: page.getByText("ANDES stability", { exact: true }) });
-  await andesRow.locator("button").first().click();
+  await runStudyFromList(page, "dynamics_andes");
   // The sample grid has no synchronous generators, so ANDES returns its
   // early-exit message deterministically instead of integrating a TDS.
   await expect(page.locator(".analysis-wrap")).toContainText("ANDES stability:", { timeout: 60_000 });
@@ -330,49 +430,21 @@ test("advanced studies sweep", async ({ page }) => {
     { label: "PV hosting capacity", id: "hosting_capacity", reason: "12 bisection solves too slow for E2E gate" },
   ];
 
-  // Verify excluded studies are listed but don't click them
+  // Excluded studies must still be listed.
+  await page.locator('.mode-tab[data-mode="all"]').click();
   for (const study of excludedStudies) {
-    await expect(page.locator(".tool-row").filter({ has: page.getByText(study.label, { exact: true }) })).toHaveCount(1);
+    await expect(page.locator(`.study-row[data-study="${study.id}"]`)).toContainText(study.label);
   }
-
-  // Ensure we start on the Studies tab (left panel section #sec-analysis)
-  // The studies list is always visible in the left sidebar.
 
   for (const study of studiesToRun) {
-    const row = page.locator(".tool-row").filter({ has: page.getByText(study.label, { exact: true }) });
-    await expect(row).toHaveCount(1);
-
-    // Click Run button for this study
-    await row.locator("button").first().click();
-
-    // Wait for analysis to appear in Studies tab (right drawer, Studies tab)
-    // The analysis title should match the study label (or a close variant)
-    await expect
-      .poll(
-        async () => {
-          const analysisWrap = page.locator(".analysis-wrap");
-          if (await analysisWrap.count() === 0) return null;
-          const title = await analysisWrap.locator(".analysis-head b").textContent();
-          return title;
-        },
-        { timeout: 90_000, intervals: [1000, 2000, 5000] }
-      )
-      .not.toBeNull();
-
-    // Verify no "failed" error log for this action in Console tab
-    await page.locator(".drawer-tabs button", { hasText: "Console" }).click();
-    const consoleErrors = page.locator(".console-line.error");
-    const errorCount = await consoleErrors.count();
-    // Filter errors that mention this study's id or label
-    const studyErrors = await consoleErrors.filter({ hasText: study.id }).count();
-    const labelErrors = await consoleErrors.filter({ hasText: study.label }).count();
-    expect(studyErrors + labelErrors, `Console errors for ${study.label} (${study.id})`).toBe(0);
-    await page.locator(".drawer-tabs button", { hasText: "Studies" }).click();
-
-    // Record the analysis title for reporting
-    const analysisTitle = await page.locator(".analysis-head b").textContent();
-    console.log(`[SWEEP] ${study.label} (${study.id}) → ${analysisTitle}`);
+    await runStudyFromList(page, study.id);
+    // The heading names the study whose result is on screen, so a stale result cannot pass.
+    await expect(page.locator(".analysis-head b")).toHaveText(study.label, { timeout: 90_000 });
+    await expect(page.locator(".study-status .critical"), `error shown for ${study.label}`).toHaveCount(0);
+    console.log(`[SWEEP] ${study.label} (${study.id})`);
   }
+  await page.locator('.drawer-tabs button[data-tab="Log"]').click();
+  await expect(page.locator(".console-line.error")).toHaveCount(0);
 
   // Final sanity: app still alive
   await expect(page.locator(".titlebar")).toBeVisible();
@@ -382,6 +454,7 @@ test("Dashboard button opens compliance dashboard with PASS/WARNING/FAIL counts"
   await gotoApp(page);
 
   // Click Dashboard in Outputs section (does NOT trigger a download; only populates Studies tab)
+  await menu(page, "Tools", "Costing");
   await page.locator("#sec-outputs button", { hasText: "Dashboard" }).click();
 
   // Verify Studies tab shows "Compliance dashboard" title
@@ -399,6 +472,7 @@ test("Compliance report HTML export downloads compliance-report.html", async ({ 
   await gotoApp(page);
 
   const downloadPromise = page.waitForEvent("download");
+  await menu(page, "Tools", "Costing");
   await page.locator("#sec-outputs button", { hasText: "Report (HTML)" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("compliance-report.html");

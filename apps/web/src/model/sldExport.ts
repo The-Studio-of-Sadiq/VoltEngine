@@ -1,118 +1,273 @@
-/** Single-line-diagram export (C4): schematic SVG/PNG built from the same
- * layout the canvas uses (gridToFlow nodes/edges). Symbols are simplified
- * IEC-style glyphs; colours are fixed document colours (white background). */
+/** Single-line-diagram export: standalone SVG and PNG built from the same
+ *  symbols, geometry, and annotations as SldCanvas. Self-contained colours and
+ *  fonts (no CSS variables or external font URLs). */
 
+import { annotate, voltageClass, type Note, type VoltageClass } from "./annotate";
 import { gridToFlow, type Grid } from "./flow";
+import { modelKey } from "./modelKey";
+import { pathOf, sldGeometry, type BoxNode } from "./sldGeometry";
+import { symbolMarkup } from "./symbols";
 
-const INK = "#20262D";
-const WIRE = "#53616D";
-const ACCENT = "#0F6B54";
-const MUTED = "#68737D";
+const PAPER = "#FFFFFF";
+const INK = "#15211C";
+const MUTED = "#5D6C65";
+const FONT_FAMILY = "Bahnschrift, 'DIN Alternate', Barlow, 'Segoe UI', sans-serif";
+
+const VOLT_COLOR: Record<VoltageClass, string> = {
+  ehv: "#7A3E9D",
+  hv: "#1E5B9E",
+  lv: "#15211C",
+};
+
+const TONE_COLOR = {
+  normal: INK,
+  warning: "#8A5A00",
+  critical: "#B3261E",
+} as const;
 
 function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-type Box = { x: number; y: number; w: number; h: number };
+function textWidth(text: string): number {
+  return text.length * 7.5 + 8;
+}
 
-function symbol(kind: string, box: Box, label: string): string {
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const text = (dy: number, content: string, size = 12, weight = 600, fill = INK) =>
-    `<text x="${cx}" y="${cy + dy}" text-anchor="middle" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(content)}</text>`;
-  switch (kind) {
-    case "bus":
-      return `<rect x="${box.x}" y="${cy - 5}" width="${box.w}" height="10" fill="${INK}"/>` +
-        `<text x="${box.x}" y="${box.y + 14}" font-size="12" font-weight="650" fill="${INK}">${esc(label)}</text>`;
-    case "transformer":
-      return `<circle cx="${cx - 13}" cy="${cy}" r="24" fill="none" stroke="${INK}" stroke-width="2"/>` +
-        `<circle cx="${cx + 13}" cy="${cy}" r="24" fill="none" stroke="${INK}" stroke-width="2"/>` +
-        text(box.h / 2 + 16, label, 12, 600);
-    case "external_grid":
-      return `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="${ACCENT}" stroke-width="2.5"/>` +
-        text(4, "EXT", 12, 700, ACCENT) + text(box.h / 2 + 16, label, 12, 600);
-    case "generator":
-      return `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-        text(5, "G", 15, 700) + text(box.h / 2 + 16, label, 12, 600);
-    case "pv":
-      return `<circle cx="${cx}" cy="${cy}" r="26" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-        text(4, "~", 16, 700) + text(box.h / 2 + 16, label, 12, 600);
-    case "storage":
-      return `<rect x="${cx - 30}" y="${cy - 20}" width="60" height="40" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-        text(4, "BESS", 12, 700) + text(box.h / 2 + 16, label, 12, 600);
-    case "load":
-      return `<path d="M ${cx - 24} ${cy - 18} L ${cx + 24} ${cy - 18} L ${cx} ${cy + 20} Z" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-        `<line x1="${cx}" y1="${cy + 20}" x2="${cx}" y2="${cy + 30}" stroke="${INK}" stroke-width="2.5"/>` +
-        text(box.h / 2 + 16, label, 12, 600);
-    case "shunt":
-      return `<rect x="${cx - 18}" y="${cy - 26}" width="36" height="34" fill="none" stroke="${INK}" stroke-width="2.5"/>` +
-        `<line x1="${cx - 10}" y1="${cy - 14}" x2="${cx + 10}" y2="${cy - 14}" stroke="${INK}" stroke-width="2.5"/>` +
-        `<line x1="${cx - 10}" y1="${cy - 4}" x2="${cx + 10}" y2="${cy - 4}" stroke="${INK}" stroke-width="2.5"/>` +
-        text(box.h / 2 + 16, label, 12, 600);
-    case "switch":
-      return `<rect x="${cx - 22}" y="${cy - 12}" width="44" height="24" fill="#FFFFFF" stroke="${WIRE}" stroke-width="2"/>` +
-        text(box.h / 2 + 16, label, 12, 600);
-    case "annotation":
-      return `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="#FFF8E6" stroke="${MUTED}" stroke-width="1.5" stroke-dasharray="6 4"/>` +
-        `<text x="${box.x + 10}" y="${box.y + 22}" font-size="12" fill="${INK}">${esc(label)}</text>`;
-    default:
-      return `<rect x="${cx - 30}" y="${cy - 20}" width="60" height="40" fill="none" stroke="${INK}" stroke-width="2"/>` +
-        text(box.h / 2 + 16, label, 12, 600);
-  }
+function readingsText(note: Note | undefined): string {
+  if (!note?.readings.length) return "";
+  return note.readings.map((r) => `${r.value} ${r.unit}`).join("   ");
+}
+
+function renderReadings(note: Note, x: number, y: number, anchor: "start" | "end" = "start"): string {
+  const tspans = note.readings
+    .map(
+      (r, index) =>
+        `<tspan fill="${TONE_COLOR[r.tone]}"${index ? ' dx="12"' : ""}>${esc(r.value)}<tspan fill="${MUTED}" font-size="11" font-weight="400" dx="3">${esc(r.unit)}</tspan></tspan>`,
+    )
+    .join("");
+  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="12" font-weight="600" fill="${INK}">${tspans}</text>`;
 }
 
 export type SldExport = { svg: string; width: number; height: number };
 
 /** Build a standalone SLD SVG from the grid layout (same positions as the canvas). */
 export function buildSldSvg(grid: Grid): SldExport {
-  const { nodes, edges } = gridToFlow(grid);
-  const boxes = new Map<string, Box & { kind: string; label: string }>();
-  for (const node of nodes) {
-    boxes.set(node.id, {
-      x: node.position.x,
-      y: node.position.y,
-      w: Number(node.width ?? node.style?.width ?? 116),
-      h: Number(node.height ?? node.style?.height ?? 86),
-      kind: String(node.data.elementKind),
-      label: String(node.data.label ?? node.id),
-    });
+  const { nodes } = gridToFlow(grid);
+  const boxes: BoxNode[] = nodes.map((node) => ({
+    id: node.id,
+    kind: String(node.data.elementKind),
+    x: node.position.x,
+    y: node.position.y,
+    w: Number(node.width ?? node.style?.width ?? 116),
+    h: Number(node.height ?? node.style?.height ?? 86),
+    dot: node.data.subtype === "node",
+  }));
+  const geometry = sldGeometry(grid, boxes);
+
+  const lf = grid.results?.load_flow;
+  const { notes } = annotate(
+    grid,
+    lf ? { load_flow: { data: lf, key: modelKey(grid) } } : {},
+    lf ? "lf" : "build",
+    null,
+  );
+
+  const volt = new Map<string, VoltageClass>();
+  for (const bus of grid.buses ?? []) {
+    volt.set(bus.id, voltageClass(bus.vn_kv));
   }
-  const anchor = (id: string, side: "bottom" | "top") => {
-    const box = boxes.get(id);
-    if (!box) return null;
-    return { x: box.x + box.w / 2, y: side === "bottom" ? box.y + box.h : box.y };
+  const singleBusItems = [
+    ...(grid.external_grids ?? []),
+    ...(grid.loads ?? []),
+    ...(grid.motors ?? []),
+    ...(grid.static_generators ?? []),
+    ...(grid.generators ?? []),
+    ...(grid.storages ?? []),
+    ...(grid.shunts ?? []),
+  ];
+  const busOf = new Map<string, string>();
+  for (const item of singleBusItems) {
+    busOf.set(item.id, item.bus);
+    const cls = volt.get(item.bus);
+    if (cls) volt.set(item.id, cls);
+  }
+  const lineNames = new Map((grid.lines ?? []).map((line) => [line.id, line.name || line.id]));
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const include = (x1: number, y1: number, x2 = x1, y2 = y1) => {
+    if (x1 < minX) minX = x1;
+    if (y1 < minY) minY = y1;
+    if (x2 > maxX) maxX = x2;
+    if (y2 > maxY) maxY = y2;
   };
-  const parts: string[] = [];
-  for (const edge of edges) {
-    const source = boxes.get(edge.source);
-    const from = anchor(edge.source, source?.kind === "bus" ? "bottom" : "top");
-    const to = anchor(edge.target, "top");
-    if (!from || !to) continue;
-    parts.push(`<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${WIRE}" stroke-width="2"/>`);
-    if (edge.data?.elementKind === "line" && edge.data.label) {
-      const mx = (from.x + to.x) / 2;
-      const my = (from.y + to.y) / 2;
-      parts.push(`<text x="${mx + 6}" y="${my - 4}" font-size="12" fill="${MUTED}">${esc(String(edge.data.label))}</text>`);
+
+  const wireParts: string[] = [];
+  const switchParts: string[] = [];
+
+  for (const wire of geometry.wires) {
+    const color = VOLT_COLOR[volt.get(wire.bus) ?? "lv"];
+    const d = pathOf(wire.points);
+    for (const [px, py] of wire.points) include(px, py);
+    wireParts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.75"${wire.open ? ' stroke-dasharray="6 4"' : ""}/>`);
+
+    if (wire.role === "line") {
+      const note = notes.get(wire.elementId);
+      const name = lineNames.get(wire.elementId) ?? wire.elementId;
+      const { label } = wire;
+      const hasReadings = !!note?.readings.length;
+      const tx = label.vertical ? label.x + 16 : label.x - 40;
+      const ty = label.vertical ? label.y : label.y - 12;
+      const tick = label.vertical ? `<path d="M-7 1L7-6M-7 7L7 0" fill="none" stroke="${color}" stroke-width="1.75"/>` : "";
+      const subEl = note?.sub ? `<text y="${hasReadings ? 3 : 13}" font-size="11.5" fill="${MUTED}">${esc(note.sub)}</text>` : "";
+      const readEl = hasReadings ? renderReadings(note!, 0, 20) : "";
+      wireParts.push(
+        `<g transform="translate(${label.x},${label.y})">${tick}<g transform="${label.vertical ? "translate(16,0)" : "translate(-40,-12)"}">` +
+          `<text y="${hasReadings ? -13 : -3}" font-size="12.5" font-weight="600" fill="${INK}">${esc(name)}</text>${subEl}${readEl}</g></g>`,
+      );
+      if (label.vertical) include(label.x - 8, label.y - 7, label.x + 8, label.y + 8);
+      const lw = Math.max(textWidth(name), textWidth(note?.sub ?? ""), textWidth(readingsText(note)));
+      include(tx, ty - 26, tx + lw, ty + 26);
+    }
+
+    for (const sw of wire.switches) {
+      const note = notes.get(sw.id);
+      const readings = note?.readings.length ? note : undefined;
+      const markup = symbolMarkup("switch", { style: "iec", subtype: sw.subtype, closed: sw.closed, paper: PAPER });
+      const subOrReading = readings
+        ? renderReadings(readings, 0, 14)
+        : note?.sub
+          ? `<text y="13" font-size="11.5" fill="${MUTED}">${esc(note.sub)}</text>`
+          : "";
+      switchParts.push(
+        `<g transform="translate(${sw.x},${sw.y})">` +
+          `<g${sw.vertical ? "" : ' transform="rotate(90)"'}>` +
+          `<rect x="-3" y="-9" width="6" height="18" fill="${PAPER}" stroke="none"/>` +
+          `<g fill="none" stroke="currentColor" stroke-width="1.75" color="${color}">${markup}</g>` +
+          "</g>" +
+          `<g transform="${sw.vertical ? "translate(24,0)" : "translate(-20,34)"}">` +
+          `<text y="-3" font-size="12.5" font-weight="600" fill="${INK}">${esc(sw.name)}</text>${subOrReading}</g></g>`,
+      );
+      include(sw.x - 26, sw.y - 26, sw.x + 26, sw.y + 26);
+      const lx = sw.vertical ? sw.x + 24 : sw.x - 20;
+      const ly = sw.vertical ? sw.y : sw.y + 34;
+      const lw = Math.max(textWidth(sw.name), textWidth(readings ? readingsText(readings) : (note?.sub ?? "")));
+      include(lx, ly - 16, lx + lw, ly + 20);
     }
   }
-  for (const [id, box] of boxes) {
-    parts.push(symbol(box.kind, box, box.label || id));
+
+  const busParts: string[] = [];
+  const equipParts: string[] = [];
+  const noteParts: string[] = [];
+
+  for (const node of nodes) {
+    const kind = String(node.data.elementKind);
+    if (kind === "annotation") {
+      const x = node.position.x;
+      const y = node.position.y;
+      const w = Number(node.width ?? 190);
+      const raw = String(node.data.text ?? node.data.label ?? "");
+      const lines = raw.split(/\r?\n/);
+      const h = Math.max(Number(node.height ?? 64), 22 + lines.length * 16);
+      const tspans = lines.map((line, i) => `<tspan x="${x + 10}"${i ? ' dy="16"' : ""}>${esc(line)}</tspan>`).join("");
+      noteParts.push(
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#FFF8E6" stroke="${MUTED}" stroke-width="1.25" stroke-dasharray="5 3"/>` +
+          `<text x="${x + 10}" y="${y + 20}" font-size="12" fill="${INK}">${tspans}</text>`,
+      );
+      include(x, y, x + w, y + h);
+      continue;
+    }
+
+    const bar = geometry.bars.get(node.id);
+    if (bar) {
+      const color = VOLT_COLOR[volt.get(node.id) ?? "lv"];
+      const name = String(node.data.label ?? node.id);
+      const note = notes.get(node.id);
+      const reading = note?.readings.length ? note : undefined;
+      const beside = !!reading && name.length * 7.6 + 86 > bar.x2 - bar.x1;
+      const barShape = bar.dot
+        ? `<circle cx="${(bar.x1 + bar.x2) / 2}" cy="${bar.y}" r="5" fill="${color}"/>`
+        : `<rect x="${bar.x1}" y="${bar.y - 3}" width="${bar.x2 - bar.x1}" height="6" fill="${color}"/>`;
+      const nameEl = `<text x="${bar.x1}" y="${bar.y - 11}" font-size="12.5" font-weight="650" fill="${INK}">${esc(name)}</text>`;
+      const readEl = reading ? renderReadings(reading, beside ? bar.x2 + 9 : bar.x2, beside ? bar.y + 5 : bar.y - 10, beside ? "start" : "end") : "";
+      busParts.push(barShape + nameEl + readEl);
+
+      include(bar.dot ? (bar.x1 + bar.x2) / 2 - 5 : bar.x1, bar.y - 24, bar.dot ? (bar.x1 + bar.x2) / 2 + 5 : bar.x2, bar.y + 6);
+      include(bar.x1, bar.y - 24, bar.x1 + textWidth(name), bar.y);
+      if (reading) {
+        const rw = textWidth(readingsText(reading));
+        if (beside) include(bar.x2 + 9, bar.y - 10, bar.x2 + 9 + rw, bar.y + 10);
+        else include(bar.x2 - rw, bar.y - 24, bar.x2, bar.y);
+      }
+      continue;
+    }
+
+    const centre = geometry.centres.get(node.id);
+    if (!centre) continue;
+    const color = VOLT_COLOR[volt.get(node.id) ?? "lv"];
+    const transformer = kind === "transformer" || kind === "transformer3w";
+    const note = notes.get(node.id);
+    const readings = note?.readings.length ? note : undefined;
+    const labelX = transformer ? 30 : 24;
+    const lineCount = 1 + (note?.sub ? 1 : 0) + (readings ? 1 : 0);
+    const top = lineCount === 3 ? -13 : lineCount === 2 ? -3 : 5;
+    const home =
+      !transformer && kind !== "external_grid" && kind !== "generator" && kind !== "motor" && kind !== "pv"
+        ? geometry.bars.get(busOf.get(node.id) ?? "")
+        : undefined;
+    const flip = !!home && centre.cy < home.y;
+    const symTransform = node.data.rotation ? `rotate(${node.data.rotation})` : flip ? "rotate(180)" : undefined;
+    const symKind = kind === "load" && node.data.subtype === "motor" ? "motor" : kind;
+    const markup = symbolMarkup(symKind, { style: "iec", subtype: node.data.subtype, paper: PAPER });
+    const label = String(node.data.label ?? node.id);
+    const subEl = note?.sub ? `<text x="${labelX}" y="${top + 16}" font-size="11.5" fill="${MUTED}">${esc(note.sub)}</text>` : "";
+    const readEl = readings ? renderReadings(readings, labelX, top + (note?.sub ? 33 : 17)) : "";
+
+    equipParts.push(
+      `<g transform="translate(${centre.cx},${centre.cy})">` +
+        `<g${symTransform ? ` transform="${symTransform}"` : ""} fill="none" stroke="currentColor" stroke-width="1.75" color="${color}">${markup}</g>` +
+        `<text x="${labelX}" y="${top}" font-size="12.5" font-weight="600" fill="${INK}">${esc(label)}</text>${subEl}${readEl}</g>`,
+    );
+
+    const half = transformer ? 26 : 16;
+    include(centre.cx - half, centre.cy - half, centre.cx + half, centre.cy + half);
+    const lw = Math.max(textWidth(label), textWidth(note?.sub ?? ""), textWidth(readingsText(readings)));
+    const bottom = top + (note?.sub ? 16 : 0) + (readings ? 17 : 0);
+    include(centre.cx + labelX, centre.cy + top - 14, centre.cx + labelX + lw, centre.cy + bottom + 6);
   }
-  const pad = 48;
-  const minX = Math.min(0, ...[...boxes.values()].map((b) => b.x)) - pad;
-  const minY = Math.min(0, ...[...boxes.values()].map((b) => b.y)) - pad;
-  const maxX = Math.max(800, ...[...boxes.values()].map((b) => b.x + b.w)) + pad;
-  const maxY = Math.max(500, ...[...boxes.values()].map((b) => b.y + b.h)) + pad;
-  const width = Math.round(maxX - minX);
-  const height = Math.round(maxY - minY);
+
+  if (minX === Infinity) {
+    minX = 0;
+    minY = 0;
+    maxX = 400;
+    maxY = 160;
+  }
+
+  const pad = 36;
+  const headerH = 52;
   const title = grid.name || grid.id;
+  const titleText = `${title} — Single-line diagram`;
+  const subText = `VoltEngine export · ${nodes.length} nodes · ${geometry.wires.length} connections`;
+  const vx = Math.floor(minX - pad);
+  const vy = Math.floor(minY - pad - headerH);
+  const contentMaxX = Math.max(maxX + pad, vx + textWidth(titleText) + 32, vx + textWidth(subText) + 32);
+  const width = Math.ceil(contentMaxX - vx);
+  const height = Math.ceil(maxY + pad - vy);
+
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}" font-family="Segoe UI, Arial, sans-serif">` +
-    `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#FFFFFF"/>` +
-    `<text x="${minX + 16}" y="${minY + 30}" font-size="16" font-weight="700" fill="${INK}">${esc(title)} — Single-line diagram</text>` +
-    `<text x="${minX + 16}" y="${minY + 50}" font-size="12" fill="${MUTED}">VoltEngine export · ${nodes.length} nodes · ${edges.length} connections</text>` +
-    parts.join("") +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${vx} ${vy} ${width} ${height}" font-family="${FONT_FAMILY}">` +
+    `<rect x="${vx}" y="${vy}" width="${width}" height="${height}" fill="${PAPER}"/>` +
+    `<text x="${vx + 20}" y="${vy + 28}" font-size="15" font-weight="700" fill="${INK}">${esc(titleText)}</text>` +
+    `<text x="${vx + 20}" y="${vy + 46}" font-size="11.5" fill="${MUTED}">${esc(subText)}</text>` +
+    busParts.join("") +
+    wireParts.join("") +
+    switchParts.join("") +
+    equipParts.join("") +
+    noteParts.join("") +
     "</svg>";
+
   return { svg, width, height };
 }
 
@@ -131,7 +286,7 @@ export function svgToPngBlob(svg: string, width: number, height: number, scale =
         reject(new Error("Canvas 2D context unavailable"));
         return;
       }
-      context.fillStyle = "#FFFFFF";
+      context.fillStyle = PAPER;
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);

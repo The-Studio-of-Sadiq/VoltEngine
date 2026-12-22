@@ -1,13 +1,39 @@
 import type { NodeChange } from "@xyflow/react";
 import { create } from "zustand";
 import sample from "../../../examples/factory_substation.volt.json";
-import { applyFlowNodeChanges, type FlowNode, type Grid } from "./model/flow";
+import { applyFlowNodeChanges, type ElementKind, type FlowNode, type Grid } from "./model/flow";
 import type { StudyResults } from "./model/voltgrid";
+import { modelKey } from "./model/modelKey";
+import type { SymbolStyle } from "./model/symbols";
 
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
 type FileMeta = { filePath?: string | null; fileName?: string | null; clean?: boolean };
 export type Theme = "light" | "dark";
-export type SymbolStyle = "iec" | "ieee";
+export type { SymbolStyle };
+
+/** What the window is being used for. Sets overlay, inspector, table and settings together. */
+export type Mode = "build" | "lf" | "sc" | "tcc" | "arc" | "all";
+
+export type ArcRow = {
+  bus_id: string;
+  incident_energy_cal_cm2: number | null;
+  arc_flash_boundary_mm?: number | null;
+  ppe_category?: string | number | null;
+  arcing_current_ka?: number | null;
+  bolted_fault_ka?: number | null;
+  working_distance_mm?: number | null;
+  clearing_time_s?: number | null;
+  electrode_configuration?: string;
+  warnings?: string[];
+};
+
+/** Last answer of each study drawn on the diagram, with the model it was solved for.
+ *  Unlike `results`, it survives an edit so it can be shown as out of date. */
+export type Overlays = {
+  load_flow?: { data: StudyResults; key: string };
+  short_circuit?: { data: StudyResults; key: string };
+  arc_flash?: { data: ArcRow[]; key: string };
+};
 
 export type WorkspaceTab = {
   id: string;
@@ -15,9 +41,44 @@ export type WorkspaceTab = {
   filePath: string | null;
   fileName: string | null;
   dirty: boolean;
+  /** Undo history and results, kept while another tab is on screen. */
+  session?: Session;
 };
+type Session = Pick<EditorState, "doc" | "past" | "future" | "overlays" | "faultBus" | "results" | "resultKind">;
 
 let tabCounter = 1;
+let docCounter = 1;
+/** Which document a grid in the undo history belongs to, and the file of each document
+ *  that was left. Undoing an "Open" must also bring back the file name, or the next
+ *  Save would write one network over the file of another. */
+const documentOf = new WeakMap<Grid, number>();
+const filesOf = new Map<number, { filePath: string | null; fileName: string | null }>();
+
+const freshSession = (): Session => ({ doc: (docCounter += 1), past: [], future: [], overlays: {}, faultBus: null, results: null, resultKind: null });
+
+/** An ordinary edit. Results stay when nothing a solver reads has changed. */
+function edited(state: EditorState, next: Grid): Partial<EditorState> {
+  documentOf.set(state.grid, state.doc);
+  const same = modelKey(next) === modelKey(state.grid);
+  return {
+    grid: { ...next, results: same ? state.grid.results : {} },
+    past: [...state.past.slice(-49), state.grid],
+    future: [],
+    ...(same ? {} : { results: null, resultKind: null }),
+    dirty: true,
+  };
+}
+
+/** Undo or redo to `target`, crossing into another document if that is where it came from. */
+function travel(state: EditorState, target: Grid): Partial<EditorState> {
+  documentOf.set(state.grid, state.doc);
+  const doc = documentOf.get(target) ?? state.doc;
+  const base = { grid: target, results: null, resultKind: null, dirty: true };
+  if (doc === state.doc) return base;
+  filesOf.set(state.doc, { filePath: state.currentFilePath, fileName: state.currentFileName });
+  const file = filesOf.get(doc);
+  return { ...base, doc, overlays: {}, faultBus: null, revision: state.revision + 1, currentFilePath: file?.filePath ?? null, currentFileName: file?.fileName ?? null };
+}
 
 const THEME_KEY = "voltengine-theme";
 const SYMBOLS_KEY = "voltengine-symbols";
@@ -48,11 +109,25 @@ type EditorState = {
   currentFilePath: string | null;
   currentFileName: string | null;
   dirty: boolean;
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+  /** Equipment waiting to be placed on the canvas. */
+  tool: ElementKind | null;
+  setTool: (tool: ElementKind | null) => void;
+  overlays: Overlays;
+  /** Busbar the fault is drawn at in the short-circuit view. */
+  faultBus: string | null;
+  /** Goes up whenever a different drawing is loaded, so the canvas can fit it. */
+  revision: number;
+  /** Which document is on screen; an answer for another document must be dropped. */
+  doc: number;
+  setArcFlash: (rows: ArcRow[], solvedGrid?: Grid) => void;
   updateGrid: (updater: (grid: Grid) => Grid) => void;
   applyNodeChanges: (changes: NodeChange<FlowNode>[]) => void;
   replaceGrid: (grid: Grid, meta?: FileMeta) => void;
   markSaved: (meta: { filePath: string | null; fileName: string }) => void;
-  setResult: (result: StudyResults) => void;
+  /** `solvedGrid`: the model that was sent to the solver, if edits may have happened since. */
+  setResult: (result: StudyResults, solvedGrid?: Grid) => void;
   select: (id: string | null) => void;
   log: (level: LogEntry["level"], text: string) => void;
   undo: () => void;
@@ -73,7 +148,10 @@ const initialGrid = sample as Grid;
 function snapshot(state: EditorState): WorkspaceTab[] {
   return state.tabs.map((tab) =>
     tab.id === state.activeTabId
-      ? { ...tab, grid: state.grid, filePath: state.currentFilePath, fileName: state.currentFileName, dirty: state.dirty }
+      ? {
+          ...tab, grid: state.grid, filePath: state.currentFilePath, fileName: state.currentFileName, dirty: state.dirty,
+          session: { doc: state.doc, past: state.past, future: state.future, overlays: state.overlays, faultBus: state.faultBus, results: state.results, resultKind: state.resultKind },
+        }
       : tab,
   );
 }
@@ -97,6 +175,16 @@ export const useEditor = create<EditorState>((set) => ({
     }
     set({ symbolStyle });
   },
+  mode: "build",
+  setMode: (mode) => set({ mode, tool: null }),
+  tool: null,
+  setTool: (tool) => set({ tool }),
+  overlays: {},
+  faultBus: null,
+  revision: 0,
+  doc: 1,
+  setArcFlash: (rows, solvedGrid) =>
+    set((state) => ({ overlays: { ...state.overlays, arc_flash: { data: rows, key: modelKey(solvedGrid ?? state.grid) } } })),
   grid: initialGrid,
   results: null,
   resultKind: null,
@@ -121,27 +209,13 @@ export const useEditor = create<EditorState>((set) => ({
     set((state) => {
       const next = updater(state.grid);
       if (next === state.grid) return state;
-      return {
-        grid: { ...next, results: {} },
-        past: [...state.past.slice(-49), state.grid],
-        future: [],
-        results: null,
-        resultKind: null,
-        dirty: true,
-      };
+      return edited(state, next);
     }),
   applyNodeChanges: (changes) =>
     set((state) => {
       const next = applyFlowNodeChanges(state.grid, changes);
       if (next === state.grid) return state;
-      return {
-        grid: { ...next, results: {} },
-        past: [...state.past.slice(-49), state.grid],
-        future: [],
-        results: null,
-        resultKind: null,
-        dirty: true,
-      };
+      return edited(state, next);
     }),
   replaceGrid: (grid, meta) =>
     set((state) => {
@@ -152,7 +226,14 @@ export const useEditor = create<EditorState>((set) => ({
       // script results and generated grids are NOT on disk yet — reporting
       // them "Saved" was issue #1's false-saved bug.
       const clean = meta?.clean ?? filePath !== null;
+      documentOf.set(state.grid, state.doc);
+      filesOf.set(state.doc, { filePath: state.currentFilePath, fileName: state.currentFileName });
       return {
+        doc: (docCounter += 1),
+        overlays: {},
+        faultBus: null,
+        revision: state.revision + 1,
+        tool: null,
         grid,
         past: [...state.past.slice(-49), state.grid],
         future: [],
@@ -175,16 +256,26 @@ export const useEditor = create<EditorState>((set) => ({
       currentFileName: meta.fileName,
       dirty: false,
     }),
-  setResult: (result) =>
+  setResult: (result, solvedGrid) =>
     set((state) => ({
-      results: result,
-      resultKind: result.study,
-      grid: { ...state.grid, results: { ...state.grid.results, [result.study]: result } },
-      // Results are embedded into the in-memory grid, so the on-disk file no
-      // longer matches — the document must read as unsaved until the next save.
-      dirty: true,
+      // Solved for an older model: show it as out of date, but never file it with the new one.
+      ...(solvedGrid && modelKey(solvedGrid) !== modelKey(state.grid) ? {} : {
+        results: result,
+        resultKind: result.study,
+        grid: { ...state.grid, results: { ...state.grid.results, [result.study]: result } },
+        // Results are embedded into the in-memory grid, so the on-disk file no
+        // longer matches — the document must read as unsaved until the next save.
+        dirty: true,
+      }),
+      overlays: result.study === "load_flow" || result.study === "short_circuit"
+        ? { ...state.overlays, [result.study]: { data: result, key: modelKey(solvedGrid ?? state.grid) } }
+        : state.overlays,
     })),
-  select: (selectedId) => set({ selectedId }),
+  select: (selectedId) =>
+    set((state) => ({
+      selectedId,
+      faultBus: selectedId && (state.grid.buses ?? []).some((bus) => bus.id === selectedId) ? selectedId : state.faultBus,
+    })),
   log: (level, text) =>
     set((state) => ({
       logs: [...state.logs.slice(-199), { time: new Date().toLocaleTimeString(), level, text }],
@@ -194,12 +285,9 @@ export const useEditor = create<EditorState>((set) => ({
       const previous = state.past[state.past.length - 1];
       return previous
         ? {
-            grid: previous,
+            ...travel(state, previous),
             past: state.past.slice(0, -1),
             future: [state.grid, ...state.future],
-            results: null,
-            resultKind: null,
-            dirty: true,
           }
         : state;
     }),
@@ -208,12 +296,9 @@ export const useEditor = create<EditorState>((set) => ({
       const next = state.future[0];
       return next
         ? {
-            grid: next,
+            ...travel(state, next),
             past: [...state.past, state.grid],
             future: state.future.slice(1),
-            results: null,
-            resultKind: null,
-            dirty: true,
           }
         : state;
     }),
@@ -234,11 +319,10 @@ export const useEditor = create<EditorState>((set) => ({
       currentFilePath: newTab.filePath,
       currentFileName: newTab.fileName,
       dirty: false,
-      results: null,
-      resultKind: null,
+      ...freshSession(),
       selectedId: null,
-      past: [],
-      future: [],
+      tool: null,
+      revision: state.revision + 1,
     }));
     return id;
   },
@@ -255,11 +339,10 @@ export const useEditor = create<EditorState>((set) => ({
         currentFilePath: target.filePath,
         currentFileName: target.fileName,
         dirty: target.dirty,
-        results: null,
-        resultKind: null,
+        ...(target.session ?? freshSession()),
         selectedId: null,
-        past: [],
-        future: [],
+        tool: null,
+        revision: state.revision + 1,
       };
     }),
   closeTab: (id) =>
@@ -280,11 +363,10 @@ export const useEditor = create<EditorState>((set) => ({
         currentFilePath: neighbour.filePath,
         currentFileName: neighbour.fileName,
         dirty: neighbour.dirty,
-        results: null,
-        resultKind: null,
+        ...(neighbour.session ?? freshSession()),
         selectedId: null,
-        past: [],
-        future: [],
+        tool: null,
+        revision: state.revision + 1,
       };
     }),
 }));

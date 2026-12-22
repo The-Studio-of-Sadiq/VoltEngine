@@ -45,4 +45,15 @@ def test_catalog_line_and_transformers_map_to_cgm():
     for i,r in enumerate(transformers):
         Transformer2W(id=f'tx-{i}',hv_bus='a',lv_bus='b',sn_mva=r['sn_mva'],vn_hv_kv=r['vn_hv_kv'],vn_lv_kv=r['vn_lv_kv'],vk_percent=r['vk_percent'],vkr_percent=r['vkr_percent'],pfe_kw=r['pfe_kw'],i0_percent=r['i0_percent'],vector_group=r['vector_group'],shift_degree=r.get('shift_degree',330))
 
+@pytest.mark.parametrize('name',['pack-iec-global','pack-ansi-us'])
+def test_cable_ampacity_is_not_a_short_circuit_rating(name):
+    """max_i_ka feeds cable sizing: continuous ampacity, never the 1 s withstand (~95-143 A/mm2)."""
+    cables=[r for r in load_pack(name,REPO/'standards').catalog.values() if r.get('type')=='cable' and r.get('size_mm2')]
+    assert cables
+    for r in cables:
+        assert r['max_i_ka']*1000/r['size_mm2']<20, r['id']
 
+def test_catalog_text_has_no_lost_characters():
+    for path in PACKS.glob('*/catalog/*.json'):
+        text=path.read_text(encoding='utf-8-sig')
+        assert not any(bad in text for bad in ('mm?','?C','\ufffd','\u00c2','\u00e2\u20ac')), path

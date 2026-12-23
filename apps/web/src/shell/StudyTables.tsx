@@ -71,7 +71,7 @@ export function BreakerDuties() {
       <thead><tr><th>Breaker</th><th>Duty against rating</th><th className="r">I″k, kA</th><th className="r">Peak ip, kA</th><th className="r">Breaking, kA</th><th className="r">Making, kA</th><th className="r">Used, %</th></tr></thead>
       <tbody>{rows.map(({ sw, fault, duty }) => <Row key={sw.id} id={sw.id}>
         <td>{sw.name || sw.id}</td><td><Meter percent={duty.used} /></td><td className="r">{num(fault.ikss_ka, 2)}</td><td className="r">{num(fault.ip_ka, 1)}</td><td className="r">{num(sw.rated_breaking_ka, 1)}</td><td className="r">{num(sw.rated_making_ka, 1)}</td>
-        <td className={`r ${duty.tone}`}>{num(duty.used, 0)}{duty.limitedByMaking ? " (making)" : ""}</td>
+        <td className={`r ${duty.tone}`}>{num(duty.used, 0)}{duty.limitedByMaking ? " (making)" : duty.makingUnchecked ? " (making not checked)" : ""}</td>
       </Row>)}</tbody>
     </table>
   );

@@ -4,6 +4,7 @@ import { annotate, breakerDuty, faultPath, loadPower } from "./annotate";
 import { needsLayout, withLayout } from "./elkLayout";
 import type { Grid } from "./flow";
 import { modelKey } from "./modelKey";
+import { placeElement } from "./place";
 
 const grid = {
   id: "g",
@@ -38,7 +39,24 @@ describe("numbers on the drawing", () => {
 
   it("flags a breaker that can break the fault but not close onto its peak", () => {
     expect(breakerDuty({ rated_breaking_ka: 50, rated_making_ka: 60 }, { ikss_ka: 30, ip_ka: 66 })).toMatchObject({ limitedByMaking: true, tone: "critical" });
-    expect(breakerDuty({ rated_breaking_ka: 50, rated_making_ka: 105 }, { ikss_ka: 27, ip_ka: 58 })).toMatchObject({ tone: "normal" });
+    expect(breakerDuty({ rated_breaking_ka: 50, rated_making_ka: 105 }, { ikss_ka: 27, ip_ka: 58 })).toMatchObject({ tone: "normal", makingUnchecked: false });
+  });
+
+  it("says when the making duty could not be checked", () => {
+    const rated = { rated_breaking_ka: 50, rated_making_ka: 105 };
+    for (const ip_ka of [null, undefined, NaN]) expect(breakerDuty(rated, { ikss_ka: 27, ip_ka })).toMatchObject({ making: null, makingUnchecked: true, used: 54 });
+    expect(breakerDuty({ rated_breaking_ka: 50 }, { ikss_ka: 27, ip_ka: null })).toMatchObject({ makingUnchecked: false });
+    expect(breakerDuty(rated, { ikss_ka: 60, ip_ka: null })).toMatchObject({ tone: "critical", makingUnchecked: true });
+  });
+});
+
+describe("generators", () => {
+  it("are placed with what a short circuit needs, and refuse an impossible power factor", () => {
+    const placed = placeElement(grid, "generator", { bus: "lv" });
+    if ("error" in placed) throw new Error(placed.error);
+    expect(placed.grid.generators![0]).toMatchObject({ xdss_pu: 0.15, cos_phi: 0.8 });
+    const edit = (value: string) => updateProperty(placed.grid, "generator", placed.id, "cos_phi", value).generators![0].cos_phi;
+    expect([edit("0.9"), edit("1"), edit("1.2"), edit("0"), edit("x")]).toEqual([0.9, 1, 0.8, 0.8, 0.8]);
   });
 });
 

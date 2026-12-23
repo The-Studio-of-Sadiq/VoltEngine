@@ -11,7 +11,7 @@ const SHEETS: Array<{ kind: ElementKind; title: string; columns: Array<[string, 
   { kind: "load", title: "Loads", columns: [["p_mw", "Active, MW"], ["q_mvar", "Reactive, Mvar"]] },
   { kind: "motor", title: "Motors", columns: [["pn_mech_mw", "Mechanical, MW"], ["cos_phi", "Power factor"], ["efficiency_percent", "Efficiency, %"]] },
   { kind: "pv", title: "Solar PV", columns: [["p_mw", "Active, MW"], ["q_mvar", "Reactive, Mvar"], ["sn_mva", "Rating, MVA"]] },
-  { kind: "generator", title: "Generators", columns: [["p_mw", "Active, MW"], ["sn_mva", "Rating, MVA"], ["vm_pu", "Voltage, pu"]] },
+  { kind: "generator", title: "Generators", columns: [["p_mw", "Active, MW"], ["sn_mva", "Rating, MVA"], ["vm_pu", "Voltage, pu"], ["cos_phi", "Power factor"], ["xdss_pu", "X″d, pu"]] },
   { kind: "switch", title: "Breakers", columns: [["rated_current_a", "Rated current, A"], ["rated_breaking_ka", "Breaking, kA"], ["rated_making_ka", "Making, kA"]] },
 ];
 
@@ -36,7 +36,7 @@ export function DataSheet() {
                 const value = String(objectRecord(element)[key] ?? "");
                 return <td className="r" key={key}><input key={value} className="sheet-input" type="number" step="any" aria-label={`${label}, ${elementName(element)}`} defaultValue={value}
                   onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                  onBlur={(event) => { const next = event.target.value; if (next !== value && next !== "") updateGrid((model) => updateProperty(model, current.kind, element.id, key, next)); }} /></td>;
+                  onBlur={(event) => { const next = event.target.value; if (next !== value && next !== "") updateGrid((model) => updateProperty(model, current.kind, element.id, key, next)); event.target.value = value; }} /></td>;
               })}
             </tr>
           ))}

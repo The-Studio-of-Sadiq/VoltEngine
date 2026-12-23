@@ -19,6 +19,7 @@ import { SINGLE_BUS, TWO_BUS, spotOnBus, type Placement } from "../model/place";
 import { pathOf, sldGeometry, type BoxNode, type GeoWire } from "../model/sldGeometry";
 import { symbolMarkup } from "../model/symbols";
 import { useEditor } from "../store";
+import { hasEditor } from "../shell/editor/kinds";
 import { Icon } from "../shell/icons";
 import { useZoom } from "./zoom";
 
@@ -134,7 +135,7 @@ function AnnotationNode({ id, data, selected }: NodeProps<DrawNode>) {
 const nodeTypes = { bus: BusNode, equipment: EquipmentNode, annotation: AnnotationNode };
 
 /** Wires, switches and branch labels: one layer under the equipment. */
-const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, names, flow, faultPath, halo, onPick, onOpenLine }: {
+const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
   halo: { x: number; y: number; w: number; h: number } | null;
   wires: GeoWire[];
   notes: Annotations["notes"];
@@ -144,7 +145,7 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
   flow: Annotations["flow"];
   faultPath: Set<string>;
   onPick: (id: string) => void;
-  onOpenLine?: (id: string) => void;
+  onOpenEditor?: (kind: ElementKind, id: string) => void;
 }) {
   const style = useEditor((state) => state.symbolStyle);
   const pick = (id: string) => (event: React.MouseEvent) => { event.stopPropagation(); onPick(id); };
@@ -163,9 +164,9 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
             <path className="sld-line" d={d} />
             {faultPath.has(wire.id) && !wire.open && <path className="sld-fault" d={d} />}
             {live && !wire.open && wires.length < 150 && <path className={`sld-flow ${live}`} d={d} />}
-            {own && wire.role === "line" && <path className="sld-wire-hit" d={d} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenLine?.(wire.elementId); }} data-element={wire.elementId} />}
+            {own && wire.role === "line" && <path className="sld-wire-hit" d={d} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} data-element={wire.elementId} />}
             {wire.role === "line" && (
-              <g transform={`translate(${label.x},${label.y})`} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenLine?.(wire.elementId); }} className="sld-click">
+              <g transform={`translate(${label.x},${label.y})`} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} className="sld-click">
                 {label.vertical && <path className="sld-line" d="M-7 1L7-6M-7 7L7 0" />}
                 <g transform={label.vertical ? "translate(16,0)" : "translate(-40,-12)"}>
                   <text className="sld-name" y={note?.readings.length ? -13 : -3}>{cut(names.get(wire.elementId) ?? wire.elementId, 24)}</text>
@@ -207,7 +208,7 @@ const toolHint = (tool: ElementKind, from: string | null, label: string): string
   return `Click a busbar to connect the ${label.toLowerCase()}. Esc to cancel.`;
 };
 
-export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenTransformer, onOpenLine }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenTransformer?: (id: string) => void; onOpenLine?: (id: string) => void }) {
+export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenEditor }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenEditor?: (kind: ElementKind, id: string) => void }) {
   const grid = useEditor((state) => state.grid);
   const mode = useEditor((state) => state.mode);
   const overlays = useEditor((state) => state.overlays);
@@ -379,7 +380,11 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         onNodeDragStop={(_, node, group) => settle(group.length ? group : [node])}
         onSelectionDragStop={(_, group) => settle(group)}
         onNodeClick={(event, node) => pickElement(node.id, event.clientX)}
-        onNodeDoubleClick={(_, node) => { if (!tool && node.data.elementKind === "transformer") onOpenTransformer?.(node.id); }}
+        onNodeDoubleClick={(_, node) => {
+          if (!tool && node.data.elementKind !== "annotation" && hasEditor(node.data.elementKind)) {
+            onOpenEditor?.(node.data.elementKind, node.id);
+          }
+        }}
         onConnect={onConnect}
         onPaneClick={(event) => {
           if (tool === "bus") {
@@ -403,7 +408,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.3} color="var(--grid)" bgColor="transparent" />
         <ViewportPortal>
-          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} onOpenLine={onOpenLine} />
+          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} onOpenEditor={onOpenEditor} />
         </ViewportPortal>
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>

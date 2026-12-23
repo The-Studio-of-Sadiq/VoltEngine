@@ -1,3 +1,4 @@
+import { buildDraft, draftAsItem, parseValue, readField, type Draft } from "./draft";
 import { fieldError, LINE_FIELDS, type FieldDef } from "./fields";
 import type { Bus, Line } from "./voltgrid";
 
@@ -14,69 +15,23 @@ const numbersMatch = (a: number, b: number): boolean => {
 
 export type CatalogueBasis = "ground" | "air" | "auto";
 
-export type LineDraft = {
-  values: Record<string, string | boolean>;
-  catalog_ref: string | null;
-};
+export type LineDraft = Draft;
 
 export function readLineField(
   item: Partial<Line> | Record<string, unknown>,
   def: FieldDef,
 ): unknown {
-  const rec = item as Record<string, unknown>;
-  if (def.key.startsWith("reliability.")) {
-    const sub = def.key.slice("reliability.".length);
-    const rel = rec.reliability;
-    return rec[def.key] !== undefined
-      ? rec[def.key]
-      : rel && typeof rel === "object"
-        ? (rel as Record<string, unknown>)[sub]
-        : undefined;
-  }
-  return rec[def.key];
+  return readField(item, def);
 }
 
 export function buildLineDraft(line: Line): LineDraft {
-  const values: Record<string, string | boolean> = {};
-  for (const def of LINE_FIELDS) {
-    const val = readLineField(line, def);
-    if (def.kind === "flag") {
-      values[def.key] = val == null ? def.fallback === true : Boolean(val);
-    } else if (val != null) {
-      values[def.key] = String(val);
-    } else if ((def.kind === "number" || def.kind === "integer") && def.fallback != null) {
-      values[def.key] = String(def.fallback);
-    } else {
-      values[def.key] = "";
-    }
-  }
-  return { values, catalog_ref: line.catalog_ref ?? null };
+  return buildDraft(line, LINE_FIELDS, readLineField);
 }
 
-export function parseLineValue(def: FieldDef, raw: string | boolean): unknown {
-  if (def.kind === "flag") return Boolean(raw);
-  const text = String(raw);
-  if (def.kind === "number" || def.kind === "integer") {
-    if (text.trim() === "") return null;
-    const num = Number(text.trim());
-    return Number.isFinite(num) ? num : text;
-  }
-  return text;
-}
+export const parseLineValue = parseValue;
 
 export function lineDraftAsItem(draft: LineDraft): Record<string, unknown> {
-  const item: Record<string, unknown> = { catalog_ref: draft.catalog_ref };
-  const reliability: Record<string, unknown> = {};
-  for (const def of LINE_FIELDS) {
-    const parsed = parseLineValue(def, draft.values[def.key]);
-    if (def.key.startsWith("reliability.")) {
-      reliability[def.key.slice("reliability.".length)] = parsed;
-    } else {
-      item[def.key] = parsed;
-    }
-  }
-  item.reliability = reliability;
-  return item;
+  return draftAsItem(draft, LINE_FIELDS);
 }
 
 export function normaliseConductor(value: unknown): string {

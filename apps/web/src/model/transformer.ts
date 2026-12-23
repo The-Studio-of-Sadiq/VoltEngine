@@ -1,3 +1,4 @@
+import { readField } from "./draft";
 import { fieldError, TRANSFORMER_FIELDS, type FieldDef } from "./fields";
 import type { Bus, Transformer2W } from "./voltgrid";
 
@@ -68,18 +69,7 @@ function numbersMatch(a: number, b: number): boolean {
 
 export function readTransformerField(item: Partial<Transformer2W> | Record<string, unknown>, def: FieldDef): unknown {
   const rec = item as Record<string, unknown>;
-  let raw: unknown;
-  if (def.key.startsWith("reliability.")) {
-    const sub = def.key.slice("reliability.".length);
-    const rel = rec.reliability;
-    raw = rec[def.key] !== undefined
-      ? rec[def.key]
-      : rel && typeof rel === "object"
-        ? (rel as Record<string, unknown>)[sub]
-        : undefined;
-  } else {
-    raw = rec[def.key];
-  }
+  const raw = readField(rec, def);
   if (raw === undefined || (raw === null && !def.optional)) {
     // The solver works a missing shift out from the vector group.
     if (def.key === "shift_degree" && typeof rec.vector_group === "string") return clockShift(rec.vector_group) ?? def.fallback;

@@ -14,11 +14,12 @@ import { STUDY_ACTIONS, type StudyActionId } from "../model/studies";
 import { RELAY_CURVES } from "../model/tcc";
 import { AndesPanel, DynScenariosPanel, LineConstantsPanel } from "../panels/StudiesPanel";
 import { Meter, VoltageBand } from "./Gauges";
+import { Fact } from "./editor/Fact";
+import { hasEditor } from "./editor/kinds";
 import { Icon } from "./icons";
 import { useNotes } from "./useNotes";
 
 const KIND = Object.fromEntries(palette.map(({ kind, label }) => [kind, label])) as Record<ElementKind, string>;
-const Fact = ({ label, value, unit }: { label: string; value: ReactNode; unit?: string }) => <div className="fact"><span>{label}</span><span>{value}{unit && <small>{unit}</small>}</span></div>;
 const Megafact = ({ label, mega, base }: { label: string; mega: number | null | undefined; base: "W" | "var" | "VA" }) => {
   if (mega == null || !Number.isFinite(mega)) return null;
   const p = power(mega, base);
@@ -113,7 +114,7 @@ function RelaySettings() {
 }
 
 function ElementSettings() {
-  const { busChoices, grid, mode, properties, removeSelected, rotateSelected, selected, setEditorId, setLineEditorId, updateGrid } = useApp();
+  const { busChoices, grid, mode, openEditor, properties, removeSelected, rotateSelected, selected, updateGrid } = useApp();
   if (!selected) return null;
   const { kind, element } = selected;
   const save = (key: string) => (value: string) => updateGrid((model) => updateProperty(model, kind, element.id, key, value));
@@ -131,8 +132,7 @@ function ElementSettings() {
     <header className="selected-card"><h2>{elementName(element)}</h2><StatusChip id={element.id} kind={kind} /></header>
     <Reading id={element.id} kind={kind} />
     <Summary id={element.id} kind={kind} />
-    {kind === "transformer" && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => setEditorId(element.id)}>Open editor</button></div>}
-    {kind === "line" && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => setLineEditorId(element.id)}>Open editor</button></div>}
+    {hasEditor(kind) && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => openEditor(kind, element.id)}>Open editor</button></div>}
     <div className="panel-head">{KIND[kind]} Configuration</div>
     {main.map(field)}
     {kind === "generator" && <GeneratorNote generator={element as Generator} />}

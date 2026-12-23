@@ -1,0 +1,440 @@
+# VoltEngine engineering depth plan
+
+Last updated 2026-12-24.
+
+**Goal:** make VoltEngine feel like a professional power-system tool. First show the engineering data and control the engine already has, then add what is missing. The visual style stays as it is in the Figma design.
+
+**Approach, decided by the owner on 2026-12-24:** build everything first, fix later. Problems found along the way go into the [fix list](#fix-stage) and are cleared together after the last build task and before any release.
+
+## Contents
+
+1. [Status](#status)
+2. [Build order](#build-order)
+3. [Rules for every task](#rules-for-every-task)
+4. [Part A: Equipment editors](#part-a-equipment-editors) (tasks A1 to A8)
+5. [Part B: Realistic example](#part-b-realistic-example) (B1, B2)
+6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
+7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
+8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
+9. [Fix stage](#fix-stage) (F1 to F12)
+10. [Who does what](#who-does-what)
+11. [Not in this plan](#not-in-this-plan)
+12. [Risks](#risks)
+13. [Appendix: starting point](#appendix-starting-point)
+
+## Status
+
+| Work | State |
+|---|---|
+| Engine fixes that made the editors safe | Done, pull requests 6 and 7 merged |
+| Transformer editor | Done, pull request 8 merged |
+| Cable and line editor | Built by the owner, pull request 9 merged, known problems F1 to F7 |
+| A1, shared editor window | Built and tested, pull request open |
+| Everything from A2 on | Not started |
+
+## Build order
+
+| Order | Task | Result | Needs |
+|---|---|---|---|
+| 1 | A1 | One shared editor window | Pull requests 8 and 9 (merged) |
+| 2 | A2 | Breaker and switch editor | A1 |
+| 3 | A3 | Generator editor | A1 |
+| 4 | A4 | External grid, motor and load editors | A1 |
+| 5 | A5 | Solar PV, storage, shunt and bus editors | A1 |
+| 6 | A6 | Three-winding transformer editor | A1 |
+| 7 | A7 | Data page: every setting, multi-edit | A2 to A6 |
+| 8 | A8 | Data page: paste from Excel | A7 |
+| 9 | B1 | Industrial plant example | A2 to A6 |
+| 10 | C1 | Study options visible in the app | None |
+| 11 | C2 | Save study cases | C1 |
+| 12 | C3 | Results kept per case | C2 |
+| 13 | C4 | Run all and compare | C3 |
+| 14 | C5 | Cases in reports | C3 |
+| 15 | B2 | Ready-made cases for the example | B1, C2 |
+| 16 | D1 to D4 | Denser workspace | None |
+| 17 | E1 to E5 | Substations and several diagrams | E1 approved by the owner |
+| 18 | F1 to F12 | Fix stage | All the above |
+
+Each task is one pull request into `main`.
+
+## Rules for every task
+
+1. **Honest inputs.** A setting counts as active only if a solver or check reads it. Otherwise it is hidden or marked "Stored, not used in studies yet".
+2. **Honest data.** Catalogue values keep their quality label. Typical data is never shown as manufacturer data.
+3. **Files stay safe.** Old projects open unchanged. Every edit can be undone in one step.
+4. **Tests.** Each task adds its own unit and browser tests. Type check, unit tests, browser tests and the 1000-bus speed test pass before the pull request. Python tests also run when `core/` changes.
+5. **Build first.** A problem that does not block the task goes into the fix list with its evidence. Two kinds are fixed at once, because waiting makes them worse: anything that damages a saved project, and anything that stops the next task.
+6. **Do not copy known problems.** New editors must not repeat F1 to F7.
+
+---
+
+## Part A: Equipment editors
+
+**Aim:** every setting a solver uses can be edited, with checks, help and catalogue data where they exist.
+
+All editors follow the approved transformer editor: double-click or "Open editor", tabs, a help line with "Used in", one undo step per save, and a Results tab when results exist.
+
+### A1. Shared editor window
+
+**Why:** `shell/TransformerEditor.tsx` (855 lines) and `shell/CableLineEditor.tsx` (914 lines) repeat most of their code. Seven more copies would be slow to build and to fix.
+
+**Build**
+
+1. `shell/editor/EditorDialog.tsx`: window, title, tabs, keyboard handling, focus, warnings and save.
+2. `shell/editor/FieldInput.tsx`: one input for each field kind in `model/fields.ts`.
+3. `shell/editor/CataloguePicker.tsx`: loading, filters, list and now/new preview. Each equipment type supplies its columns, filters and conversion.
+4. `model/draft.ts`: build a draft, read values, list what changed. Replaces the two copies.
+5. One `openEditor(kind, id)` in `app/controller.tsx` replaces `editorId` and `lineEditorId`.
+6. Move the transformer and cable editors onto these parts.
+
+**Tests:** the existing transformer and cable tests pass without being edited.
+
+**Done when:** a new editor needs only a field list, its checks, its calculated values and, where one exists, its catalogue conversion.
+
+### A2. Breaker and switch editor
+
+| Tab | Settings |
+|---|---|
+| General | Name, type (breaker, load-break switch, disconnector, fuse), CT or PT, bus, connected equipment, open or closed, in service |
+| Ratings | Rated current, breaking capacity, making capacity |
+| Reliability | Failure rate, repair time, switching time |
+| Results | Load current against rating; breaking and making duty against capacity |
+
+**Build**
+
+1. `SWITCH_FIELDS` in `model/fields.ts` and checks in `model/switch.ts`: the bus must be one end of the connected equipment, and making capacity should not be below breaking capacity.
+2. Say that the overload check covers breakers only. CT or PT is a drawing label, not used in studies.
+3. Show "not calculated" where a duty number is missing, never "ok".
+4. Catalogue picker for the 35 IEC breakers (22 typical, 13 datasheet). Ten datasheet records give a current range, such as 630 to 4000 A: the user enters the rating and it is checked against the range.
+5. Clean the breaker names built wrongly, such as "2000 A kV VCB 1250 A, 25 kA", whose rated current is 2000 A. Rebuild the names from the fields and report any record that contradicts itself.
+
+**Tests:** choosing a breaker below the fault level shows the duty as failed, and undo restores the old one. A range record cannot be applied without a rating inside its range.
+
+### A3. Generator editor
+
+| Tab | Settings |
+|---|---|
+| Rating | Name, bus, rated power, rated voltage, power factor, active power, voltage setpoint, slack, in service |
+| Reactive limits | Minimum and maximum reactive power |
+| Short circuit | Subtransient and transient reactance, resistance |
+| Dynamics | Synchronous reactance, open-circuit time constants, inertia, damping |
+| Stored data | Negative- and zero-sequence values, neutral earthing, earthing impedance |
+| Reliability, Results | As in the other editors |
+
+**Build**
+
+1. `GENERATOR_FIELDS` and `model/generator.ts`.
+2. Checks: subtransient ≤ transient ≤ synchronous reactance; minimum below maximum reactive power; active power within the rating.
+3. Calculated values: rated current, reactances in ohms, and the resistance the engine assumes when it is left empty.
+4. The "Stored data" tab says that no solver reads these values yet. The neutral earthing type only triggers a warning.
+5. Say that reactive limits are checked but not enforced in load flow until C1 adds the option.
+6. The catalogue has no generators. Offer the defaults used for a newly placed generator, labelled as typical.
+
+**Tests:** changing the subtransient reactance changes the fault current. An exceeded reactive limit shows its warning.
+
+### A4. External grid, motor and load editors
+
+**External grid:** voltage and angle; maximum and minimum fault level with their R/X; zero-sequence ratios. Shows the fault current each level gives. Warns when the minimum is above the maximum, or when earth-fault data is missing.
+
+**Motor:** machine type, rated power and voltage, power factor, efficiency, loading, starting current, R/X, poles, reactances, ANSI horsepower. Shows rated and starting current. Synchronous reactances appear only for synchronous motors. Synchronous reactance `xd_pu` is marked stored, because no motor study reads it.
+
+**Load:** type, active and reactive power, scaling, connection, phases, per-phase values, customers. The type matters: ANSI short circuit counts a "motor" load as a fault source, so the help line says so. Shows apparent power, power factor and current. Per-phase boxes appear only when the load is unbalanced. Totals and phases always agree, using the existing rule in `app/helpers.tsx`.
+
+**Tests:** the minimum fault level changes the minimum fault current; the starting current changes the fault contribution; load scaling changes the load flow.
+
+### A5. Solar PV, storage, shunt and bus editors
+
+**Solar PV:** type, active and reactive power, rating, fault contribution, scaling. Inverter picker after a data move:
+
+- 10 of the 12 records in `fuses.json` are PV inverters. Move them to `inverters.json`, which has 4 typical records.
+- They give a maximum output current, not a power rating. Calculate apparent power from voltage and current, and label it as calculated.
+- Existing records use kW, the model uses MVA. Convert once, in one function with a test.
+
+**Storage:** power, energy, state of charge, rating. Shows hours at the present power.
+
+**Shunt:** reactive and active power, rated voltage. Says in words whether the values supply or absorb reactive power.
+
+**Bus:** name, type, nominal voltage, area, reliability. Warns when connected equipment has a different rated voltage.
+
+**Tests:** an inverter is applied and undone; changing the fault contribution changes the fault current; a shunt changes the bus voltage.
+
+### A6. Three-winding transformer editor
+
+| Tab | Settings |
+|---|---|
+| Rating | Three buses, voltages and ratings; vector group and two phase shifts |
+| Impedance and losses | Short-circuit voltage and resistive part for HV-MV, MV-LV and HV-LV; no-load losses and current |
+| Tap changer | Side, step, range, neutral, position |
+| Earth faults | Six zero-sequence values |
+| Reliability, Results | As in the other editors |
+
+**Build:** show each impedance beside the winding pair it belongs to, because the field names (`vk_mv_percent` is MV-LV) are easy to misread. Derive both phase shifts from the vector group. Check that each resistive part is not above its impedance.
+
+**Tests:** a tap change moves the LV voltage; the vector group sets both shifts.
+
+### A7. Data page: every setting, multi-edit
+
+**Today:** `shell/DataSheet.tsx` has 8 fixed equipment tables with a few number columns each, and skips cleared cells.
+
+**Build**
+
+1. Build the columns from the field lists, with a column chooser. Add tables for external grids, three-winding transformers, storage and shunts.
+2. Text, choice and yes/no cells as well as numbers.
+3. Sort and filter each table.
+4. Select several rows and set one value for all of them, as one undo step.
+5. Replace the long `updateProperty` switch in `app/helpers.tsx` with one function that uses the field lists.
+6. Keep 1000 rows fast by drawing only the visible ones.
+
+**Tests:** one value set on five loads and undone in one step; an invalid value is refused and named.
+
+### A8. Data page: paste from Excel
+
+**Build**
+
+1. Paste a copied block at the selected cell.
+2. Preview it first: old value, new value, and bad cells with the reason. Nothing is written until the user confirms.
+3. Accept decimal points and thousands separators. When a number is ambiguous, ask instead of guessing.
+4. Extra rows offer to create new equipment only when every required value is present.
+5. The whole paste is one undo step.
+
+**Tests:** a 3 × 4 paste is applied and undone; a paste with one bad cell writes nothing until the cell is fixed or skipped.
+
+**Part A is done when** every setting a solver uses can be edited in the app, and files made before Part A open unchanged.
+
+---
+
+## Part B: Realistic example
+
+**Aim:** later screens are designed and tested on a network like the ones users have. The default example has 3 buses today.
+
+### B1. Industrial plant network
+
+An invented plant, not copied from another product:
+
+- Two 33 kV grid infeeds and two 33/11 kV transformers.
+- An 11 kV board in two sections with a normally open coupler.
+- 11/0.4 kV substations, each with a main board and motor control centres. 50 or more buses in total.
+- Large 11 kV motors, groups of small motors, a standby generator, rooftop PV and capacitor banks.
+- Complete zero-sequence, breaker, relay and reliability data. Invented values are labelled in the file description.
+
+**Build**
+
+1. A script that writes `examples/industrial_plant.volt.json`, so the network can be rebuilt and reviewed.
+2. A hand-made layout that reads like a real single-line diagram.
+3. Make it the default example. Keep the three-bus file for quick tests, which many tests depend on.
+
+**Tests:** it validates, load flow converges, every main study runs without missing data, and load flow and faults agree with a second solver.
+
+### B2. Ready-made study cases
+
+Normal operation, one transformer out, coupler closed, largest motor starting, maximum fault and minimum fault. Depends on C2.
+
+---
+
+## Part C: Study cases
+
+**Aim:** a study can be set up once, saved, repeated and compared. A study case is a name, a study type, its options, a standards pack and a scenario.
+
+### C1. Study options visible in the app
+
+The engine already accepts these, but the app never sends some of them:
+
+| Study | Option | Sent today |
+|---|---|---|
+| Load flow | Solution method, generator reactive limits | No |
+| Short circuit | Fault type, maximum or minimum | Yes |
+| Short circuit | Contact parting time, thermal time | No |
+
+**Build:** an options panel for each study. Options that do not apply to the standard in use are hidden. Defaults match today's behaviour, so existing results do not change. Show which options differ from the default.
+
+**Tests:** turning on reactive limits changes the bus voltage on a test network; a longer thermal time changes the thermal current.
+
+### C2. Save study cases
+
+**Build**
+
+1. Store cases as `cases/<id>.json` in the project folder, beside `scenarios/`, using the same safe writing and name checks as `core/src/voltengine/project/project.py`.
+2. API to list, save, copy, rename and delete.
+3. A "Study cases" group in the project tree.
+4. If a scenario is deleted, its cases stay and are marked "scenario missing" until another is chosen.
+5. Without a project folder, cases last for the session and the app says so.
+
+**Tests:** a case survives closing and reopening the project; old projects without `cases/` open normally.
+
+### C3. Results kept per case
+
+**Why:** results are matched to the network only (`model/modelKey.ts`), so two cases with different options would share one result.
+
+**Build**
+
+1. Match results on network, study, options and pack version.
+2. Show the case name on every result, table and drawing.
+3. Mark a result out of date when anything it used changes, and say what changed.
+4. Keep results outside the grid file, so files stay small and Git differences stay readable.
+
+**Tests:** maximum and minimum fault results exist side by side; changing an option marks only that case out of date.
+
+### C4. Run all and compare
+
+**Build**
+
+1. Run the selected cases in turn, with progress and cancel. One failure does not stop the rest.
+2. Compare two cases: voltage, loading and fault current, with the difference in each row.
+3. List new and cleared violations first.
+4. Filter to changes above a chosen size, and export the table.
+
+**Tests:** comparing "normal" with "one transformer out" shows the higher loading and any new violations.
+
+### C5. Cases in reports
+
+Every report states the case, scenario, pack version, options and run time. A report made from an out-of-date result says so on its first page.
+
+---
+
+## Part D: Denser workspace
+
+**Aim:** more drawing, less chrome, and control over what is shown. No engine changes. The Figma colours, type and symbols stay.
+
+### D1. Flexible panels
+
+- Drag to resize the left panel, right panel and results area. Double-click the edge to reset. Each can be collapsed.
+- Sizes are remembered between sessions.
+- The compact ribbon is one row; one click opens the full one. The full ribbon is 98 px high today.
+
+**Done when:** at 1920 × 1080 the drawing gets at least 25 % more area than today with both side panels open.
+
+### D2. Choose what the drawing shows
+
+- Pick the values beside buses and branches: p.u. or kV, angle, MW, Mvar, current, loading, losses.
+- Save named sets, such as "Voltages" or "Loading".
+- Hide labels when zoomed out too far to read them.
+
+### D3. Colour the drawing
+
+- Colour by voltage level, loading or voltage deviation, with a legend and limits from the standards pack.
+- Never rely on colour alone: problems also get a mark or text.
+
+### D4. Results tables
+
+- Sort, filter, choose columns, show violations only and copy to Excel.
+- Selecting a row selects the equipment on the drawing, and the reverse.
+
+**Later, not in this part:** a view in a second window. The desktop app needs separate work for it.
+
+**Tests for Part D:** panel sizes survive a reload; the label choice changes the drawing; the 1000-bus drawing stays at 55 fps or more.
+
+---
+
+## Part E: Substations and several diagrams
+
+**Aim:** large networks can be split into an overview and detailed drawings. This changes the file format (schema 1.2), so it comes last.
+
+### E1. Design document
+
+The owner approves this before any code. It must settle:
+
+- How substations, voltage levels and bays are stored, and what happens to equipment outside them.
+- How symbol positions move from equipment to diagrams.
+- How old files convert, and whether older app versions can open new files.
+- The effect on RAW, CGMES and DXF exchange, Git comparison, PDF and DXF drawings, automatic layout and undo.
+
+### E2. File format and conversion
+
+Add the containers and diagrams to `cgm/models.py`. Convert old files when opened. Solvers ignore the new parts, which also stay out of the result matching.
+
+**Done when:** every example and validation case gives identical results before and after conversion.
+
+### E3. Several diagrams
+
+Create, rename and delete diagrams. One item can appear on several. "Remove from diagram" and "delete from network" are clearly different actions.
+
+### E4. Overview and navigation
+
+Substations appear as blocks with their voltage and worst problem. Double-click to open one; a path at the top leads back.
+
+### E5. Busbar templates
+
+Single, double, breaker-and-a-half and ring arrangements, placed with their switches connected.
+
+**Part E is done when** a two-substation network opens, edits and saves on three diagrams.
+
+---
+
+## Fix stage
+
+Starts after the last build task. **No release goes out before F1 to F7 are fixed**, because F1 to F3 show wrong engineering numbers. New problems are added here as they are found.
+
+### Known problems in the cable editor (pull request 9)
+
+| No. | Problem | Evidence | Fix |
+|---|---|---|---|
+| F1 | Charging current about 333 times too high | An 11 kV, 5 km cable at 300 nF/km shows 998 A; the right value is 3.0 A | Correct the units in `lineTotals` |
+| F2 | Charging power one third of the right value | The same cable shows 0.019 Mvar instead of 0.057 | Use the three-phase formula |
+| F3 | Totals ignore parallel circuits | One and two circuits give the same impedance and charging | Include `parallel` |
+| F4 | No cables offered for 0.4 kV lines by default | 0 of 109 match, although 49 are rated 1 kV | Offer cables rated at or above the line voltage, nearest first |
+| F5 | Missing zero-sequence capacitance shown as 0 | The engine treats it as missing; the editor does not warn, and typing 0 is not saved | Leave the field empty |
+| F6 | Bus couplers harder to select | Only the breaker symbol can be clicked, not the coupler's wire | Restore the click area |
+| F7 | Some "Used in" labels wrong | Changing cable/overhead changed no load-flow or fault result; rated current did not change fault currents | Correct the labels |
+
+F1 to F3 affect only the figures shown in the editor. Study results are not affected.
+
+### Checks and clean-up left for the end
+
+| No. | Work |
+|---|---|
+| F8 | Warn when the two ends of a cable or line are at different voltages |
+| F9 | Measure every "Used in" label by changing the field and comparing results |
+| F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
+| F11 | Have a Bengali speaker check the new explanations |
+| F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
+
+---
+
+## Who does what
+
+| Who | Work |
+|---|---|
+| Gemini 4 Hydrogen (Antigravity) | Writes most code from a written brief for each task |
+| Claude | Writes the briefs, reviews and tests every change, keeps this plan current |
+| A second AI vendor | Checks solver changes |
+| Owner | Approves the E1 design and every merge, and may build any task directly |
+
+Before starting a task, check for open pull requests, so the same work is not done twice.
+
+## Not in this plan
+
+- Copying the screens, text or files of ETAP, PowerFactory or PSS/E.
+- New study types.
+- Cable derating for grouping, soil or temperature. The model has no fields for it.
+- Real manufacturer data and prices, tracked in issue 3.
+- Signed installers and macOS or Linux builds, tracked in issue 2.
+
+## Risks
+
+| Risk | How it is handled |
+|---|---|
+| Fixing late lets problems spread | A1 comes first, so a shared fault is fixed in one place; rule 6 stops known faults being copied |
+| Wrong numbers are trusted because the app looks professional | No release before F1 to F7; calculated values are tested against hand calculations |
+| Pull requests pile up and conflict | One task per pull request; merge each before starting work that needs it |
+| Impossible values are entered | Limits and cross-checks run before saving |
+| Part E breaks old files | The design is approved first; conversion is tested on every example and benchmark |
+
+## Appendix: starting point
+
+Editable settings before this work began, measured in the code at 8bf0ab5. Name, ID, connections, layout and reliability are not counted.
+
+| Equipment | Editable | Main gaps | Task |
+|---|---|---|---|
+| Two-winding transformer | 3 of 18 | Voltages, tap changer, vector group, losses, zero sequence | Built |
+| Cable or line | 4 of 11 | Capacitance, zero sequence, parallel circuits, end temperature | Built |
+| Breaker or switch | 6 of 6 | Editor, checks and catalogue | A2 |
+| Generator | 6 of 23 | Reactive limits, slack, reactances, time constants | A3 |
+| External grid | 3 of 8 | Minimum fault level, zero sequence, angle | A4 |
+| Motor | 8 of 13 | Voltage, poles, reactances | A4 |
+| Load | 10 of 13 | Scaling, kind, connection | A4 |
+| Solar PV | 3 of 6 | Kind, fault contribution, scaling | A5 |
+| Storage, shunt, bus | 6 of 10 | Ratings, bus kind, area | A5 |
+| Three-winding transformer | 14 of 29 | Tap changer, vector group, losses, zero sequence | A6 |
+| **All** | **63 of 137** | | |
+
+Completed first, in pull requests 6 and 7: generators placed in the app no longer break short-circuit studies; missing duty numbers are never shown as "ok"; mismatched vector group and phase shift are reported; exceeded reactive limits are reported; breaker overload is checked; missing three-winding earth-fault data is reported; the OpenDSS neutral tap is fixed.

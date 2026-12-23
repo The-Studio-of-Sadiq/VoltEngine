@@ -17,6 +17,7 @@ import { ProjectTree } from "./shell/ProjectTree";
 import { StatusBar } from "./shell/StatusBar";
 import { StudyCatalogue } from "./shell/StudyCatalogue";
 import { TitleBar } from "./shell/TitleBar";
+import { TransformerEditor } from "./shell/TransformerEditor";
 import { ViewTabs } from "./shell/ViewTabs";
 import { useEditor } from "./store";
 import "@fontsource/inter/latin-400.css";
@@ -43,7 +44,7 @@ function App() {
             {mode === "all" ? <StudyCatalogue />
               : mode === "tcc" ? <CoordinationPlot />
               : <ReactFlowProvider><SldCanvas onPlace={addElement} toolLabel={palette.find((item) => item.kind === tool)?.label ?? ""}
-                  panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} /></ReactFlowProvider>}
+                  panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenTransformer={controller.setEditorId} /></ReactFlowProvider>}
             {notice && <div className="notice" role="alert">{notice}</div>}
           </div>}
           {!page && mode !== "build" && <Dock />}
@@ -52,6 +53,7 @@ function App() {
         <StatusBar />
         <Drawer />
         <CommandSearch />
+        <TransformerEditor />
       </div>
     </AppContext.Provider>
   );

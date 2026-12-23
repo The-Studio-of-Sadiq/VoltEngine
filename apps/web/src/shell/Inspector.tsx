@@ -113,7 +113,7 @@ function RelaySettings() {
 }
 
 function ElementSettings() {
-  const { busChoices, grid, mode, properties, removeSelected, rotateSelected, selected, updateGrid } = useApp();
+  const { busChoices, grid, mode, properties, removeSelected, rotateSelected, selected, setEditorId, updateGrid } = useApp();
   if (!selected) return null;
   const { kind, element } = selected;
   const save = (key: string) => (value: string) => updateGrid((model) => updateProperty(model, kind, element.id, key, value));
@@ -131,6 +131,7 @@ function ElementSettings() {
     <header className="selected-card"><h2>{elementName(element)}</h2><StatusChip id={element.id} kind={kind} /></header>
     <Reading id={element.id} kind={kind} />
     <Summary id={element.id} kind={kind} />
+    {kind === "transformer" && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => setEditorId(element.id)}>Open editor</button></div>}
     <div className="panel-head">{KIND[kind]} Configuration</div>
     {main.map(field)}
     {kind === "generator" && <GeneratorNote generator={element as Generator} />}
@@ -154,7 +155,7 @@ function GeneratorNote({ generator }: { generator: Generator }) {
 const TONES = { normal: ["", "Normal"], warning: ["amber", "Warning"], critical: ["red", "Critical"] } as const;
 
 /** Results that still belong to the model on screen. */
-function useFresh() {
+export function useFresh() {
   const { grid, overlays } = useApp();
   const key = modelKey(grid);
   return {

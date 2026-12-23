@@ -6,7 +6,7 @@ import type { ElementKind } from "../model/flow";
 
 const SHEETS: Array<{ kind: ElementKind; title: string; columns: Array<[string, string]> }> = [
   { kind: "bus", title: "Busbars", columns: [["vn_kv", "Voltage, kV"]] },
-  { kind: "transformer", title: "Transformers", columns: [["sn_mva", "Rating, MVA"], ["vk_percent", "Impedance, %"], ["vkr_percent", "Resistance, %"]] },
+  { kind: "transformer", title: "Transformers", columns: [["sn_mva", "Rating, MVA"], ["vn_hv_kv", "HV, kV"], ["vn_lv_kv", "LV, kV"], ["vk_percent", "Impedance, %"], ["vkr_percent", "Resistance, %"], ["tap_pos", "Tap position"]] },
   { kind: "line", title: "Cables and lines", columns: [["length_km", "Length, km"], ["r_ohm_per_km", "R, Ω/km"], ["x_ohm_per_km", "X, Ω/km"], ["max_i_ka", "Rated current, kA"]] },
   { kind: "load", title: "Loads", columns: [["p_mw", "Active, MW"], ["q_mvar", "Reactive, Mvar"]] },
   { kind: "motor", title: "Motors", columns: [["pn_mech_mw", "Mechanical, MW"], ["cos_phi", "Power factor"], ["efficiency_percent", "Efficiency, %"]] },

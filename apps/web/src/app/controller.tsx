@@ -136,6 +136,7 @@ export function useController() {
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Log">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
+  const [editorId, setEditorId] = useState<string | null>(null);
   const [packInfos, setPackInfos] = useState<PackInfo[]>(FALLBACK_PACKS);
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
@@ -1247,6 +1248,23 @@ export function useController() {
     }
   }, [catalogKind, catalogQuery, grid.standards_pack?.id, log, resolveApiBase]);
 
+  const loadCatalogue = useCallback(async (kind: string): Promise<Record<string, unknown>[]> => {
+    const base = await resolveApiBase();
+    const response = await fetch(`${base}/packs/catalog-search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id,
+        query: "",
+        ...(kind ? { kind } : {}),
+        limit: 500,
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+    return Array.isArray(payload.hits) ? (payload.hits as Record<string, unknown>[]) : [];
+  }, [grid.standards_pack?.id, resolveApiBase]);
+
   const resolvedTargetBusId = useCallback(() => {
     if (targetBusId) return targetBusId;
     if (selected?.kind === "bus") return selected.element.id;
@@ -1750,6 +1768,7 @@ export function useController() {
     setTccCurrents({ key: "", amps: {} });
     tccTried.current = "";
     setTccBusy(false);
+    setEditorId(null);
   }, [doc]);
 
   // Coordination needs fault currents for the model on screen; fetch them once per model.
@@ -1912,6 +1931,8 @@ export function useController() {
     setActiveTab,
     commandOpen,
     setCommandOpen,
+    editorId,
+    setEditorId,
     packInfos,
     packsFromSolver,
     gitStatus,
@@ -2087,6 +2108,7 @@ export function useController() {
     runRagAsk,
     runDashboard,
     searchCatalog,
+    loadCatalogue,
     resolvedTargetBusId,
     saveDynScenarioFromTarget,
     deleteDynScenario,

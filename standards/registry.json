@@ -5,12 +5,12 @@
     "pack-ansi-us": {
       "version": "1.0.0",
       "path": "packs/pack-ansi-us",
-      "sha256": "b8345f509be6e968c4eeadcb0f1dd1fe329bf78c057383e8761bb37a189d1562"
+      "sha256": "5e644823b165c7223d89faeffe877c39b3192ce5226eeaff2ea0237588a4273b"
     },
     "pack-bd-bnbc": {
       "version": "1.0.0",
       "path": "packs/pack-bd-bnbc",
-      "sha256": "75cfee64e61e7fc62fa8c8d146404fd346267661f92fb39de0782f9b52ac0af6"
+      "sha256": "aa72fa3b9da16e7483a71fbc04275e6beaecbd529cc9098d1df9e9bd88f96e91"
     },
     "pack-bd-desco": {
       "version": "1.0.0",
@@ -40,7 +40,7 @@
     "pack-iec-global": {
       "version": "1.0.0",
       "path": "packs/pack-iec-global",
-      "sha256": "92b97b3cd4877edf4b9729ff87f2ec9448f8fddfa1d9d4f4f3bf252101374c99"
+      "sha256": "54ae3c0e891061c4cf9fcc7b5e078baf74993ee1d03f3ccd4e62b1f31f4d974c"
     },
     "pack-in-cea": {
       "version": "1.0.0",

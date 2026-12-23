@@ -208,6 +208,62 @@
               "type",
               "id",
               "name",
+              "rated_current_range_a",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "const": "breaker"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "rated_breaking_ka": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rated_making_ka": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "standard": {
+                "type": "string"
+              },
+              "voltage_kv": {
+                "type": "number"
+              },
+              "rated_current_range_a": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "additionalProperties": true,
+            "not": {
+              "required": [
+                "rated_current_a"
+              ]
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
               "rated_power_kw",
               "data_quality"
             ],

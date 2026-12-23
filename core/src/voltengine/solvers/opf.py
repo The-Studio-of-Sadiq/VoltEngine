@@ -190,6 +190,14 @@ def run_opf(
     _apply_costs_and_bounds(net, ids, grid, costs)
 
     messages: list[str] = []
+    if any(
+        trafo.in_service and trafo.tap_pos != trafo.tap_neutral and trafo.tap_step_percent > 0
+        for trafo in grid.transformers
+    ):
+        messages.append(
+            "OPF optimisation ignores transformer tap changers and phase shift; "
+            "the final load flow includes them."
+        )
     optimal = False
     converged = False
     total_cost = None

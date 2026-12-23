@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+import math
 
 from voltengine.cgm.models import Violation
 
@@ -91,7 +92,68 @@ def evaluate_load_flow(grid, results, rules: dict) -> list[Violation]:
     total_limit = drop_rules.get("total_from_transformer_max")
     if total_limit is not None:
         _evaluate_total_lv_drop(grid, results, total_limit, violations)
+    _evaluate_breaker_overload(grid, results, violations)
     return violations
+
+
+def _evaluate_breaker_overload(grid, results, violations: list[Violation]) -> None:
+    """Check closed CB switches against ``rated_current_a`` using bus-side branch power.
+
+    Three-winding transformers and bus couplers have no ``BranchResult`` in
+    load-flow results and are skipped.
+    """
+    buses_by_id = {bus.id: bus for bus in grid.buses}
+    lines_by_id = {line.id: line for line in grid.lines}
+    trafos_by_id = {trafo.id: trafo for trafo in grid.transformers}
+
+    for switch in grid.switches:
+        if not switch.closed or switch.kind != "CB" or switch.rated_current_a is None:
+            continue
+        if switch.element_type in ("transformer3w", "bus"):
+            # Three-winding transformers and bus couplers carry no BranchResult.
+            continue
+        p_mw: float | None = None
+        q_mvar: float | None = None
+        if switch.element_type == "line":
+            line = lines_by_id.get(switch.element)
+            branch_res = results.lines.get(switch.element)
+            if line is None or not line.in_service or branch_res is None:
+                continue
+            if switch.bus == line.from_bus:
+                p_mw, q_mvar = branch_res.p_from_mw, branch_res.q_from_mvar
+            elif switch.bus == line.to_bus:
+                p_mw, q_mvar = branch_res.p_to_mw, branch_res.q_to_mvar
+        elif switch.element_type == "transformer":
+            trafo = trafos_by_id.get(switch.element)
+            branch_res = results.transformers.get(switch.element)
+            if trafo is None or not trafo.in_service or branch_res is None:
+                continue
+            if switch.bus == trafo.hv_bus:
+                p_mw, q_mvar = branch_res.p_from_mw, branch_res.q_from_mvar
+            elif switch.bus == trafo.lv_bus:
+                p_mw, q_mvar = branch_res.p_to_mw, branch_res.q_to_mvar
+
+        if p_mw is None or q_mvar is None:
+            continue
+        bus = buses_by_id.get(switch.bus)
+        bus_res = results.buses.get(switch.bus)
+        if bus is None or bus_res is None or bus.vn_kv <= 0.0 or bus_res.vm_pu <= 0.0:
+            continue
+        i_ka = math.hypot(p_mw, q_mvar) / (math.sqrt(3.0) * bus_res.vm_pu * bus.vn_kv)
+        current_a = i_ka * 1000.0
+        if current_a > switch.rated_current_a:
+            percent = 100.0 * current_a / switch.rated_current_a
+            violations.append(
+                _violation(
+                    "load_flow.breaker_loading_percent",
+                    switch.id,
+                    "critical",
+                    percent,
+                    100.0,
+                    f"Breaker carries {current_a:.0f} A, above its rated current of "
+                    f"{switch.rated_current_a:.0f} A.",
+                )
+            )
 
 
 def _evaluate_total_lv_drop(grid, results, limit: float, violations: list[Violation]) -> None:
@@ -163,7 +225,7 @@ def evaluate_short_circuit(grid, results, rules: dict) -> list[Violation]:
         if switch.kind != "CB" or switch.bus not in results.short_circuit:
             continue
         fault = results.short_circuit[switch.bus]
-        if switch.rated_breaking_ka is not None:
+        if switch.rated_breaking_ka is not None and fault.ikss_ka is not None and math.isfinite(fault.ikss_ka):
             rating = switch.rated_breaking_ka
             if fault.ikss_ka > rating:
                 violations.append(
@@ -183,6 +245,7 @@ def evaluate_short_circuit(grid, results, rules: dict) -> list[Violation]:
             config.get("require_peak_making_check")
             and switch.rated_making_ka is not None
             and fault.ip_ka is not None
+            and math.isfinite(fault.ip_ka)
             and fault.ip_ka > switch.rated_making_ka
         ):
             violations.append(

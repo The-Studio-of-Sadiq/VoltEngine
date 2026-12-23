@@ -554,7 +554,7 @@ def handle_breaker_duty(args: dict[str, Any]) -> dict[str, Any]:
     rows = breaker_duty_table(
         grid, sc, margin_percent=float(args.get("margin_percent", 10.0))
     )
-    return {"rows": rows, "solver": sc.solver}
+    return {"rows": rows, "solver": sc.solver, "messages": sc.messages}
 
 
 def handle_size_cables(args: dict[str, Any]) -> dict[str, Any]:

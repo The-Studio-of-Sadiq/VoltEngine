@@ -20,6 +20,7 @@ def breaker_duty_table(
     * ``no-rating`` — no breaker breaking rating is specified
     * ``critical`` — Ik'' (or peak ip) exceeds its rating
     * ``warning`` — Ik'' (or peak ip) lies within ``margin_percent`` of its rating
+    * ``making-not-checked`` — ``rated_making_ka`` is set, peak ``ip`` was not calculated, and breaking duty is ok
     * ``ok`` — otherwise
 
     The margin logic mirrors ``checks.rules.evaluate_short_circuit`` (critical
@@ -49,7 +50,10 @@ def breaker_duty_table(
             rows.append(row)
             continue
         row["ikss_ka"] = fault.ikss_ka
-        row["ip_ka"] = fault.ip_ka
+        ip_missing = fault.ip_ka is None or (
+            isinstance(fault.ip_ka, float) and math.isnan(fault.ip_ka)
+        )
+        row["ip_ka"] = None if ip_missing else fault.ip_ka
         duty_missing = (
             fault.ikss_ka is None or math.isnan(fault.ikss_ka)
         )
@@ -60,9 +64,9 @@ def breaker_duty_table(
         row["breaking_utilization_percent"] = (
             100.0 * fault.ikss_ka / switch.rated_breaking_ka
         )
-        if switch.rated_making_ka is not None and fault.ip_ka is not None:
+        if switch.rated_making_ka is not None and not ip_missing:
             row["making_utilization_percent"] = (
-                100.0 * fault.ip_ka / switch.rated_making_ka
+                100.0 * row["ip_ka"] / switch.rated_making_ka
             )
         breaking_over = fault.ikss_ka > switch.rated_breaking_ka
         making_over = (
@@ -78,6 +82,8 @@ def breaker_duty_table(
             row["status"] = "critical"
         elif breaking_near or making_near:
             row["status"] = "warning"
+        elif switch.rated_making_ka is not None and ip_missing:
+            row["status"] = "making-not-checked"
         else:
             row["status"] = "ok"
         rows.append(row)

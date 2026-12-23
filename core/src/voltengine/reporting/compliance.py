@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -56,10 +57,12 @@ def _build_short_circuit_rows(
     for bus in grid.buses:
         sc_bus = sc_result.short_circuit.get(bus.id)
         if sc_bus:
+            ikss = sc_bus.ikss_ka if (sc_bus.ikss_ka is not None and math.isfinite(sc_bus.ikss_ka)) else None
+            ip = sc_bus.ip_ka if (sc_bus.ip_ka is not None and math.isfinite(sc_bus.ip_ka)) else None
             rows.append({
                 "bus": bus.id,
-                "ikss_ka": round(sc_bus.ikss_ka, 3),
-                "ip_ka": round(sc_bus.ip_ka, 3) if sc_bus.ip_ka is not None else None,
+                "ikss_ka": round(ikss, 3) if ikss is not None else None,
+                "ip_ka": round(ip, 3) if ip is not None else None,
             })
         else:
             rows.append({

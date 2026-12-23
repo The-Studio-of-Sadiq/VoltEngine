@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -49,14 +50,20 @@ def _branch_rows(branch_results: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _finite_or_none(value: float | None) -> float | None:
+    if value is None:
+        return None
+    return value if math.isfinite(value) else None
+
+
 def _sc_bus_rows(results: StudyResults) -> list[dict[str, Any]]:
     return [
         {
             "id": bus_id,
-            "ikss_ka": res.ikss_ka,
-            "ip_ka": res.ip_ka,
-            "ith_ka": res.ith_ka,
-            "skss_mw": res.skss_mw,
+            "ikss_ka": _finite_or_none(res.ikss_ka),
+            "ip_ka": _finite_or_none(res.ip_ka),
+            "ith_ka": _finite_or_none(res.ith_ka),
+            "skss_mw": _finite_or_none(res.skss_mw),
         }
         for bus_id, res in results.short_circuit.items()
     ]

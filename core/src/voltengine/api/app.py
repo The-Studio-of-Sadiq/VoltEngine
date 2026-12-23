@@ -1310,7 +1310,7 @@ def duty_table(payload: dict) -> dict:
     rows = breaker_duty_table(
         grid, sc, margin_percent=float(payload.get("margin_percent", 10.0))
     )
-    return {"rows": rows, "solver": sc.solver}
+    return {"rows": rows, "solver": sc.solver, "messages": sc.messages}
 
 
 @app.post("/grid/scale")

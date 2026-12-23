@@ -27,7 +27,7 @@ Scope decisions:
 
 from __future__ import annotations
 
-from voltengine.cgm.models import Violation, VoltGrid
+from voltengine.cgm.models import Violation, VoltGrid, _parse_vector_group_clock
 
 _VOLTAGE_MISMATCH_PERCENT = 20.0
 _RX_RATIO_LIMIT = 50.0
@@ -202,6 +202,24 @@ def check_model(grid: VoltGrid) -> list[Violation]:
                         "warning", deviation, _VOLTAGE_MISMATCH_PERCENT,
                         f"Transformer {side} bus vn_kv deviates from its rated "
                         f"voltage by more than {_VOLTAGE_MISMATCH_PERCENT:.0f}%.",
+                    )
+                )
+        clock = _parse_vector_group_clock(trafo.vector_group or "")
+        if clock is not None:
+            expected_deg = float(clock * 30)
+            diff_deg = abs((trafo.shift_degree - expected_deg + 180.0) % 360.0 - 180.0)
+            if diff_deg > 0.5:
+                violations.append(
+                    _violation(
+                        "model_check.transformer_vector_group",
+                        trafo.id,
+                        "warning",
+                        trafo.shift_degree,
+                        expected_deg,
+                        f"Transformer vector_group {trafo.vector_group!r} implies "
+                        f"{expected_deg:g} deg (clock {clock} * 30), while shift_degree is "
+                        f"{trafo.shift_degree:g} deg: load flow uses the phase shift, "
+                        "earth-fault studies use the vector group.",
                     )
                 )
 

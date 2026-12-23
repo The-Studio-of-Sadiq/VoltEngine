@@ -63,8 +63,9 @@ def test_overloaded_feeder_en_kinds_and_sorting(overloaded_grid, pack_rules):
     assert result["converged"] is True
     assert result["explanations"]
     kinds = {explanation["kind"] for explanation in result["explanations"]}
-    assert {"low_voltage", "thermal_overload", "voltage_drop"} <= kinds
-    assert result["counts"] == {"critical": 3, "warning": 3, "info": 0, "total": 6}
+    assert {"low_voltage", "thermal_overload", "voltage_drop", "breaker_overload"} <= kinds
+    # Both breakers carry more than their rated current (2365 A of 1600 A, 1118 A of 630 A).
+    assert result["counts"] == {"critical": 5, "warning": 3, "info": 0, "total": 8}
     assert result["counts"]["total"] == len(result["explanations"])
 
     ranks = [
@@ -102,7 +103,7 @@ def test_overloaded_feeder_bn_has_bengali(overloaded_grid, pack_rules):
 
     assert result["lang"] == "bn"
     assert result["converged"] is True
-    assert result["counts"]["total"] == 6
+    assert result["counts"]["total"] == 8
     assert _has_bengali(result["headline"])
     assert any(
         _has_bengali(explanation["title"])

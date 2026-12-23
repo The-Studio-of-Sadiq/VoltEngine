@@ -67,6 +67,32 @@ _TEMPLATES = {
                     "Check the actual load against the design load",
                 ],
             },
+            "breaker_overload": {
+                "title": "Breaker overload at {element}",
+                "detail": "{element} carries {value}% of its rated current.",
+                "causes": [
+                    "Load growth beyond the breaker rating",
+                    "Breaker rated current too low for the feeder",
+                ],
+                "actions": [
+                    "Fit a breaker with a higher rated current",
+                    "Transfer load to another feeder",
+                    "Check the actual load against the design load",
+                ],
+            },
+            "generator_q_limit": {
+                "title": "Reactive limit exceeded at {element}",
+                "detail": "{element} needs {value} Mvar to hold its voltage, but its limit is {limit} Mvar. The real voltage will differ from the study.",
+                "causes": [
+                    "Voltage setpoint too high or too low for the network",
+                    "Reactive demand beyond the generator capability",
+                ],
+                "actions": [
+                    "Run the load flow with reactive limits enforced",
+                    "Adjust the generator voltage setpoint",
+                    "Add shunt compensation near the load",
+                ],
+            },
             "voltage_drop": {
                 "title": "Excessive voltage drop at {element}",
                 "detail": "Voltage drop at {element} is {value}% against a limit of {limit}%.",
@@ -269,6 +295,32 @@ _TEMPLATES = {
                     "প্রকৃত লোড নকশা লোডের সঙ্গে মিলিয়ে দেখুন",
                 ],
             },
+            "breaker_overload": {
+                "title": "{element} এ ব্রেকারের অতিরিক্ত লোড",
+                "detail": "{element} এর মধ্য দিয়ে রেটেড কারেন্টের {value}% প্রবাহিত হচ্ছে।",
+                "causes": [
+                    "ব্রেকারের রেটিংয়ের বাইরে লোড বৃদ্ধি",
+                    "ফিডারের তুলনায় ব্রেকারের রেটেড কারেন্ট কম",
+                ],
+                "actions": [
+                    "বেশি রেটেড কারেন্টের ব্রেকার ব্যবহার করুন",
+                    "লোড অন্য ফিডারে স্থানান্তর করুন",
+                    "প্রকৃত লোড নকশা লোডের সঙ্গে মিলিয়ে দেখুন",
+                ],
+            },
+            "generator_q_limit": {
+                "title": "{element} এ রিঅ্যাক্টিভ সীমা অতিক্রম",
+                "detail": "ভোল্টেজ ধরে রাখতে {element} এর {value} Mvar প্রয়োজন, কিন্তু সীমা {limit} Mvar। প্রকৃত ভোল্টেজ স্টাডির ফলাফল থেকে আলাদা হবে।",
+                "causes": [
+                    "নেটওয়ার্কের তুলনায় ভোল্টেজ সেটপয়েন্ট খুব বেশি বা খুব কম",
+                    "জেনারেটরের সক্ষমতার বাইরে রিঅ্যাক্টিভ চাহিদা",
+                ],
+                "actions": [
+                    "রিঅ্যাক্টিভ সীমা প্রয়োগ করে লোড ফ্লো চালান",
+                    "জেনারেটরের ভোল্টেজ সেটপয়েন্ট সমন্বয় করুন",
+                    "লোডের কাছে শান্ট কম্পেনসেশন যোগ করুন",
+                ],
+            },
             "voltage_drop": {
                 "title": "{element} এ অতিরিক্ত ভোল্টেজ ড্রপ",
                 "detail": "{element} এ ভোল্টেজ ড্রপ {value}% — সীমা {limit}% এর উপরে।",
@@ -460,6 +512,10 @@ def _classify(violation) -> str:
         return "low_voltage"
     if rule == "load_flow.thermal_loading_percent":
         return "thermal_overload"
+    if rule == "load_flow.breaker_loading_percent":
+        return "breaker_overload"
+    if rule == "load_flow.generator_q_limit":
+        return "generator_q_limit"
     if rule == "load_flow.voltage_drop_percent":
         return "voltage_drop"
     if rule == "short_circuit.breaker_duty":
@@ -484,14 +540,14 @@ def _formatted_values(kind: str, value, limit, na: str) -> tuple[str, str, str, 
             f"{numeric_limit * 100.0:.1f}%" if numeric_limit is not None else na
         )
         return value_text, limit_text, value_pct, limit_pct
-    if kind in ("thermal_overload", "voltage_drop"):
+    if kind in ("thermal_overload", "voltage_drop", "breaker_overload"):
         return (
             _format_number(numeric_value, 1, na),
             _format_number(numeric_limit, 1, na),
             na,
             na,
         )
-    if kind in ("breaker_duty", "peak_making"):
+    if kind in ("breaker_duty", "peak_making", "generator_q_limit"):
         return (
             _format_number(numeric_value, 2, na),
             _format_number(numeric_limit, 2, na),
@@ -641,8 +697,11 @@ def explain_grid(grid, *, lf=None, sc=None, rules=None, lang="en") -> dict:
             violations.extend(_stored_violations(lf))
         else:
             violations.extend(evaluated)
-            if not effective_rules:
-                violations.extend(_stored_violations(lf))
+            # Reactive limits are checked by the solver, not by evaluate_load_flow.
+            violations.extend(
+                v for v in _stored_violations(lf)
+                if not effective_rules or getattr(v, "rule", None) == "load_flow.generator_q_limit"
+            )
     if sc is not None:
         try:
             evaluated_sc = evaluate_short_circuit(grid, sc, effective_rules)

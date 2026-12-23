@@ -169,6 +169,11 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
     if lf is not None and lf_unavailable is None:
         try:
             lf_violations = list(evaluate_load_flow(grid, lf, rules) or [])
+            # Reactive limits are checked by the solver, not by evaluate_load_flow.
+            lf_violations += [
+                v for v in _field(lf, "violations", None) or []
+                if _field(v, "rule", None) == "load_flow.generator_q_limit"
+            ]
         except Exception as exc:
             stored = _field(lf, "violations", None)
             if stored:
@@ -350,6 +355,14 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
         "No voltage-drop violations.",
         "No voltage_drop_percent limits in pack rules; voltage drop not evaluated.",
     )
+
+    # These need no pack limits, so they are listed only when something is wrong.
+    for check_id, label, rule_name in (
+        ("load_flow.breaker_loading", "Breaker loading", "load_flow.breaker_loading_percent"),
+        ("load_flow.generator_q_limit", "Generator reactive limits", "load_flow.generator_q_limit"),
+    ):
+        if any(_field(v, "rule", None) == rule_name for v in lf_violations):
+            emit_lf_check(check_id, label, load_flow_cfg, rule_name, "", "", "")
 
     short_circuit_cfg = _as_dict(rules.get("short_circuit"))
     breaker_reference = _reference(short_circuit_cfg)

@@ -206,7 +206,7 @@ const toolHint = (tool: ElementKind, from: string | null, label: string): string
   return `Click a busbar to connect the ${label.toLowerCase()}. Esc to cancel.`;
 };
 
-export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void }) {
+export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenTransformer }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenTransformer?: (id: string) => void }) {
   const grid = useEditor((state) => state.grid);
   const mode = useEditor((state) => state.mode);
   const overlays = useEditor((state) => state.overlays);
@@ -378,6 +378,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit }: { o
         onNodeDragStop={(_, node, group) => settle(group.length ? group : [node])}
         onSelectionDragStop={(_, group) => settle(group)}
         onNodeClick={(event, node) => pickElement(node.id, event.clientX)}
+        onNodeDoubleClick={(_, node) => { if (!tool && node.data.elementKind === "transformer") onOpenTransformer?.(node.id); }}
         onConnect={onConnect}
         onPaneClick={(event) => {
           if (tool === "bus") {
@@ -388,6 +389,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit }: { o
         nodesDraggable={mode === "build" && !tool && !panning}
         nodesConnectable={mode === "build" && !tool && !panning}
         deleteKeyCode={null}
+        zoomOnDoubleClick={false}
         fitView
         fitViewOptions={FIT}
         minZoom={0.05}

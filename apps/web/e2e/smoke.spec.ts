@@ -363,6 +363,62 @@ test("an earth fault does not pass a breaker whose making duty was not checked",
   await expect(page.locator(".selected-card")).toContainText("Making not checked");
 });
 
+async function openTransformer(page: Page) {
+  await page.locator('.react-flow__node[data-id="tr-1"] .sld-hit').dblclick();
+  const editor = page.getByRole("dialog", { name: /TR-1/ });
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+test("transformer editor: a new tap position changes the load flow, as one undo step", async ({ page }) => {
+  await gotoApp(page);
+  const volts = page.locator('.tree-row[data-id="bus-04kv"] .v');
+  await openStep(page, "Busbars");
+  await page.locator(".primary-button").first().click();
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  const before = Number(await volts.textContent());
+  const editor = await openTransformer(page);
+  await editor.getByRole("tab", { name: "Tap changer" }).click();
+  await editor.getByLabel("Tap position").fill("9");
+  await expect(editor.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await editor.getByLabel("Tap position").fill("2");
+  await expect(editor).toContainText("11.55 / 0.415");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator(".study-status")).toContainText("Out of date");
+  await page.keyboard.press("F5");
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  // Two steps of +2.5 % on the HV side lower the LV voltage by about 5 %.
+  await expect.poll(async () => before - Number(await volts.textContent())).toBeGreaterThan(0.03);
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".right-panel").getByLabel("Tap position")).toHaveValue("0");
+});
+
+test("transformer editor: a catalogue type is previewed, applied and undone", async ({ page }) => {
+  await gotoApp(page);
+  await expect(page.locator(".solver-chip")).toContainText("Solver ready", { timeout: 60_000 });
+  let editor = await openTransformer(page);
+  await expect(editor).toContainText("Changed from catalogue", { timeout: 60_000 }); // the example has Uk 5 %, its type 6 %
+  await editor.getByRole("button", { name: "Choose from catalogue" }).click();
+  await expect(editor.getByRole("radio")).toHaveCount(14); // the 33 kV types do not fit
+  await page.keyboard.press("Delete"); // must not reach the drawing
+  await editor.getByRole("radio", { name: /1600 kVA/ }).check();
+  await expect(editor).toContainText("Earth-fault data is not in the catalogue");
+  await editor.getByRole("button", { name: "Use this type" }).click();
+  await expect(editor.getByLabel("Rated power")).toHaveValue("1.6");
+  await expect(editor).not.toContainText("Changed from catalogue");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  const rating = page.locator(".right-panel").getByLabel(/Rated power/);
+  await expect(rating).toHaveValue("1.6");
+  await page.keyboard.press("Control+z");
+  await expect(rating).toHaveValue("1");
+  editor = await openTransformer(page);
+  await editor.getByLabel("Rated power").fill("7");
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(rating).toHaveValue("1");
+});
+
 test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
   await gotoApp(page);
   await menu(page, "View", "Standards");

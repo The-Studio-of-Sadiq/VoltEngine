@@ -1,4 +1,6 @@
 import type { ElementKind, Grid } from "../model/flow";
+import { fieldError, TRANSFORMER_FIELDS } from "../model/fields";
+import { checkTransformer, clockShift } from "../model/transformer";
 import type {
   Bus,
   ExternalGrid,
@@ -127,10 +129,20 @@ export function objectRecord(element: Element): Record<string, unknown> {
 export function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
   const value = objectRecord(element);
   const reliability = (value.reliability && typeof value.reliability === "object" ? value.reliability : {}) as Record<string, unknown>;
-  const fields: Record<ElementKind, Array<[string, string, string?]>> = {
+  if (kind === "transformer") {
+    return TRANSFORMER_FIELDS
+      .filter((def) => def.quick || def.key.startsWith("reliability."))
+      .map((def) => {
+        if (def.key.startsWith("reliability.")) {
+          const sub = def.key.slice("reliability.".length);
+          return { key: `reliability_${sub}`, label: def.label, value: reliability[sub] ?? def.fallback ?? "", unit: def.unit };
+        }
+        return { key: def.key, label: def.label, value: value[def.key] ?? def.fallback ?? "", unit: def.unit };
+      });
+  }
+  const fields: Record<Exclude<ElementKind, "transformer">, Array<[string, string, string?]>> = {
     bus: [["name", "Name"], ["vn_kv", "Nominal voltage", "kV"]],
     external_grid: [["name", "Name"], ["bus", "Connected bus"], ["vm_pu", "Voltage", "p.u."], ["s_sc_max_mva", "Short-circuit power", "MVA"], ["rx_max", "R/X ratio"]],
-    transformer: [["name", "Name"], ["hv_bus", "HV bus"], ["lv_bus", "LV bus"], ["sn_mva", "Rated power", "MVA"], ["vk_percent", "Short-circuit voltage", "%"], ["vkr_percent", "Resistive voltage", "%"]],
     transformer3w: [["name", "Name"], ["hv_bus", "HV bus"], ["mv_bus", "MV bus"], ["lv_bus", "LV bus"], ["sn_hv_mva", "HV rating", "MVA"], ["sn_mv_mva", "MV rating", "MVA"], ["sn_lv_mva", "LV rating", "MVA"], ["vn_hv_kv", "HV rated voltage", "kV"], ["vn_mv_kv", "MV rated voltage", "kV"], ["vn_lv_kv", "LV rated voltage", "kV"], ["vk_hv_percent", "HV-MV impedance", "%"], ["vk_mv_percent", "MV-LV impedance", "%"], ["vk_lv_percent", "HV-LV impedance", "%"], ["vkr_hv_percent", "HV-MV resistance", "%"], ["vkr_mv_percent", "MV-LV resistance", "%"], ["vkr_lv_percent", "HV-LV resistance", "%"], ["shift_mv_degree", "MV phase shift", "°"], ["shift_lv_degree", "LV phase shift", "°"]],
     motor: [["name", "Name"], ["bus", "Connected bus"], ["kind", "Machine type"], ["pn_mech_mw", "Mechanical power", "MW"], ["cos_phi", "Power factor"], ["efficiency_percent", "Efficiency", "%"], ["loading_percent", "Loading", "%"], ["lrc_pu", "Locked-rotor current", "× In"], ["rx", "R/X ratio"], ["xdss_pu", "Subtransient reactance (synchronous)", "p.u."]],
     line: [["name", "Name"], ["from_bus", "From bus"], ["to_bus", "To bus"], ["length_km", "Length", "km"], ["r_ohm_per_km", "Resistance", "Ω/km"], ["x_ohm_per_km", "Reactance", "Ω/km"], ["max_i_ka", "Rated current", "kA"]],
@@ -141,7 +153,13 @@ export function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
     shunt: [["name", "Name"], ["bus", "Connected bus"], ["q_mvar", "Reactive power", "Mvar"], ["p_mw", "Active power", "MW"]],
     switch: [["name", "Name"], ["kind", "Switch type"], ["instrument", "Instrument transformer"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"], ["rated_current_a", "Rated current", "A"]],
   };
-  return [...fields[kind], ["reliability_failure_rate_per_year", "Failure rate", "failures/year"], ["reliability_failure_rate_per_km_year", "Failure rate", "failures/km-year"], ["reliability_repair_time_h", "Repair time", "h"], ["reliability_switching_time_h", "Switching time", "h"]].map(([key, label, unit]) => ({
+  const relFields: Array<[string, string, string?]> = [
+    ["reliability_failure_rate_per_year", "Failure rate", "failures/year"],
+    ...(kind === "line" ? [["reliability_failure_rate_per_km_year", "Failure rate", "failures/km-year"] as [string, string, string]] : []),
+    ["reliability_repair_time_h", "Repair time", "h"],
+    ["reliability_switching_time_h", "Switching time", "h"],
+  ];
+  return [...fields[kind], ...relFields].map(([key, label, unit]) => ({
     key,
     label,
     value: key.startsWith("reliability_") ? reliability[key.slice("reliability_".length)] ?? "" : value[key] ?? "",
@@ -154,6 +172,42 @@ export function patchItem<T extends { id: string }>(items: T[] | undefined, id: 
 }
 
 export function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string, rawValue: string): Grid {
+  if (kind === "transformer") {
+    const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
+    const def = TRANSFORMER_FIELDS.find((item) => item.key === key);
+    if (!def) return grid;
+    let parsed: unknown;
+    if (def.kind === "number" || def.kind === "integer") {
+      if (rawValue.trim() === "") {
+        parsed = null;
+      } else {
+        if (fieldError(def, rawValue) !== null) return grid;
+        parsed = Number(rawValue.trim());
+      }
+    } else if (def.kind === "flag") {
+      parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue;
+    } else {
+      parsed = rawValue;
+    }
+    if (fieldError(def, parsed) !== null) return grid;
+    if (def.key.startsWith("reliability.")) {
+      const sub = def.key.slice("reliability.".length);
+      const existing = grid.transformers?.find((item) => item.id === id)?.reliability;
+      const reliability = existing && typeof existing === "object" ? existing : {};
+      return { ...grid, transformers: patchItem(grid.transformers, id, { reliability: { ...reliability, [sub]: parsed as number | null } }) };
+    }
+    const patch: Record<string, unknown> = { [def.key]: parsed };
+    if (def.key === "vector_group") {
+      const shift = clockShift(String(parsed));
+      if (shift !== null) patch.shift_degree = shift;
+    }
+    // Refuse an edit that breaks a rule between fields, such as a tap position outside its range.
+    const before = grid.transformers?.find((item) => item.id === id);
+    if (!before) return grid;
+    const known = checkTransformer(before, grid.buses ?? []).errors;
+    if (Object.keys(checkTransformer({ ...before, ...patch }, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
+    return { ...grid, transformers: patchItem(grid.transformers, id, patch as Partial<Transformer2W>) };
+  }
   const numberValue = rawValue === "" ? undefined : Number(rawValue);
   if (field.startsWith("reliability_")) {
     const collections: Record<ElementKind, string> = { bus: "buses", external_grid: "external_grids", transformer: "transformers", transformer3w: "transformers3w", motor: "motors", line: "lines", load: "loads", pv: "static_generators", generator: "generators", storage: "storages", shunt: "shunts", switch: "switches" };
@@ -205,14 +259,6 @@ export function updateProperty(grid: Grid, kind: ElementKind, id: string, field:
       if (field === "vm_pu" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { vm_pu: numberValue }) };
       if (field === "s_sc_max_mva" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { s_sc_max_mva: numberValue }) };
       if (field === "rx_max" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { rx_max: numberValue }) };
-      break;
-    case "transformer":
-      if (field === "name") return { ...grid, transformers: patchItem(grid.transformers, id, { name: rawValue }) };
-      if (field === "hv_bus") return { ...grid, transformers: patchItem(grid.transformers, id, { hv_bus: rawValue }) };
-      if (field === "lv_bus") return { ...grid, transformers: patchItem(grid.transformers, id, { lv_bus: rawValue }) };
-      if (field === "sn_mva" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { sn_mva: numberValue }) };
-      if (field === "vk_percent" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { vk_percent: numberValue }) };
-      if (field === "vkr_percent" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { vkr_percent: numberValue }) };
       break;
     case "line":
       if (field === "name") return { ...grid, lines: patchItem(grid.lines, id, { name: rawValue }) };

@@ -334,7 +334,7 @@ test("short-circuit study runs via F6 and reports converged", async ({ page }) =
 test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
   await gotoApp(page);
   await menu(page, "View", "Standards");
-  await page.locator(".pack-row", { hasText: "ANSI US (60 Hz)" }).click();
+  await page.locator(".pack-row", { hasText: "pack-ansi-us" }).click();
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.keyboard.press("F6");
   await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });

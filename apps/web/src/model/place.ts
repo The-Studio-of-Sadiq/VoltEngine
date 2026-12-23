@@ -58,6 +58,9 @@ function spotForBus(grid: Grid): { x: number; y: number } {
   return { x: left, y: lowest + 130 };
 }
 
+/** Typical starting values for a small synchronous generator. A short circuit cannot run without them. */
+export const TYPICAL_GENERATOR = { xdss_pu: 0.15, cos_phi: 0.8 };
+
 /** Returns the new model and the id of the new element, or an explanation. */
 export function placeElement(grid: Grid, kind: ElementKind, at: Placement = {}): { grid: Grid; id: string } | { error: string } {
   const buses = grid.buses ?? [];
@@ -104,7 +107,7 @@ export function placeElement(grid: Grid, kind: ElementKind, at: Placement = {}):
     case "load": return add("loads", { id, name: "Load", bus, p_mw: 0.1, q_mvar: 0.03, layout });
     case "motor": return add("motors", { id, name: "Motor", bus, kind: "induction", pn_mech_mw: 0.1, cos_phi: 0.85, efficiency_percent: 95, loading_percent: 100, lrc_pu: 6, layout });
     case "pv": return add("static_generators", { id, name: "Solar PV", bus, kind: "pv", p_mw: 0.1, q_mvar: 0, layout });
-    case "generator": return add("generators", { id, name: "Generator", bus, p_mw: 0.1, sn_mva: 0.2, layout });
+    case "generator": return add("generators", { id, name: "Generator", bus, p_mw: 0.1, sn_mva: 0.2, ...TYPICAL_GENERATOR, layout });
     case "storage": return add("storages", { id, name: "Battery", bus, p_mw: 0, max_e_mwh: 1, layout });
     case "shunt": return add("shunts", { id, name: "Capacitor bank", bus, q_mvar: -0.05, layout });
     case "switch": {

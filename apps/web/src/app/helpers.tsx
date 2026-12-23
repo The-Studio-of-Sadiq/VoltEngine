@@ -136,7 +136,7 @@ export function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
     line: [["name", "Name"], ["from_bus", "From bus"], ["to_bus", "To bus"], ["length_km", "Length", "km"], ["r_ohm_per_km", "Resistance", "Ω/km"], ["x_ohm_per_km", "Reactance", "Ω/km"], ["max_i_ka", "Rated current", "kA"]],
     load: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["customers", "Customers"], ["phases", "Phases"], ["p_a_mw", "Phase A active power", "MW"], ["p_b_mw", "Phase B active power", "MW"], ["p_c_mw", "Phase C active power", "MW"], ["q_a_mvar", "Phase A reactive power", "Mvar"], ["q_b_mvar", "Phase B reactive power", "Mvar"], ["q_c_mvar", "Phase C reactive power", "Mvar"]],
     pv: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["sn_mva", "Rated power", "MVA"]],
-    generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."], ["xdss_pu", "Subtransient reactance X''d", "p.u."], ["xdp_pu", "Transient reactance X'd", "p.u."], ["h_s", "Inertia constant H", "s"]],
+    generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."], ["cos_phi", "Rated power factor"], ["xdss_pu", "Subtransient reactance X''d", "p.u."], ["xdp_pu", "Transient reactance X'd", "p.u."], ["h_s", "Inertia constant H", "s"]],
     storage: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["max_e_mwh", "Energy capacity", "MWh"], ["soc_percent", "State of charge", "%"]],
     shunt: [["name", "Name"], ["bus", "Connected bus"], ["q_mvar", "Reactive power", "Mvar"], ["p_mw", "Active power", "MW"]],
     switch: [["name", "Name"], ["kind", "Switch type"], ["instrument", "Instrument transformer"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"], ["rated_current_a", "Rated current", "A"]],
@@ -259,6 +259,7 @@ export function updateProperty(grid: Grid, kind: ElementKind, id: string, field:
         if (field === "sn_mva") return { ...grid, generators: patchItem(grid.generators, id, { sn_mva: numberValue }) };
         if (field === "vm_pu") return { ...grid, generators: patchItem(grid.generators, id, { vm_pu: numberValue }) };
       }
+      if (field === "cos_phi" && numberValue !== undefined && numberValue > 0 && numberValue <= 1) return { ...grid, generators: patchItem(grid.generators, id, { cos_phi: numberValue }) };
       if (field === "xdss_pu" || field === "xdp_pu" || field === "h_s") return { ...grid, generators: patchItem(grid.generators, id, { [field]: numberValue }) };
       break;
     case "storage":

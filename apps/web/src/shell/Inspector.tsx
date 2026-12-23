@@ -6,6 +6,8 @@ import { modelKey } from "../model/modelKey";
 import { arcTone, breakerDuty, fixed, power, volts } from "../model/annotate";
 import { checkPair, relayPickup, relayTms } from "../model/coordination";
 import { setAnnotationText, type ElementKind, type Grid } from "../model/flow";
+import { TYPICAL_GENERATOR } from "../model/place";
+import type { Generator } from "../model/voltgrid";
 import { studyLabel } from "../model/i18n";
 import { loadingTone, voltageTone } from "../model/results";
 import { STUDY_ACTIONS, type StudyActionId } from "../model/studies";
@@ -33,6 +35,7 @@ function Field({ label, unit, value, numeric, onSave }: { label: string; unit?: 
     if (text === value) return;
     if (numeric && (text.trim() === "" || !Number.isFinite(Number(text)))) { setText(value); return; }
     onSave(text);
+    setText(value); // a refused value goes back; an accepted one arrives as the new value
   };
   return (
     <label className="property-field"><span>{label}</span>
@@ -130,6 +133,7 @@ function ElementSettings() {
     <Summary id={element.id} kind={kind} />
     <div className="panel-head">{KIND[kind]} Configuration</div>
     {main.map(field)}
+    {kind === "generator" && <GeneratorNote generator={element as Generator} />}
     {phases.length > 0 && <details className="property-group"><summary>Per phase</summary>{phases.map(field)}</details>}
     {reliability.length > 0 && <details className="property-group"><summary>Reliability</summary>{reliability.map(field)}</details>}
     {kind === "bus" && <Connected bus={element.id} />}
@@ -138,6 +142,13 @@ function ElementSettings() {
       <button type="button" className="danger-button" onClick={removeSelected}>Delete</button>
     </div>}
   </>;
+}
+
+/** Says where the short-circuit data stands, so typical values never pass for nameplate data. */
+function GeneratorNote({ generator }: { generator: Generator }) {
+  if (generator.xdss_pu == null || generator.cos_phi == null) return <p className="empty">A short circuit needs the subtransient reactance and the rated power factor.</p>;
+  if (generator.xdss_pu === TYPICAL_GENERATOR.xdss_pu && generator.cos_phi === TYPICAL_GENERATOR.cos_phi) return <p className="empty">X″d and power factor are typical starting values. Check them against the nameplate.</p>;
+  return null;
 }
 
 const TONES = { normal: ["", "Normal"], warning: ["amber", "Warning"], critical: ["red", "Critical"] } as const;
@@ -160,6 +171,7 @@ function StatusChip({ id, kind }: { id: string; kind: ElementKind }) {
   const loading = kind === "line" ? lf?.lines?.[id]?.loading_percent : lf?.transformers?.[id]?.loading_percent;
   const sw = kind === "switch" ? grid.switches?.find((item) => item.id === id) : undefined;
   const tone = vm != null ? voltageTone(vm) : loading != null ? loadingTone(loading) : sw ? breakerDuty(sw, faults?.[sw.bus])?.tone : undefined;
+  if (tone === "normal" && sw && breakerDuty(sw, faults?.[sw.bus])?.makingUnchecked) return <span className="chip amber">Making not checked</span>;
   return tone ? <span className={`chip ${TONES[tone][0]}`}>{TONES[tone][1]}</span> : null;
 }
 
@@ -209,7 +221,7 @@ function Reading({ id, kind }: { id: string; kind: ElementKind }) {
     if (duty && at) {
       const making = duty.making != null && duty.making > 100;
       return wrap(<><div className={`num ${duty.tone}`}>{fixed(duty.used, 0)}<small>% of {duty.limitedByMaking ? "making" : "breaking"} capacity</small></div><Meter percent={duty.used} width={250} /></>,
-        <><Fact label="Fault current" value={fixed(at.ikss_ka, 1)} unit="kA" />{at.ip_ka != null && <Fact label="Peak current" value={<span className={making ? "critical" : ""}>{fixed(at.ip_ka, 1)}</span>} unit="kA" />}{sw.rated_making_ka != null && <Fact label="Making capacity" value={fixed(sw.rated_making_ka, 1)} unit="kA" />}</>);
+        <><Fact label="Fault current" value={fixed(at.ikss_ka, 1)} unit="kA" />{at.ip_ka != null && <Fact label="Peak current" value={<span className={making ? "critical" : ""}>{fixed(at.ip_ka, 1)}</span>} unit="kA" />}{duty.makingUnchecked && <Fact label="Peak current" value="Not calculated for this fault type" />}{sw.rated_making_ka != null && <Fact label="Making capacity" value={fixed(sw.rated_making_ka, 1)} unit="kA" />}</>);
     }
   }
   if (mode === "arc" && kind === "bus") {

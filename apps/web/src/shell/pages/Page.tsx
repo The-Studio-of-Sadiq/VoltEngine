@@ -117,7 +117,7 @@ function ShortCircuitPage() {
       figures={[
         { label: picked ? "Selected bus" : "Bus with the highest fault current", value: bus ? bus.name || bus.id : null, none: "No result" },
         { label: "Short-circuit current (I″k)", value: fault?.ikss_ka == null ? null : `${fixed(fault.ikss_ka, 1)} kA`, none: "No result" },
-        { label: "Highest breaker duty at this bus", value: duty ? `${fixed(duty.used, 0)} % of ${duty.limitedByMaking ? "making" : "breaking"} rating` : null, none: fault ? "No rated breaker" : "No result", tone: duty?.tone },
+        { label: "Highest breaker duty at this bus", value: duty ? duty.makingUnchecked ? `${fixed(duty.used, 0)} %, making not checked` : `${fixed(duty.used, 0)} % of ${duty.limitedByMaking ? "making" : "breaking"} rating` : null, none: fault ? "No rated breaker" : "No result", tone: duty?.makingUnchecked && duty.tone === "normal" ? "warning" : duty?.tone },
       ]}>
       <Card title="Fault currents">{faults ? <FaultCurrents /> : <p className="empty">Fault currents appear here after a run.</p>}</Card>
       {faults && <Card title="Breaker duty"><BreakerDuties /></Card>}

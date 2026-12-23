@@ -331,6 +331,38 @@ test("short-circuit study runs via F6 and reports converged", async ({ page }) =
   await expect(page.locator(".titlebar")).toBeVisible();
 });
 
+test("a generator placed in the app can run a short circuit, and its power factor can be edited", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator(".tool-menu > summary", { hasText: "More" }).click();
+  await page.locator('.tool-menu [data-kind="generator"]').click();
+  await page.locator('.react-flow__node[data-id="bus-mcc"] .sld-hit').click();
+  const factor = page.locator(".right-panel").getByLabel("Rated power factor");
+  await expect(factor).toHaveValue("0.8");
+  await expect(page.locator(".right-panel")).toContainText("typical starting values");
+  await factor.fill("1.2");
+  await factor.press("Enter");
+  await expect(factor).toHaveValue("0.8"); // refused, so the field goes back
+  await factor.fill("0.9");
+  await factor.press("Enter");
+  await expect(factor).toHaveValue("0.9");
+  await expect(page.locator(".right-panel")).not.toContainText("typical starting values");
+  await page.locator(".ribbon .tool", { hasText: "Short Circuit" }).click();
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+});
+
+test("an earth fault does not pass a breaker whose making duty was not checked", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.main-nav [data-nav="sc"]').click();
+  await page.locator(".ribbon button", { hasText: "Earth Fault" }).click();
+  await page.keyboard.press("F6");
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+  await expect(page.locator('.page tr[data-id="cb-mcc"]')).toContainText("making not checked");
+  await page.getByRole("button", { name: "Back to diagram" }).click();
+  await expect(page.locator(".canvas-wrap")).toContainText("% of Icu, not Icm");
+  await page.locator('.sld-switch[data-element="cb-mcc"]').click();
+  await expect(page.locator(".selected-card")).toContainText("Making not checked");
+});
+
 test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
   await gotoApp(page);
   await menu(page, "View", "Standards");

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../app/controller";
 import { elementName, palette, records, updateProperty, type PropertySpec } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
+import { modelKey } from "../model/modelKey";
 import { arcTone, breakerDuty, fixed, power, volts } from "../model/annotate";
 import { checkPair, relayPickup, relayTms } from "../model/coordination";
 import { setAnnotationText, type ElementKind, type Grid } from "../model/flow";
@@ -11,6 +12,7 @@ import { STUDY_ACTIONS, type StudyActionId } from "../model/studies";
 import { RELAY_CURVES } from "../model/tcc";
 import { AndesPanel, DynScenariosPanel, LineConstantsPanel } from "../panels/StudiesPanel";
 import { Meter, VoltageBand } from "./Gauges";
+import { Icon } from "./icons";
 import { useNotes } from "./useNotes";
 
 const KIND = Object.fromEntries(palette.map(({ kind, label }) => [kind, label])) as Record<ElementKind, string>;
@@ -60,10 +62,11 @@ const BUS_KEYS = new Set(["bus", "from_bus", "to_bus", "hv_bus", "mv_bus", "lv_b
 const PHASE_KEYS = /^(phases|[pq]_[abc]_)/;
 
 export function Inspector() {
-  const { grid, mode, relays, selected, selectedAnnotation, selectedId } = useApp();
+  const { grid, mode, relays, selected, selectedAnnotation, selectedId, showPage } = useApp();
   const relay = mode === "tcc" ? relays.find((item) => item.id === selectedId) : undefined;
   return (
     <aside className="right-panel" aria-label="Properties">
+      <header className="properties-head"><h2>Properties</h2><button type="button" className="icon-button outlined" aria-label="Edit in the data table" title="Edit in the data table" onClick={() => showPage("data")}><Icon name="list" size={14} /></button></header>
       {mode === "all" ? <StudySettings />
         : relay ? <RelaySettings key={relay.id} />
         : selectedAnnotation ? <NoteSettings key={selectedAnnotation.id} />
@@ -122,9 +125,10 @@ function ElementSettings() {
   const phases = properties.filter((spec) => PHASE_KEYS.test(spec.key));
   const main = properties.filter((spec) => !reliability.includes(spec) && !phases.includes(spec));
   return <>
-    <header className="selected-card"><h2>{elementName(element)}</h2><p>{KIND[kind]}, {element.id}</p></header>
+    <header className="selected-card"><h2>{elementName(element)}</h2><StatusChip id={element.id} kind={kind} /></header>
     <Reading id={element.id} kind={kind} />
-    <div className="panel-head">Data</div>
+    <Summary id={element.id} kind={kind} />
+    <div className="panel-head">{KIND[kind]} Configuration</div>
     {main.map(field)}
     {phases.length > 0 && <details className="property-group"><summary>Per phase</summary>{phases.map(field)}</details>}
     {reliability.length > 0 && <details className="property-group"><summary>Reliability</summary>{reliability.map(field)}</details>}
@@ -134,6 +138,48 @@ function ElementSettings() {
       <button type="button" className="danger-button" onClick={removeSelected}>Delete</button>
     </div>}
   </>;
+}
+
+const TONES = { normal: ["", "Normal"], warning: ["amber", "Warning"], critical: ["red", "Critical"] } as const;
+
+/** Results that still belong to the model on screen. */
+function useFresh() {
+  const { grid, overlays } = useApp();
+  const key = modelKey(grid);
+  return {
+    lf: overlays.load_flow?.key === key ? overlays.load_flow.data : undefined,
+    faults: overlays.short_circuit?.key === key ? overlays.short_circuit.data.short_circuit : undefined,
+  };
+}
+
+/** Verdict from the last run. Without a run there is none. */
+function StatusChip({ id, kind }: { id: string; kind: ElementKind }) {
+  const { grid } = useApp();
+  const { faults, lf } = useFresh();
+  const vm = kind === "bus" ? lf?.buses?.[id]?.vm_pu : undefined;
+  const loading = kind === "line" ? lf?.lines?.[id]?.loading_percent : lf?.transformers?.[id]?.loading_percent;
+  const sw = kind === "switch" ? grid.switches?.find((item) => item.id === id) : undefined;
+  const tone = vm != null ? voltageTone(vm) : loading != null ? loadingTone(loading) : sw ? breakerDuty(sw, faults?.[sw.bus])?.tone : undefined;
+  return tone ? <span className={`chip ${TONES[tone][0]}`}>{TONES[tone][1]}</span> : null;
+}
+
+function Summary({ id, kind }: { id: string; kind: ElementKind }) {
+  const { activePack, grid } = useApp();
+  const { faults, lf } = useFresh();
+  const bus = kind === "bus" ? grid.buses?.find((item) => item.id === id) : undefined;
+  const vm = lf?.buses?.[id]?.vm_pu;
+  const loads = bus ? [...(grid.loads ?? []), ...(grid.motors ?? [])].filter((item) => item.bus === id) : [];
+  return <div className="facts">
+    <Fact label="Type" value={KIND[kind]} />
+    <Fact label="Tag / ID" value={id} />
+    {bus && <>
+      <Fact label="Voltage" value={volts(bus.vn_kv)} />
+      <Fact label="Frequency" value={`${grid.frequency_hz ?? activePack?.frequency_hz ?? 50} Hz`} />
+      <Fact label="Status" value={vm == null ? "Load flow not run" : `${TONES[voltageTone(vm)][1]} (${fixed(vm, 3)} pu)`} />
+      <Fact label="Short circuit I″k" value={faults?.[id]?.ikss_ka == null ? "Not run" : `${fixed(faults[id].ikss_ka, 1)} kA`} />
+      <Fact label="Connected loads" value={loads.length ? `${loads.length} (${loads.map((item) => item.name || item.id).join(", ")})` : "None"} />
+    </>}
+  </div>;
 }
 
 /** The one number this study is about for this element, then the rest. */

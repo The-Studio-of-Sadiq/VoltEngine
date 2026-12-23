@@ -3,7 +3,7 @@ import { useApp } from "../app/controller";
 import { elementName, palette, records } from "../app/helpers";
 import { studyLabel } from "../model/i18n";
 import { STUDY_ACTIONS } from "../model/studies";
-import { MODES } from "./StudyBar";
+import { MODES } from "./NavRibbon";
 
 type Command = { name: string; hint: string; run: () => void; disabled?: boolean };
 
@@ -22,7 +22,7 @@ function Dialog() {
   const close = () => { setCommandOpen(false); opener.current?.focus?.(); };
 
   const commands: Command[] = [
-    ...MODES.map(([id, label]) => ({ name: label, hint: "View", run: () => app.enterMode(id) })),
+    ...MODES.map(([id, label]) => ({ name: label, hint: "View", run: () => (id === "lf" || id === "sc" ? app.showPage(id) : app.enterMode(id)) })),
     { name: "Run load flow", hint: "F5", run: () => app.runMode("lf") },
     { name: "Run short circuit", hint: "F6", run: () => app.runMode("sc") },
     { name: "Check coordination", hint: "Study", run: () => app.enterMode("tcc") },
@@ -44,7 +44,10 @@ function Dialog() {
     { name: "Results workbook (XLSX)", hint: "Export", run: () => void app.exportXlsx() },
     { name: "Export PSS/E RAW", hint: "Export", run: () => void app.exportRaw() },
     { name: "Import PSS/E RAW", hint: "Import", run: () => app.rawInput.current?.click() },
-    { name: "Bill of materials", hint: "Costing", run: () => void app.generateBom() },
+    { name: "Overview", hint: "View", run: () => app.showPage("overview") },
+    { name: "Model data", hint: "View", run: () => app.showPage("data") },
+    { name: "Activity log", hint: "View", run: () => app.showPage("log") },
+    { name: "Bill of materials", hint: "Costing", run: () => app.showPage("bom") },
     { name: "Bill of materials (XLSX)", hint: "Costing", run: () => void app.exportBomFile("xlsx") },
     { name: "Bill of materials (CSV)", hint: "Costing", run: () => void app.exportBomFile("csv") },
     { name: "Project and versions", hint: "Panel", run: () => setDrawer("project") },

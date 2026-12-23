@@ -19,6 +19,8 @@ import { SINGLE_BUS, TWO_BUS, spotOnBus, type Placement } from "../model/place";
 import { pathOf, sldGeometry, type BoxNode, type GeoWire } from "../model/sldGeometry";
 import { symbolMarkup } from "../model/symbols";
 import { useEditor } from "../store";
+import { Icon } from "../shell/icons";
+import { useZoom } from "./zoom";
 
 type DrawData = FlowNode["data"] & {
   note?: Note;
@@ -82,7 +84,7 @@ const EquipmentNode = memo(function EquipmentNode({ data, selected, width = 116,
   const half = transformer ? 30 : 22;
   const markup = useMemo(() => symbolMarkup(kind === "load" && data.subtype === "motor" ? "motor" : kind, { style, subtype: data.subtype, paper: "var(--sheet)" }), [data.subtype, kind, style]);
   return (
-    <div className={`sld-node sld-equipment ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${selected ? " selected" : ""}`}>
+    <div className={`sld-node sld-equipment kind-${kind} ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${selected ? " selected" : ""}`}>
       <Handle type="target" position={Position.Top} id={transformer ? "hv" : "equipment"} style={{ top: height / 2 - half + 6 }} />
       {transformer && <Handle type="target" position={Position.Bottom} id="lv" style={{ top: height / 2 + half - 6, bottom: "auto" }} />}
       <Sheet>
@@ -147,7 +149,7 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
   const pick = (id: string) => (event: React.MouseEvent) => { event.stopPropagation(); onPick(id); };
   return (
     <svg className="sld-wires" width="1" height="1" overflow="visible">
-      {halo && <rect className="sld-halo" x={halo.x} y={halo.y} width={halo.w} height={halo.h} rx={4} />}
+      {halo && <rect className="sld-halo" x={halo.x} y={halo.y} width={halo.w} height={halo.h} rx={6} />}
       {wires.map((wire) => {
         const d = pathOf(wire.points);
         const own = wire.role !== "lead";
@@ -204,7 +206,7 @@ const toolHint = (tool: ElementKind, from: string | null, label: string): string
   return `Click a busbar to connect the ${label.toLowerCase()}. Esc to cancel.`;
 };
 
-export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string }) {
+export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void }) {
   const grid = useEditor((state) => state.grid);
   const mode = useEditor((state) => state.mode);
   const overlays = useEditor((state) => state.overlays);
@@ -217,7 +219,11 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
   const updateGrid = useEditor((state) => state.updateGrid);
   const applyNodeChanges = useEditor((state) => state.applyNodeChanges);
   const view = useReactFlow<DrawNode>();
-  const far = useStore((state) => state.transform[2] < 0.5);
+  const far = useStore((state) => state.transform[2] < 0.42);
+  // The results table takes part of the height, so studies use tighter margins.
+  const FIT = mode === "build" ? FIT_EDIT : FIT_STUDY;
+  const zoom = useStore((state) => state.transform[2]);
+  useEffect(() => { useZoom.setState({ zoom }); }, [zoom]);
   const paneWidth = useStore((state) => state.width);
   const paneHeight = useStore((state) => state.height);
   /** Set once the user pans or zooms; until then the drawing keeps fitting its pane. */
@@ -234,6 +240,15 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
   const shownFault = faultBus ?? grid.buses?.[0]?.id ?? null;
   const notes = useMemo(() => annotate(grid, overlays, mode, shownFault), [grid, mode, overlays, shownFault]);
   const { volt, names, levels } = useMemo(() => describe(grid), [grid]);
+
+  const counts = useMemo(() => ([
+    ["Buses", grid.buses?.length ?? 0, ""],
+    ["Transformers", (grid.transformers?.length ?? 0) + (grid.transformers3w?.length ?? 0), "blue"],
+    ["Sources", (grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.storages?.length ?? 0), "purple"],
+    ["Solar PV", grid.static_generators?.length ?? 0, ""],
+    ["Loads", (grid.loads?.length ?? 0) + (grid.motors?.length ?? 0), "teal"],
+    ["Breakers", grid.switches?.length ?? 0, "red"],
+  ] as Array<[string, number, string]>).filter(([, count]) => count > 0), [grid]);
 
   const nodes = useMemo(() => placed.map((node): DrawNode => {
     const kind = node.data.elementKind;
@@ -264,7 +279,7 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
     const id = tool ? firstBus : selectedId;
     if (!id) return null;
     const bar = geometry.bars.get(id);
-    if (bar) return { x: bar.x1 - 8, y: bar.y - 28, w: bar.x2 - bar.x1 + 16, h: 40 };
+    if (bar) return { x: bar.x1 - 8, y: bar.y - 25, w: bar.x2 - bar.x1 + 16, h: 35 };
     const sw = geometry.wires.flatMap((wire) => wire.switches).find((item) => item.id === id);
     if (sw) return { x: sw.x - 20, y: sw.y - 19, w: sw.vertical ? 160 : 40, h: 38 };
     const centre = geometry.centres.get(id);
@@ -347,7 +362,7 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
 
   return (
     <div
-      className={`canvas-wrap${notes.stale ? " stale" : ""}${tool ? (tool === "switch" ? " placing" : " placing past-wires") : ""}${far ? " far" : ""}`}
+      className={`canvas-wrap${notes.stale ? " stale" : ""}${tool ? (tool === "switch" ? " placing" : " placing past-wires") : ""}${far ? " far" : ""}${mode === "build" ? " editing" : ""}${panning && !tool ? " panning" : ""}`}
       role="application"
       aria-label="Single-line diagram"
       onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
@@ -370,8 +385,8 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
             finish("bus", { position: { x: Math.round(at.x - 90), y: Math.round(at.y - 32) } });
           } else if (!tool) select(null);
         }}
-        nodesDraggable={mode === "build" && !tool}
-        nodesConnectable={mode === "build" && !tool}
+        nodesDraggable={mode === "build" && !tool && !panning}
+        nodesConnectable={mode === "build" && !tool && !panning}
         deleteKeyCode={null}
         fitView
         fitViewOptions={FIT}
@@ -383,26 +398,33 @@ export function SldCanvas({ onPlace, toolLabel }: { onPlace: (kind: ElementKind,
         connectionRadius={24}
         proOptions={PRO}
       >
-        {mode === "build" && <Background variant={BackgroundVariant.Lines} gap={20} color="var(--grid)" bgColor="transparent" />}
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.3} color="var(--grid)" bgColor="transparent" />
         <ViewportPortal>
           <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} />
         </ViewportPortal>
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>
       <div className="canvas-tags">
+        <span className="canvas-title">SLD canvas / {grid.name || grid.id}</span>
         {tool ? <span className="canvas-tag tool" role="status">{toolHint(tool, firstBus, toolLabel)}</span>
-          : notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
+          : mode !== "build" && <button type="button" className="canvas-tag" onClick={onEdit}>{{ lf: "Load flow", sc: "Short circuit", arc: "Arc flash" }[mode as "lf"]} results · Back to editing</button>}
+        {!tool && notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
       </div>
-      {!nodes.length && !tool && <div className="canvas-empty"><b>Empty drawing</b><span>Pick Busbar in the equipment list, then click here to place it.</span></div>}
-      <div className="canvas-legend">
-        {levels.map(([kind, text]) => <span key={kind}><i className={kind} />{text}</span>)}
-        {mode === "lf" && notes.solved && <span><i className="act" />Power flow</span>}
-        {mode === "sc" && notes.solved && <span><i className="bad" />Fault current path</span>}
+      {!nodes.length && !tool && <div className="canvas-empty"><b>Empty drawing</b><span>Pick Busbar in the ribbon, then click here to place it.</span></div>}
+      <div className="canvas-foot">
+        <div className="canvas-legend">
+          {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}
+          <span className="chip">Normal</span><span className="chip amber">Warning</span><span className="chip red">Critical</span>
+          {mode === "lf" && notes.solved && <span className="chip">Power flow</span>}
+          {mode === "sc" && notes.solved && <span className="chip red">Fault current path</span>}
+        </div>
+        <p>{levels.map(([, text]) => text).join(" · ")}{levels.length ? " · " : ""}{problems}</p>
       </div>
       <div className="canvas-zoom">
-        <button type="button" aria-label="Zoom out" onClick={() => { framed.current = true; void view.zoomOut(); }}>−</button>
-        <button type="button" onClick={() => { framed.current = false; void view.fitView(FIT); }}>Fit</button>
         <button type="button" aria-label="Zoom in" onClick={() => { framed.current = true; void view.zoomIn(); }}>+</button>
+        <button type="button" aria-label="Zoom out" onClick={() => { framed.current = true; void view.zoomOut(); }}>−</button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button type="button" aria-label="Fit drawing" title="Fit drawing" onClick={() => { framed.current = false; void view.fitView(FIT); }}><Icon name="fit" size={14} /></button>
       </div>
     </div>
   );
@@ -412,7 +434,8 @@ const NO_EDGES: never[] = [];
 const SNAP: [number, number] = [2, 2];
 const PRO = { hideAttribution: true };
 // Room on the right for the labels, which are drawn outside the node boxes.
-const FIT = { padding: { top: "40px", bottom: "56px", left: "56px", right: "150px" }, maxZoom: 1.5 } as const;
+const FIT_STUDY = { padding: { top: "28px", bottom: "56px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
+const FIT_EDIT = { padding: { top: "44px", bottom: "84px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
 
 const distance = (bar: { x1: number; x2: number; y: number }, at: { x: number; y: number }) =>
   Math.hypot(Math.max(bar.x1 - at.x, 0, at.x - bar.x2), bar.y - at.y);

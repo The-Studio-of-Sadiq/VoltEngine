@@ -83,6 +83,11 @@ import { modelKey } from "../model/modelKey";
 import { placeElement, type Placement } from "../model/place";
 import { useEditor, type ArcRow, type Mode } from "../store";
 
+/** Ribbon on screen. "home", "standards" and the like only change the ribbon, not the view. */
+export type NavId = "home" | "sld" | "studies" | "sc" | "standards" | "annotations" | "reports" | "benchmarks";
+/** Full-page views from the tabs over the drawing. */
+export type PageId = "overview" | "lf" | "sc" | "bom" | "data" | "log";
+const pageMode = (page: PageId): Mode => (page === "lf" || page === "sc" ? page : "build");
 export type DrawerId = "project" | "packs" | "outputs" | "ai" | "script" | "mcp";
 import {
   type AnalysisResult,
@@ -199,6 +204,11 @@ export function useController() {
   const [studyId, setStudyId] = useState<StudyActionId>("run_contingency");
   /** Tool panel open over the right side: project files, packs, reports and so on. */
   const [drawer, setDrawer] = useState<DrawerId | null>(null);
+  const [nav, setNav] = useState<NavId>("sld");
+  const [openPage, setOpenPage] = useState<PageId | null>(null);
+  // A study started from another page is shown on the drawing.
+  const page = openPage && pageMode(openPage) === mode ? openPage : null;
+  const [panning, setPanning] = useState(false);
   /** Why the last run failed, shown where its results would be. */
   const [runError, setRunError] = useState<string | null>(null);
   /** Fault currents the coordination check used, by busbar, and the model they belong to. */
@@ -1706,23 +1716,32 @@ export function useController() {
     else void runStudy("load-flow");
   }, [busy, mode, runAnalysis, runStudy, runTcc, studyId, tccBusy]);
 
+  useEffect(() => {
+    setNav(mode === "build" || mode === "lf" ? "sld" : mode === "sc" ? "sc" : "studies");
+  }, [mode]);
+
   /** Open a view; a study that has never been run is run straight away. */
   const waitingMode = useRef<Mode | null>(null);
   const enterMode = useCallback((target: Mode) => {
     setMode(target);
+    setOpenPage(null);
     setActiveTab("Results");
     setRunError(null);
     const solved = target === "lf" ? overlays.load_flow : target === "sc" ? overlays.short_circuit : target === "arc" ? overlays.arc_flash : true;
-    // Opened before the solver has started: run once it is ready.
-    waitingMode.current = !solved && solverStatus !== "ready" ? target : null;
-    if (!solved && solverStatus === "ready") runMode(target);
-  }, [overlays, runMode, setMode, solverStatus]);
+    // Opened before the solver has started, or while another study runs: run once it is free.
+    const free = solverStatus === "ready" && !busy && !tccBusy;
+    waitingMode.current = !solved && !free ? target : null;
+    if (!solved && free) runMode(target);
+  }, [busy, overlays, runMode, setMode, solverStatus, tccBusy]);
+  const showPage = useCallback((target: PageId) => { enterMode(pageMode(target)); setOpenPage(target); }, [enterMode]);
+  /** The drawing, with the results of the study on screen if there is one. */
+  const showDiagram = useCallback(() => setOpenPage(null), []);
   useEffect(() => {
     const target = waitingMode.current;
-    if (solverStatus !== "ready" || !target) return;
+    if (solverStatus !== "ready" || busy || tccBusy || !target) return;
     waitingMode.current = null;
     if (target === mode) runMode(target);
-  }, [mode, runMode, solverStatus]);
+  }, [busy, mode, runMode, solverStatus, tccBusy]);
 
   // Nothing solved for one document may show up in another.
   useEffect(() => {
@@ -1985,6 +2004,13 @@ export function useController() {
     setStudyId,
     drawer,
     setDrawer,
+    nav,
+    setNav,
+    page,
+    showPage,
+    showDiagram,
+    panning,
+    setPanning,
     runError,
     notice,
     setNotice,

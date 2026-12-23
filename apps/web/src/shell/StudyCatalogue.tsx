@@ -17,13 +17,13 @@ const GROUPS: Array<[string, Entry[]]> = [
 export const CATALOGUED = GROUPS.flatMap(([, entries]) => entries.filter((entry): entry is StudyActionId => typeof entry === "string"));
 
 export function StudyCatalogue() {
-  const { enterMode, lang, setStudyId, studyId } = useApp();
+  const { enterMode, lang, setStudyId, showPage, studyId } = useApp();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const groups = GROUPS.map(([title, entries]) => ({
     title,
     rows: entries.map((entry) => {
-      if (typeof entry !== "string") return { id: entry.mode as string, label: entry.label, description: entry.description, open: () => enterMode(entry.mode) };
+      if (typeof entry !== "string") return { id: entry.mode as string, label: entry.label, description: entry.description, open: () => (entry.mode === "lf" || entry.mode === "sc" ? showPage(entry.mode) : enterMode(entry.mode)) };
       const study = STUDY_ACTIONS.find((item) => item.id === entry)!;
       return { id: entry as string, label: studyLabel(entry, study.label, lang), description: study.description, open: () => (entry === "arc_flash" ? enterMode("arc") : setStudyId(entry)) };
     }).filter((row) => `${row.label} ${row.description}`.toLowerCase().includes(needle)),

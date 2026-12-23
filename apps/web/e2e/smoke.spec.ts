@@ -26,9 +26,27 @@ async function menu(page: Page, name: string, item: string): Promise<void> {
   await page.locator(".app-menu[open] .menu-dropdown button", { hasText: item }).first().click();
 }
 
+/** Pick a tool from one of the ribbons. */
+async function ribbon(page: Page, nav: string, tool: string): Promise<void> {
+  await page.locator(`.main-nav [data-nav="${nav}"]`).click();
+  await page.locator(".ribbon .tool", { hasText: tool }).first().click();
+}
+
+/** Coordination, arc flash and all studies sit on the Studies ribbon. */
+async function openStudy(page: Page, mode: "tcc" | "arc" | "all"): Promise<void> {
+  await page.locator('.main-nav [data-nav="studies"]').click();
+  await page.locator(`.mode-tab[data-mode="${mode}"]`).click();
+}
+
+/** Open a step of the project tree so its equipment is listed. */
+async function openStep(page: Page, label: string): Promise<void> {
+  const step = page.locator(".step-row", { hasText: label });
+  if ((await step.getAttribute("aria-expanded")) !== "true") await step.click();
+}
+
 /** Open "All studies", pick one, and run it. */
 async function runStudyFromList(page: Page, id: string): Promise<void> {
-  await page.locator('.mode-tab[data-mode="all"]').click();
+  await openStudy(page, "all");
   await page.locator(`.study-row[data-study="${id}"]`).click();
   await page.locator(".primary-button").click();
 }
@@ -85,7 +103,7 @@ test("select, drag, delete and undo an element (P0 regression)", async ({ page }
 
 test("notes: add, edit inline, and keep the UI mounted", async ({ page }) => {
   await gotoApp(page);
-  await page.getByRole("button", { name: "Add note" }).last().click();
+  await ribbon(page, "annotations", "Add Note");
   await expect(page.locator(".annotation-node")).toHaveCount(1);
   await page.locator(".annotation-node").dblclick();
   const editor = page.locator(".annotation-node textarea");
@@ -105,12 +123,14 @@ test("load flow runs to convergence and marks the document unsaved (P3 regressio
   await expect(page.locator(".statusbar")).toContainText("Unsaved changes");
 });
 
-test("example network opens from the File menu (P1 regression path)", async ({ page }) => {
+test("example network opens from the Benchmarks ribbon (P1 regression path)", async ({ page }) => {
   await gotoApp(page);
-  await menu(page, "File", "ieee9");
-  await expect(page.locator(".titlebar-file")).toContainText("ieee9", { timeout: 30_000 });
+  await ribbon(page, "benchmarks", "IEEE 9");
+  await expect(page.locator(".view-tab.file")).toContainText("ieee9", { timeout: 30_000 });
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
   // It arrives with every busbar on nearly the same spot, so it must be laid out.
+  // Only nodes in view are mounted, so wait for the drawing to be framed.
+  await expect(page.locator(".react-flow__node:has(.sld-bus)")).toHaveCount(9);
   const boxes = await page.locator(".react-flow__node:has(.sld-bus)").evaluateAll((nodes) => nodes.map((node) => { const { x, y } = node.getBoundingClientRect(); return [x, y]; }));
   expect(boxes).toHaveLength(9);
   const overlapping = boxes.filter(([x, y], i) => boxes.some(([u, v], j) => j !== i && Math.hypot(x - u, y - v) < 15));
@@ -119,8 +139,8 @@ test("example network opens from the File menu (P1 regression path)", async ({ p
 
 test("coordination: devices from breakers, too close, find settings, drag a curve, undo", async ({ page }) => {
   await gotoApp(page);
-  await expect(page.locator(".statusbar")).toContainText("Solver ready", { timeout: 60_000 });
-  await page.locator('.mode-tab[data-mode="tcc"]').click();
+  await expect(page.locator(".solver-chip")).toContainText("Solver ready", { timeout: 60_000 });
+  await openStudy(page, "tcc");
   await page.getByRole("button", { name: "Create from breakers" }).click();
   await expect(page.locator(".relay-row")).toHaveCount(2);
   await expect(page.locator(".tcc-curve")).toHaveCount(2);
@@ -146,7 +166,7 @@ test("coordination: devices from breakers, too close, find settings, drag a curv
 
 test("coordination: add devices and a pair by hand", async ({ page }) => {
   await gotoApp(page);
-  await page.locator('.mode-tab[data-mode="tcc"]').click();
+  await openStudy(page, "tcc");
   await page.getByRole("button", { name: "Add device" }).click();
   const form = page.locator(".device-form");
   // Downstream (fast, sensitive) then upstream (slow, secure).
@@ -167,6 +187,7 @@ test("results stay visible but marked out of date after an edit, and F5 clears t
   await gotoApp(page);
   await page.locator(".primary-button").click();
   await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await openStep(page, "Loads & PV");
   await page.locator('.tree-row[data-id="load-main"]').click();
   const power = page.locator(".right-panel").getByLabel(/Active power/).first();
   await power.fill("0.9");
@@ -182,6 +203,8 @@ test("results stay visible but marked out of date after an edit, and F5 clears t
 
 test("F5 in the data sheet saves the cell, then solves with it", async ({ page }) => {
   await gotoApp(page);
+  await openStep(page, "Loads & PV");
+  await page.locator('.view-tab[data-view="data"]').click();
   const cell = page.getByLabel("Active, MW, Factory Load");
   await cell.fill("0.5");
   await cell.press("F5");
@@ -192,7 +215,7 @@ test("F5 in the data sheet saves the cell, then solves with it", async ({ page }
 
 test("an answer that arrives after switching tabs is not shown in the other tab", async ({ page }) => {
   await gotoApp(page);
-  await expect(page.locator(".statusbar")).toContainText("Solver ready", { timeout: 60_000 });
+  await expect(page.locator(".solver-chip")).toContainText("Solver ready", { timeout: 60_000 });
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/studies/load-flow", async (route) => { await held; await route.continue(); });
@@ -220,9 +243,10 @@ test("a load is connected to the busbar that was clicked, and Escape cancels pla
 
 test("selection follows between drawing, list and table", async ({ page }) => {
   await gotoApp(page);
-  await page.locator('.mode-tab[data-mode="lf"]').click();
+  await page.locator('.view-tab[data-view="lf"]').click();
   await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
-  await page.locator('.dock tr[data-id="tr-1"]').click();
+  await page.locator('.page tr[data-id="tr-1"]').click();
+  await page.getByRole("button", { name: "Back to diagram" }).click();
   await expect(page.locator('.tree-row.on[data-id="tr-1"]')).toBeVisible();
   await expect(page.locator(".selected-card")).toContainText("TR-1");
   await page.locator('.sld-switch[data-element="cb-mcc"]').click();
@@ -239,7 +263,7 @@ test("auto-size cables: factory feeder passes all criteria", async ({ page }) =>
 
 test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
   await gotoApp(page);
-  await menu(page, "Tools", "Costing");
+  await menu(page, "View", "Costing");
   await page.locator("#sec-outputs select").first().selectOption("GBP");
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#sec-outputs button", { hasText: "BOM (XLSX)" }).click();
@@ -250,7 +274,7 @@ test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
 
 test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
   await gotoApp(page);
-  await page.locator('.mode-tab[data-mode="arc"]').click();
+  await openStudy(page, "arc");
   await page.locator(".primary-button").click();
   await expect(page.locator(".study-status")).toContainText("IEEE 1584-2018. Highest at", { timeout: 60_000 });
   await expect(page.locator(".arc-table")).toContainText("PPE category");
@@ -265,14 +289,15 @@ test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
 test("SLD export downloads SVG", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await menu(page, "Export", "Drawing (SVG)");
+  await ribbon(page, "reports", "SVG");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-sld.svg");
 });
 
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
-  await page.locator(".theme-button").click();
+  await page.locator(".settings-menu > summary").click();
+  await page.locator(".settings-menu button", { hasText: "Dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const stored = await page.evaluate(() => window.localStorage.getItem("voltengine-theme"));
   expect(stored).toBe("dark");
@@ -308,11 +333,12 @@ test("short-circuit study runs via F6 and reports converged", async ({ page }) =
 
 test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => {
   await gotoApp(page);
-  await menu(page, "Tools", "Standards");
+  await menu(page, "View", "Standards");
   await page.locator(".pack-row", { hasText: "ANSI US (60 Hz)" }).click();
   await page.getByRole("button", { name: "Close panel" }).click();
   await page.keyboard.press("F6");
   await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+  await page.locator('.view-tab[data-view="sc"]').click();
   await expect(page.locator(".ansi-duty-wrap")).toContainText("ANSI C37.010 duty");
   await expect(page.locator(".ansi-duty-wrap table tbody tr").first()).toBeVisible();
   await expect(page.locator(".titlebar")).toBeVisible();
@@ -320,7 +346,7 @@ test("ANSI pack short-circuit shows the C37.010 duty view", async ({ page }) => 
 
 test("ANDES runtime panel shows status and install controls", async ({ page }) => {
   await gotoApp(page);
-  await page.locator('.mode-tab[data-mode="all"]').click();
+  await openStudy(page, "all");
   await page.locator('.study-row[data-study="dynamics_andes"]').click();
   const panel = page.locator(".andes-runtime-panel");
   await panel.scrollIntoViewIfNeeded();
@@ -332,8 +358,8 @@ test("ANDES runtime panel shows status and install controls", async ({ page }) =
 
 test("transient stability plots render for a dynamics run", async ({ page }) => {
   await gotoApp(page);
-  await menu(page, "File", "ieee9");
-  await expect(page.locator(".titlebar-file")).toContainText("ieee9", { timeout: 30_000 });
+  await ribbon(page, "benchmarks", "IEEE 9");
+  await expect(page.locator(".view-tab.file")).toContainText("ieee9", { timeout: 30_000 });
   await runStudyFromList(page, "run_dynamics");
   await expect(page.locator(".dyn-plots")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(".dyn-plot figcaption").first()).toContainText("Rotor angle");
@@ -344,7 +370,7 @@ test("transient stability plots render for a dynamics run", async ({ page }) => 
 test("SLD PDF export downloads a PDF", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await menu(page, "Export", "Drawing (PDF)");
+  await ribbon(page, "reports", "PDF");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-sld.pdf");
 });
@@ -352,7 +378,7 @@ test("SLD PDF export downloads a PDF", async ({ page }) => {
 test("PSS/E RAW export downloads voltengine.raw", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await menu(page, "Export", "PSS/E RAW");
+  await ribbon(page, "reports", "PSS/E RAW");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine.raw");
 });
@@ -360,14 +386,14 @@ test("PSS/E RAW export downloads voltengine.raw", async ({ page }) => {
 test("DOCX report export downloads voltengine-report.docx", async ({ page }) => {
   await gotoApp(page);
   const downloadPromise = page.waitForEvent("download");
-  await menu(page, "Export", "DOCX");
+  await ribbon(page, "reports", "Report DOCX");
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-report.docx");
 });
 
 test("pack rate editor enables Update rate once pack dir and item id are set", async ({ page }) => {
   await gotoApp(page);
-  await menu(page, "Tools", "Costing");
+  await menu(page, "View", "Costing");
   const outputs = page.locator("#sec-outputs");
   await outputs.getByLabel(/Pack dir/).fill("standards/packs/pack-iec-global");
   await outputs.getByLabel(/Rate item id/).fill("cable-240mm2");
@@ -388,6 +414,76 @@ test("new studies are listed and IEEE 519 / OpenDSS / ANDES run", async ({ page 
   // early-exit message deterministically instead of integrating a TDS.
   await expect(page.locator(".analysis-wrap")).toContainText("ANDES stability:", { timeout: 60_000 });
   await expect(page.locator(".titlebar")).toBeVisible();
+});
+
+test("every main tab opens its ribbon, and the Data view and back keep the drawing", async ({ page }) => {
+  await gotoApp(page);
+  for (const nav of ["home", "studies", "sc", "standards", "annotations", "reports", "benchmarks", "sld"]) {
+    await page.locator(`.main-nav [data-nav="${nav}"]`).click();
+    await expect(page.locator(`.main-nav [data-nav="${nav}"]`)).toHaveAttribute("aria-current", "page");
+    expect(await page.locator(".ribbon .tool").count()).toBeGreaterThan(0);
+  }
+  await page.locator('.view-tab[data-view="lf"]').click();
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  // From a study straight to the data sheet, then a ribbon tool must bring the drawing back.
+  await page.locator('.view-tab[data-view="data"]').click();
+  await expect(page.locator(".sheet-tabs")).toBeVisible();
+  await expect(page.locator(".canvas-wrap")).toHaveCount(0);
+  await page.locator('.palette-item[data-kind="load"]').click();
+  await expect(page.locator(".canvas-tag.tool")).toBeVisible();
+});
+
+test("overview and bill of materials pages show the real model, and an edit updates the cost", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.view-tab[data-view="overview"]').click();
+  await expect(page.locator(".figure").first()).toContainText("3");
+  await expect(page.locator(".page")).toContainText("11 kV Busbar, 0.4 kV Main Busbar, MCC-1");
+  await expect(page.locator(".right-panel")).toHaveCount(0);
+
+  await page.locator('.view-tab[data-view="bom"]').click();
+  const total = page.locator(".bom-table tfoot td").last();
+  await expect(total).toHaveText("66,540", { timeout: 60_000 });
+  await expect(page.locator(".bom-table")).toContainText("Not priced");
+
+  await page.locator('.view-tab[data-view="data"]').click();
+  await page.locator(".sheet-tabs button", { hasText: "Cables and lines" }).click();
+  const length = page.getByLabel(/^Length, km/).first();
+  await length.fill("0.04");
+  await length.press("Enter");
+  await page.locator('.view-tab[data-view="bom"]').click();
+  await expect(total).toHaveText("54,700", { timeout: 60_000 });
+
+  // A study started from a page shows its results on the drawing.
+  await page.keyboard.press("F6");
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+  await expect(page.locator(".canvas-wrap")).toBeVisible();
+});
+
+test("study pages follow the selected bus and lead back to the results on the diagram", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator('.view-tab[data-view="lf"]').click();
+  await expect(page.locator(".study-status")).toContainText("converged", { timeout: 60_000 });
+  await page.locator('.page tr[data-id="bus-mcc"]').click();
+  await expect(page.locator(".figure").first()).toContainText("MCC-1");
+  await expect(page.locator(".figure").nth(2)).toContainText("Normal");
+  await page.getByRole("button", { name: "Back to diagram" }).click();
+  await expect(page.locator(".canvas-wrap .sld-value").first()).toBeVisible();
+  await page.getByRole("button", { name: /Back to editing/ }).click();
+  await expect(page.locator(".canvas-wrap .sld-value")).toHaveCount(0);
+});
+
+test("Pan stops equipment from being dragged", async ({ page }) => {
+  await gotoApp(page);
+  await ribbon(page, "sld", "Pan");
+  const node = page.locator('.react-flow__node[data-id="load-main"]');
+  const before = await node.getAttribute("style");
+  const box = (await node.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 8 });
+  await page.mouse.up();
+  expect(await node.getAttribute("style")).toBe(before);
+  await expect(page.locator(".statusbar")).toContainText("Saved");
 });
 
 // ============================================================================
@@ -431,7 +527,7 @@ test("advanced studies sweep", async ({ page }) => {
   ];
 
   // Excluded studies must still be listed.
-  await page.locator('.mode-tab[data-mode="all"]').click();
+  await openStudy(page, "all");
   for (const study of excludedStudies) {
     await expect(page.locator(`.study-row[data-study="${study.id}"]`)).toContainText(study.label);
   }
@@ -454,7 +550,7 @@ test("Dashboard button opens compliance dashboard with PASS/WARNING/FAIL counts"
   await gotoApp(page);
 
   // Click Dashboard in Outputs section (does NOT trigger a download; only populates Studies tab)
-  await menu(page, "Tools", "Costing");
+  await menu(page, "View", "Costing");
   await page.locator("#sec-outputs button", { hasText: "Dashboard" }).click();
 
   // Verify Studies tab shows "Compliance dashboard" title
@@ -472,7 +568,7 @@ test("Compliance report HTML export downloads compliance-report.html", async ({ 
   await gotoApp(page);
 
   const downloadPromise = page.waitForEvent("download");
-  await menu(page, "Tools", "Costing");
+  await menu(page, "View", "Costing");
   await page.locator("#sec-outputs button", { hasText: "Report (HTML)" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("compliance-report.html");

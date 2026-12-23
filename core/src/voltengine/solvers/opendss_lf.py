@@ -92,7 +92,7 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         hv_conn, lv_conn = _conn_pair(tr.vector_group)
         x1 = math.sqrt(max(float(tr.vk_percent) ** 2 - float(tr.vkr_percent) ** 2, 0.0))
         tap_hv, tap_lv = 1.0, 1.0
-        step = int(tr.tap_pos or 0) * float(tr.tap_step_percent or 0.0) / 100.0
+        step = (int(tr.tap_pos or 0) - int(tr.tap_neutral or 0)) * float(tr.tap_step_percent or 0.0) / 100.0
         if (tr.tap_side or "hv") == "lv":
             tap_lv = 1.0 + step
         else:

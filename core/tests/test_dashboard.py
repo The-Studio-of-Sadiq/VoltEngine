@@ -287,7 +287,8 @@ def test_overloaded_iec_fails_voltage_and_thermal():
     assert by_id["load_flow.thermal"]["status"] == "fail"
     assert by_id["load_flow.voltage_drop"]["status"] == "warning"
     assert by_id["model.topology"]["status"] == "fail"
+    assert by_id["load_flow.breaker_loading"]["status"] == "fail"
     assert dashboard["counts"] == {
-        "pass": 1, "fail": 3, "warning": 2, "not_evaluated": 3, "total": 9,
+        "pass": 1, "fail": 4, "warning": 2, "not_evaluated": 3, "total": 10,
     }
     assert dashboard["counts"]["total"] == len(dashboard["checks"])

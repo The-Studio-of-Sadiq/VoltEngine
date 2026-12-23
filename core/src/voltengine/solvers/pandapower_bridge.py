@@ -278,6 +278,17 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
                 gen_kwargs["power_station_trafo"] = ref[1]
         if "pg_percent" in generator.tags:
             gen_kwargs["pg_percent"] = float(generator.tags["pg_percent"])
+        vn_kv = float(generator.vn_kv) if generator.vn_kv is not None else bus_vn[generator.bus]
+        rdss_ohm = generator.rdss_ohm
+        if rdss_ohm is None and generator.xdss_pu is not None:
+            xdss_ohm = float(generator.xdss_pu) * (vn_kv ** 2) / float(generator.sn_mva)
+            if vn_kv <= 1.0:
+                k = 0.15
+            elif generator.sn_mva < 100.0:
+                k = 0.07
+            else:
+                k = 0.05
+            rdss_ohm = k * xdss_ohm
         index = pp.create_gen(
             net,
             bus=ids.pp_ref(generator.bus),
@@ -289,9 +300,9 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
             name=generator.name,
             in_service=generator.in_service,
             slack=generator.slack,
-            vn_kv=generator.vn_kv,
+            vn_kv=vn_kv,
             xdss_pu=generator.xdss_pu,
-            rdss_ohm=generator.rdss_ohm,
+            rdss_ohm=rdss_ohm,
             cos_phi=generator.cos_phi,
             **gen_kwargs,
         )

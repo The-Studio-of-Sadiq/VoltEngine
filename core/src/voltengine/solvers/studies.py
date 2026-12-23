@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 import pandapower as pp
@@ -12,9 +13,20 @@ from voltengine.cgm.models import (
     BusResult,
     ShortCircuitBusResult,
     StudyResults,
+    Violation,
     VoltGrid,
 )
 from voltengine.solvers.pandapower_bridge import to_pandapower
+
+
+def _finite_or_none(value) -> float | None:
+    if value is None:
+        return None
+    try:
+        val = float(value)
+    except (TypeError, ValueError):
+        return None
+    return val if math.isfinite(val) else None
 
 
 def _isolated_buses(grid: VoltGrid) -> list[str]:
@@ -59,8 +71,10 @@ def _missing_zero_sequence(grid: VoltGrid) -> list[str]:
 
     IEC 60909 single-phase-to-earth faults need zero-sequence data for every
     in-service source (x0x_max, r0x0_max), line (r0_ohm_per_km, x0_ohm_per_km,
-    c0_nf_per_km) and transformer (vk0_percent, vkr0_percent). Returns one
-    message fragment per incomplete element, empty when nothing is missing.
+    c0_nf_per_km), 2-winding transformer (vk0_percent, vkr0_percent) and
+    3-winding transformer (vk0_hv_percent, vk0_mv_percent, vk0_lv_percent,
+    vkr0_hv_percent, vkr0_mv_percent, vkr0_lv_percent). Returns one message
+    fragment per incomplete element, empty when nothing is missing.
     """
     missing: list[str] = []
     for source in grid.external_grids:
@@ -85,6 +99,23 @@ def _missing_zero_sequence(grid: VoltGrid) -> list[str]:
         fields = [name for name in ("vk0_percent", "vkr0_percent") if getattr(trafo, name) is None]
         if fields:
             missing.append(f"transformer {trafo.id}: {', '.join(fields)}")
+    for t3 in grid.transformers3w:
+        if not t3.in_service:
+            continue
+        fields = [
+            name
+            for name in (
+                "vk0_hv_percent",
+                "vk0_mv_percent",
+                "vk0_lv_percent",
+                "vkr0_hv_percent",
+                "vkr0_mv_percent",
+                "vkr0_lv_percent",
+            )
+            if getattr(t3, name) is None
+        ]
+        if fields:
+            missing.append(f"transformer3w {t3.id}: {', '.join(fields)}")
     return missing
 
 
@@ -155,6 +186,42 @@ def run_load_flow(
         from voltengine.checks.rules import evaluate_load_flow
 
         results.violations = evaluate_load_flow(grid, results, rules)
+    if not enforce_q_lims and results.converged:
+        for gen in grid.generators:
+            if not gen.in_service:
+                continue
+            idx = ids.pp_ref(gen.id)
+            if idx not in net.res_gen.index:
+                continue
+            q = float(net.res_gen.loc[idx, "q_mvar"])
+            if gen.max_q_mvar is not None and q > gen.max_q_mvar + 1e-6:
+                results.violations.append(
+                    Violation(
+                        rule="load_flow.generator_q_limit",
+                        element=gen.id,
+                        severity="warning",
+                        value=q,
+                        limit=float(gen.max_q_mvar),
+                        message=(
+                            f"Generator needs {q:.3f} Mvar to hold its voltage, above its limit of "
+                            f"{gen.max_q_mvar:.3f} Mvar. The study did not enforce the limit."
+                        ),
+                    )
+                )
+            elif gen.min_q_mvar is not None and q < gen.min_q_mvar - 1e-6:
+                results.violations.append(
+                    Violation(
+                        rule="load_flow.generator_q_limit",
+                        element=gen.id,
+                        severity="warning",
+                        value=q,
+                        limit=float(gen.min_q_mvar),
+                        message=(
+                            f"Generator needs {q:.3f} Mvar to hold its voltage, below its limit of "
+                            f"{gen.min_q_mvar:.3f} Mvar. The study did not enforce the limit."
+                        ),
+                    )
+                )
     if write_back:
         grid.results["load_flow"] = results
     return results
@@ -217,6 +284,13 @@ def run_short_circuit(
         )
     else:
         missing_z0 = _missing_zero_sequence(grid) if fault == "1ph" else []
+        missing_gens: list[str] = []
+        for gen in grid.generators:
+            if not gen.in_service:
+                continue
+            gen_fields = [name for name in ("xdss_pu", "cos_phi") if getattr(gen, name) is None]
+            if gen_fields:
+                missing_gens.append(f"generator {gen.id}: {', '.join(gen_fields)}")
         if fault == "1ph":
             earthed = [g.id for g in grid.generators if g.in_service and g.neutral_earthing != "isolated"]
             if earthed:
@@ -229,7 +303,13 @@ def run_short_circuit(
                 "1ph short-circuit calculation requires zero-sequence data that is not specified: "
                 + "; ".join(missing_z0)
             )
-        else:
+        if missing_gens:
+            results.messages.append(
+                "Short-circuit calculation needs data that is not specified: "
+                + "; ".join(missing_gens)
+                + "."
+            )
+        if not missing_z0 and not missing_gens:
             try:
                 sc.calc_sc(
                     net,
@@ -247,9 +327,33 @@ def run_short_circuit(
                     row = net.res_bus_sc.loc[index]
                     results.short_circuit[bus.id] = ShortCircuitBusResult(
                         ikss_ka=row.ikss_ka,
-                        ip_ka=row.ip_ka,
-                        ith_ka=row.ith_ka,
-                        skss_mw=row.get("skss_mw"),
+                        ip_ka=_finite_or_none(row.ip_ka),
+                        ith_ka=_finite_or_none(row.ith_ka),
+                        skss_mw=_finite_or_none(row.get("skss_mw")),
+                    )
+                default_r_gens = [
+                    gen.id
+                    for gen in grid.generators
+                    if gen.in_service and gen.xdss_pu is not None and gen.rdss_ohm is None
+                ]
+                if default_r_gens:
+                    results.messages.append(
+                        "Stator resistance (rdss_ohm) is not specified, so the IEC 60909 typical value was "
+                        f"used for generator(s): {', '.join(default_r_gens)}."
+                    )
+                in_service_buses = {bus.id for bus in grid.buses if bus.in_service}
+                has_making_cb = any(
+                    sw.kind == "CB"
+                    and sw.bus in in_service_buses
+                    and sw.rated_making_ka is not None
+                    for sw in grid.switches
+                )
+                if has_making_cb and any(
+                    res.ip_ka is None for res in results.short_circuit.values()
+                ):
+                    results.messages.append(
+                        "Breaker making duty was not checked: peak current is not calculated "
+                        f"for {fault} faults."
                     )
             except Exception as exc:
                 results.messages.append(f"Short-circuit calculation failed: {exc}")

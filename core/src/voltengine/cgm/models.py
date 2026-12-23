@@ -14,11 +14,22 @@ Rules of the contract (v1.1 is strictly additive over v1.0):
 
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal
+import re
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
 
 SCHEMA_VERSION = "1.1"
+
+
+def _parse_vector_group_clock(vector_group: str) -> int | None:
+    """Return the trailing IEC clock number (0-11) from a vector group, or None."""
+    match = re.search(r"[A-Za-z]\s*(\d+)\s*$", vector_group)
+    if not match:
+        return None
+    clock = int(match.group(1))
+    return clock if 0 <= clock <= 11 else None
+
 
 Id = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]+$")]
 Positive = Annotated[float, Field(gt=0)]
@@ -144,6 +155,17 @@ class Transformer2W(_Element):
     tap_step_percent: NonNeg = 0.0
     parallel: Annotated[int, Field(ge=1)] = 1
     layout: NodeLayout = Field(default_factory=NodeLayout)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _derive_shift_from_vector_group(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "shift_degree" not in data and "vector_group" in data:
+            vg = data.get("vector_group")
+            if isinstance(vg, str):
+                clock = _parse_vector_group_clock(vg)
+                if clock is not None:
+                    return {**data, "shift_degree": float(clock * 30)}
+        return data
 
 
 class Transformer3W(_Element):

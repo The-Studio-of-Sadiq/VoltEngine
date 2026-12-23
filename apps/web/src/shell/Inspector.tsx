@@ -113,7 +113,7 @@ function RelaySettings() {
 }
 
 function ElementSettings() {
-  const { busChoices, grid, mode, properties, removeSelected, rotateSelected, selected, setEditorId, updateGrid } = useApp();
+  const { busChoices, grid, mode, properties, removeSelected, rotateSelected, selected, setEditorId, setLineEditorId, updateGrid } = useApp();
   if (!selected) return null;
   const { kind, element } = selected;
   const save = (key: string) => (value: string) => updateGrid((model) => updateProperty(model, kind, element.id, key, value));
@@ -132,6 +132,7 @@ function ElementSettings() {
     <Reading id={element.id} kind={kind} />
     <Summary id={element.id} kind={kind} />
     {kind === "transformer" && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => setEditorId(element.id)}>Open editor</button></div>}
+    {kind === "line" && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => setLineEditorId(element.id)}>Open editor</button></div>}
     <div className="panel-head">{KIND[kind]} Configuration</div>
     {main.map(field)}
     {kind === "generator" && <GeneratorNote generator={element as Generator} />}

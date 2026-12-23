@@ -137,6 +137,7 @@ export function useController() {
   const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Log">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
   const [editorId, setEditorId] = useState<string | null>(null);
+  const [lineEditorId, setLineEditorId] = useState<string | null>(null);
   const [packInfos, setPackInfos] = useState<PackInfo[]>(FALLBACK_PACKS);
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
@@ -1933,6 +1934,8 @@ export function useController() {
     setCommandOpen,
     editorId,
     setEditorId,
+    lineEditorId,
+    setLineEditorId,
     packInfos,
     packsFromSolver,
     gitStatus,

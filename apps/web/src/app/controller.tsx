@@ -136,8 +136,9 @@ export function useController() {
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Log">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
-  const [editorId, setEditorId] = useState<string | null>(null);
-  const [lineEditorId, setLineEditorId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{ kind: ElementKind; id: string } | null>(null);
+  const openEditor = useCallback((kind: ElementKind, id: string) => setEditor({ kind, id }), []);
+  const closeEditor = useCallback(() => setEditor(null), []);
   const [packInfos, setPackInfos] = useState<PackInfo[]>(FALLBACK_PACKS);
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
@@ -1769,7 +1770,7 @@ export function useController() {
     setTccCurrents({ key: "", amps: {} });
     tccTried.current = "";
     setTccBusy(false);
-    setEditorId(null);
+    setEditor(null);
   }, [doc]);
 
   // Coordination needs fault currents for the model on screen; fetch them once per model.
@@ -1932,10 +1933,9 @@ export function useController() {
     setActiveTab,
     commandOpen,
     setCommandOpen,
-    editorId,
-    setEditorId,
-    lineEditorId,
-    setLineEditorId,
+    editor,
+    openEditor,
+    closeEditor,
     packInfos,
     packsFromSolver,
     gitStatus,

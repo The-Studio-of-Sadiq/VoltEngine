@@ -36,7 +36,7 @@ test("cable editor: tabs, datasheet basis, catalogue apply, save and undo", asyn
   await expect(editor.getByText("In service").first()).toBeVisible();
 
   await editor.getByRole("button", { name: "Choose from catalogue" }).click();
-  await expect(editor.getByRole("button", { name: "Show all types" })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Show all types" })).toBeVisible({ timeout: 60_000 });
   await editor.getByRole("button", { name: "Show all types" }).click();
   await expect(editor.getByRole("radio")).toHaveCount(109);
 

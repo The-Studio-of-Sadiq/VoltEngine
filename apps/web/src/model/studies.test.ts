@@ -645,3 +645,17 @@ describe("dynamicsSeries / plotSeries", () => {
     expect(plotSeries([0, 1], { only: [1] })).toBeNull();
   });
 });
+
+describe("contingency summary", () => {
+  it("names the worst outage, not the first one", () => {
+    const summary = summarizeAnalysis("run_contingency", {
+      contingencies: [
+        { element_id: "cbl-mcc", max_loading_percent: 29.27, isolated_buses: ["bus-mcc"] },
+        { element_id: "tr-1", max_loading_percent: 0, isolated_buses: ["bus-04kv", "bus-mcc"] },
+        { element_id: "pv-1", max_loading_percent: 70.2, isolated_buses: [] },
+      ],
+    });
+    expect(summary[1]).toBe("Worst post-contingency loading: 70.2% (pv-1).");
+    expect(summary[2]).toContain("3 isolated-bus");
+  });
+});

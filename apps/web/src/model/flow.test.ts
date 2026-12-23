@@ -15,7 +15,7 @@ describe("flow model conversion", () => {
     // Top-level dimensions feed the MiniMap, which ignores style-only sizing.
     expect(flow.nodes.find((item) => item.id === "bus-11kv")).toMatchObject({ width: 360, height: 64 });
     expect(flow.nodes.find((item) => item.id === "tr-1")).toMatchObject({ width: 116, height: 86 });
-    expect(flow.nodes.find((item) => item.id === "bus-11kv")?.position).toEqual({ x: 400, y: 160 });
+    expect(flow.nodes.find((item) => item.id === "bus-11kv")?.position).toEqual({ x: 280, y: 130 });
     expect(flow.edges.find((item) => item.id === "cbl-mcc")).toMatchObject({
       source: "bus-04kv",
       target: "bus-mcc",

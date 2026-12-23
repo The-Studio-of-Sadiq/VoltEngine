@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { useApp } from "../app/controller";
+import { checkPair, relayPickup, relayTime, relayTms } from "../model/coordination";
+import { fixed } from "../model/annotate";
+import { curveColour } from "./CoordinationPlot";
+import { RELAY_CURVES } from "../model/tcc";
+
+/** Devices and the pairs that must be selective with each other. */
+export function CoordinationTable() {
+  const app = useApp();
+  const { addCoordinationPair, addRelay, busChoices, coordinationPairs, grid, relays, removeCoordinationPair, removeRelay, select, selectedId, tccCurrents } = app;
+  const [adding, setAdding] = useState<"device" | "pair" | null>(null);
+  const busName = (id: string) => grid.buses?.find((bus) => bus.id === id)?.name || id;
+  const relayName = (id: string) => relays.find((relay) => relay.id === id)?.name || id;
+  const seconds = (value: number | null) => (value == null ? "No trip" : fixed(value, 3));
+  return (
+    <div className="coordination-table">
+      {relays.length > 0 && <table>
+        <thead><tr><th>Device</th><th>Protects</th><th>Curve</th><th className="r">Pickup, A</th><th className="r">Time dial</th><th className="r">Trips at its own fault, s</th><th /></tr></thead>
+        <tbody>{relays.map((relay, index) => {
+          const amps = tccCurrents.amps[relay.bus];
+          return (
+            <tr key={relay.id} className={`relay-row${selectedId === relay.id ? " on" : ""}`} onClick={() => select(relay.id)}>
+              <td><i className="swatch" style={{ background: curveColour(index) }} />{relay.name || relay.id}</td>
+              <td>{busName(relay.bus)}</td>
+              <td>{RELAY_CURVES.find((curve) => curve.id === (relay.curve ?? "iec_standard_inverse"))?.label}</td>
+              <td className="r">{relayPickup(relay)}</td><td className="r">{fixed(relayTms(relay), 2)}</td>
+              <td className="r">{amps ? seconds(relayTime(relay, amps)) : ""}</td>
+              <td className="r"><button type="button" className="mini-button" aria-label={`Remove ${relay.name || relay.id}`} onClick={(event) => { event.stopPropagation(); removeRelay(relay.id); }}>Remove</button></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>}
+      {coordinationPairs.length > 0 && <table className="pair-table">
+        <thead><tr><th>Must wait</th><th>For</th><th className="r">Upstream, s</th><th className="r">Downstream, s</th><th className="r">Margin, s</th><th className="r">Needed, s</th><th>Result</th><th /></tr></thead>
+        <tbody>{coordinationPairs.map((pair) => {
+          const check = checkPair(grid, pair, tccCurrents.amps);
+          return (
+            <tr key={pair.id} className="pair-row" onClick={() => select(pair.upstream_relay)}>
+              <td>{relayName(pair.upstream_relay)}</td><td>{relayName(pair.downstream_relay)}</td>
+              <td className="r">{check?.current ? seconds(check.upstreamTime) : ""}</td><td className="r">{check?.current ? seconds(check.downstreamTime) : ""}</td>
+              <td className="r">{check?.margin != null ? fixed(check.margin, 3) : ""}</td><td className="r">{fixed(pair.required_cti_s ?? 0.3, 2)}</td>
+              <td>{!check?.current ? "Not checked" : check.ok ? "Selective" : <span className="critical">{check.margin == null ? "One device does not trip" : "Too close"}</span>}</td>
+              <td className="r"><button type="button" className="mini-button" aria-label={`Remove pair ${pair.id}`} onClick={(event) => { event.stopPropagation(); removeCoordinationPair(pair.id); }}>Remove</button></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>}
+      <div className="table-actions">
+        <button type="button" className="toolbar-btn" aria-expanded={adding === "device"} onClick={() => setAdding(adding === "device" ? null : "device")}>Add device</button>
+        {relays.length >= 2 && <button type="button" className="toolbar-btn" aria-expanded={adding === "pair"} onClick={() => setAdding(adding === "pair" ? null : "pair")}>Add pair</button>}
+      </div>
+      {adding === "device" && <form className="inline-form device-form" onSubmit={(event) => { event.preventDefault(); addRelay(); }}>
+        <label>Protects<select value={app.relayBus || busChoices[0] || ""} onChange={(event) => app.setRelayBus(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{busName(id)}</option>)}</select></label>
+        <label>CT primary (A)<input type="number" step="any" min="1" value={app.relayCt} onChange={(event) => app.setRelayCt(event.target.value)} /></label>
+        <label>Pickup (A)<input type="number" step="any" min="1" value={app.relayPickup} onChange={(event) => app.setRelayPickup(event.target.value)} /></label>
+        <label>Curve<select value={app.relayCurve} onChange={(event) => app.setRelayCurve(event.target.value)}>{RELAY_CURVES.map((curve) => <option key={curve.id} value={curve.id}>{curve.label}</option>)}</select></label>
+        <label>Time dial<input type="number" step="any" min="0.01" value={app.relayTms} onChange={(event) => app.setRelayTms(event.target.value)} /></label>
+        <button className="toolbar-btn">Add this device</button>
+      </form>}
+      {adding === "pair" && relays.length >= 2 && <form className="inline-form pair-form" onSubmit={(event) => { event.preventDefault(); addCoordinationPair(); }}>
+        <label>Downstream<select value={app.pairDownstream || relays[0].id} onChange={(event) => app.setPairDownstream(event.target.value)}>{relays.map((relay) => <option key={relay.id} value={relay.id}>{relay.name || relay.id}</option>)}</select></label>
+        <label>Upstream<select value={app.pairUpstream || relays[relays.length - 1].id} onChange={(event) => app.setPairUpstream(event.target.value)}>{relays.map((relay) => <option key={relay.id} value={relay.id}>{relay.name || relay.id}</option>)}</select></label>
+        <label>Margin needed (s)<input type="number" step="any" min="0.05" value={app.pairCti} onChange={(event) => app.setPairCti(event.target.value)} /></label>
+        <button className="toolbar-btn">Add this pair</button>
+      </form>}
+    </div>
+  );
+}

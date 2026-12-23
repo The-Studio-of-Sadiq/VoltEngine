@@ -5,13 +5,13 @@
   "frequency_hz": 50,
   "standards_pack": {"id": "pack-iec-global", "version": "1.0.0"},
   "buses": [
-    {"id": "bus-11kv", "name": "11 kV Busbar", "vn_kv": 11.0, "layout": {"x": 400, "y": 160, "width": 360}},
-    {"id": "bus-04kv", "name": "0.4 kV Main Busbar", "vn_kv": 0.4, "layout": {"x": 400, "y": 400, "width": 420}},
-    {"id": "bus-mcc", "name": "MCC-1", "vn_kv": 0.4, "layout": {"x": 560, "y": 560, "width": 160}}
+    {"id": "bus-11kv", "name": "11 kV Busbar", "vn_kv": 11.0, "layout": {"x": 280, "y": 130, "width": 360}},
+    {"id": "bus-04kv", "name": "0.4 kV Main Busbar", "vn_kv": 0.4, "layout": {"x": 150, "y": 384, "width": 690}},
+    {"id": "bus-mcc", "name": "MCC-1", "vn_kv": 0.4, "layout": {"x": 600, "y": 556, "width": 240}}
   ],
   "external_grids": [
     {"id": "grid", "name": "11 kV Grid Infeed", "bus": "bus-11kv", "vm_pu": 1.0,
-     "s_sc_max_mva": 250, "s_sc_min_mva": 150, "rx_max": 0.1, "rx_min": 0.1, "x0x_max": 1.0, "r0x0_max": 0.1, "layout": {"x": 400, "y": 40}}
+     "s_sc_max_mva": 250, "s_sc_min_mva": 150, "rx_max": 0.1, "rx_min": 0.1, "x0x_max": 1.0, "r0x0_max": 0.1, "layout": {"x": 400, "y": 20}}
   ],
   "transformers": [
     {"id": "tr-1", "name": "TR-1 1000 kVA", "hv_bus": "bus-11kv", "lv_bus": "bus-04kv",
@@ -19,7 +19,7 @@
      "pfe_kw": 1.7, "i0_percent": 0.4, "vector_group": "Dyn11", "shift_degree": 330,
      "tap_side": "hv", "tap_neutral": 0, "tap_min": -2, "tap_max": 2, "tap_pos": 0, "tap_step_percent": 2.5,
      "catalog_ref": "tx-iec-11-0415-1000",
-     "layout": {"x": 400, "y": 280}}
+     "layout": {"x": 400, "y": 230}}
   ],
   "lines": [
     {"id": "cbl-mcc", "name": "Feeder to MCC-1", "kind": "cable", "from_bus": "bus-04kv", "to_bus": "bus-mcc",
@@ -28,13 +28,13 @@
      "parallel": 2, "catalog_ref": "cbl-iec-cu-xlpe-4c-240"}
   ],
   "loads": [
-    {"id": "load-main", "name": "Factory Load", "bus": "bus-04kv", "p_mw": 0.35, "q_mvar": 0.17, "kind": "industrial", "layout": {"x": 300, "y": 520}},
-    {"id": "load-mcc", "name": "Motors", "bus": "bus-mcc", "p_mw": 0.25, "q_mvar": 0.15, "kind": "motor", "layout": {"x": 560, "y": 660}}
+    {"id": "load-main", "name": "Factory Load", "bus": "bus-04kv", "p_mw": 0.35, "q_mvar": 0.17, "kind": "industrial", "layout": {"x": 380, "y": 492}},
+    {"id": "load-mcc", "name": "Motors", "bus": "bus-mcc", "p_mw": 0.25, "q_mvar": 0.15, "kind": "motor", "layout": {"x": 662, "y": 656}}
   ],
   "static_generators": [
     {"id": "pv-1", "name": "Rooftop PV 150 kWp", "bus": "bus-04kv", "kind": "pv", "p_mw": 0.12, "sn_mva": 0.15,
      "catalog_ref": "inv-pv-150kw",
-     "layout": {"x": 200, "y": 520}}
+     "layout": {"x": 172, "y": 492}}
   ],
   "switches": [
     {"id": "cb-tr1-lv", "name": "ACB 1600A", "kind": "CB", "bus": "bus-04kv", "element_type": "transformer", "element": "tr-1",

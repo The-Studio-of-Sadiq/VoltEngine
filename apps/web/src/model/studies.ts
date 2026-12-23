@@ -674,11 +674,13 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
     case "run_contingency": {
       const cases = Array.isArray(body.contingencies) ? body.contingencies : [];
       let worst = "";
+      let worstLoading = -Infinity;
       let isolated = 0;
       for (const c of cases) {
         const item = rec(c);
         const loading = num(item.max_loading_percent);
-        if (loading != null && (worst === "" || loading > Number(worst.split(" ")[0]))) {
+        if (loading != null && loading > worstLoading) {
+          worstLoading = loading;
           worst = `${loading.toFixed(1)}% (${String(item.element_id ?? "?")})`;
         }
         if (Array.isArray(item.isolated_buses)) isolated += item.isolated_buses.length;

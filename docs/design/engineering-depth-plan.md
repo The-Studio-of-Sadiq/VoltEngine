@@ -29,8 +29,9 @@ Last updated 2026-12-24.
 | Engine fixes that made the editors safe | Done, pull requests 6 and 7 merged |
 | Transformer editor | Done, pull request 8 merged |
 | Cable and line editor | Built by the owner, pull request 9 merged, known problems F1 to F7 |
-| A1, shared editor window | Built and tested, pull request open |
-| Everything from A2 on | Not started |
+| A1, shared editor window | Built and tested, pull request 10 merged |
+| Breaker and switch editor (A2) | Built and tested, pull request 11 open |
+| A3 to A8 | Not started |
 
 ## Build order
 
@@ -109,6 +110,8 @@ All editors follow the approved transformer editor: double-click or "Open editor
 5. Clean the breaker names built wrongly, such as "2000 A kV VCB 1250 A, 25 kA", whose rated current is 2000 A. Rebuild the names from the fields and report any record that contradicts itself.
 
 **Tests:** choosing a breaker below the fault level shows the duty as failed, and undo restores the old one. A range record cannot be applied without a rating inside its range.
+
+**Done when:** the switch editor opens from a double-click or "Open editor"; the bus, coupler and making/breaking checks hold; range records are blocked until a rating inside the range is entered; names are rebuilt from the ratings and contradictory catalogue names are reported; and the duty shows "not calculated" when a number is missing instead of "ok".
 
 ### A3. Generator editor
 

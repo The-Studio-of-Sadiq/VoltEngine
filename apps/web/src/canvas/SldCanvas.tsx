@@ -183,6 +183,7 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
         const readings = note?.readings.length ? note : undefined;
         return (
           <g key={sw.id} data-element={sw.id} transform={`translate(${sw.x},${sw.y})`} onClick={pick(sw.id)}
+            onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("switch", sw.id); }}
             className={`sld-switch sld-click ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${sw.closed ? "" : " open"}${selectedId === sw.id ? " selected" : ""}`}>
             <rect className="sld-hit" x={-20} y={-19} width={sw.vertical ? 170 : 40} height={38} />
             <g transform={sw.vertical ? undefined : "rotate(90)"}>

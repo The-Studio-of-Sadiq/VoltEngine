@@ -38,7 +38,7 @@ Last updated 2026-12-24.
 | A4b, motor editor and A4c, load editor | Not started |
 | A5, A6 | Built, untracked, needs commit |
 | A7 | Built |
-| A8 | Starting |
+| A8 | Built |
 | B, C, D, E, F8 to F12 | Not started |
 
 ## Build order
@@ -52,7 +52,7 @@ Last updated 2026-12-24.
 | 5 | A5 | Solar PV, storage, shunt and bus editors | A1 | Built, untracked |
 | 6 | A6 | Three-winding transformer editor | A1 | Built, untracked |
 | 7 | A7 | Data page: every setting, multi-edit | A2 to A6 | Built |
-| 8 | A8 | Data page: paste from Excel | A7 | Starting |
+| 8 | A8 | Data page: paste from Excel | A7 | Built |
 | 9 | B1 | Industrial plant example | A2 to A6 |
 | 10 | C1 | Study options visible in the app | None |
 | 11 | C2 | Save study cases | C1 |

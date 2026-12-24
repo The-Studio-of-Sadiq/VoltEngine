@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useApp } from "../app/controller";
 import { updateProperty } from "../app/helpers";
-import { type FieldDef, BUS_FIELDS, EXTERNAL_GRID_FIELDS, GENERATOR_FIELDS, LINE_FIELDS, LOAD_FIELDS, MOTOR_FIELDS, PV_FIELDS, SHUNT_FIELDS, STORAGE_FIELDS, SWITCH_FIELDS, TRANSFORMER_FIELDS, TRANSFORMER3W_FIELDS } from "../model/fields";
+import { fieldError, type FieldDef, BUS_FIELDS, EXTERNAL_GRID_FIELDS, GENERATOR_FIELDS, LINE_FIELDS, LOAD_FIELDS, MOTOR_FIELDS, PV_FIELDS, SHUNT_FIELDS, STORAGE_FIELDS, SWITCH_FIELDS, TRANSFORMER_FIELDS, TRANSFORMER3W_FIELDS } from "../model/fields";
 import type { ElementKind, Grid } from "../model/flow";
 
 const ROW_HEIGHT = 30;
@@ -52,6 +52,16 @@ const SHEET_LABELS: Record<ElementKind, string> = {
   switch: "Breakers and Switches",
 };
 
+type PasteCell = { key: string; now: unknown; next: unknown; error?: string };
+type PasteRow = { index: number; cells: PasteCell[] };
+
+function parseNumberInput(text: string): number | null {
+  const cleaned = text.replace(/[,\s]/g, "");
+  if (cleaned.trim() === "") return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
 export function DataSheet() {
   const { grid, updateGrid } = useApp();
   const [sheet, setSheet] = useState<ElementKind>("load");
@@ -61,6 +71,7 @@ export function DataSheet() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkField, setBulkField] = useState<string | null>(null);
   const [bulkValue, setBulkValue] = useState("");
+  const [pastePreview, setPastePreview] = useState<PasteRow[] | null>(null);
   const [visibleCols, setVisibleCols] = useState<Record<string, Set<string>>>({});
   const [showColumnChooser, setShowColumnChooser] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
@@ -146,8 +157,73 @@ export function DataSheet() {
     setScrollTop(event.currentTarget.scrollTop);
   }, []);
 
+  const handlePaste = useCallback((event: React.ClipboardEvent) => {
+    if (pastePreview) return;
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text) return;
+    event.preventDefault();
+    const lines = text.split("\n").map((line) => line.split("\t"));
+    if (lines.length < 2) return;
+    const preview: PasteRow[] = [];
+    const dataCols = cols.filter((c) => c.key !== "name" && c.key !== "id");
+    const dataStart = start;
+    for (let i = 1; i < lines.length; i++) {
+      const cells = lines[i];
+      const rowIndex = dataStart + (i - 1);
+      const targetRow = sortedRows[rowIndex];
+      if (!targetRow) break;
+      const rowCells: PasteCell[] = [];
+      for (let j = 0; j < cells.length; j++) {
+        if (j >= dataCols.length) break;
+        const col = dataCols[j];
+        const now = targetRow[col.key];
+        const raw = cells[j];
+        let next: unknown;
+        let error: string | undefined;
+        if (col.kind === "number" || col.kind === "integer") {
+          const parsed = parseNumberInput(raw);
+          if (parsed === null && raw.trim() !== "") { error = "Not a number"; }
+          else if (fieldError(col, parsed) !== null) { error = "Invalid value"; }
+          else next = parsed;
+        } else if (col.kind === "flag") {
+          next = raw === "true" || raw === "1" || raw === "yes";
+        } else if (col.kind === "choice") {
+          next = raw;
+          if (col.options && !col.options.some(([id]) => id === raw)) error = "Unknown choice";
+        } else {
+          next = raw;
+        }
+        rowCells.push({ key: col.key, now, next, error });
+      }
+      preview.push({ index: rowIndex, cells: rowCells });
+    }
+    if (preview.length > 0) setPastePreview(preview);
+  }, [pastePreview, grid, sheet, sortedRows, cols, start]);
+
+  const handlePasteConfirm = useCallback(() => {
+    if (!pastePreview) return;
+    let next: Grid = grid;
+    for (const row of pastePreview) {
+      const targetRow = sortedRows[row.index];
+      if (!targetRow) continue;
+      const id = String(targetRow.id);
+      for (const cell of row.cells) {
+        if (cell.error) continue;
+        const trial = updateProperty(next, sheet, id, cell.key, String(cell.next));
+        if (trial === next) break;
+        next = trial;
+      }
+    }
+    applyGrid(next);
+    setPastePreview(null);
+  }, [grid, sheet, applyGrid, pastePreview, sortedRows]);
+
+  const handlePasteCancel = useCallback(() => setPastePreview(null), []);
+
   const isSelected = (id: string) => selectedIds.has(id);
   const someSelected = selectedIds.size > 0;
+
+  const pasteDisabled = pastePreview ? pastePreview.some((row) => row.cells.some((c) => c.error)) : false;
 
   return (
     <div className="data-wrap">
@@ -179,7 +255,37 @@ export function DataSheet() {
         </div>
       </div>
 
-        <div className="sheet-container" ref={containerRef} onScroll={handleScroll}>
+      {pastePreview ? (
+        <div className="paste-preview" role="dialog" aria-modal="true" aria-label="Paste preview">
+          <div className="paste-header">
+            <h3>Paste {pastePreview.length} row{pastePreview.length === 1 ? "" : "s"}</h3>
+            <p>Review changes before applying. Nothing is written until you confirm.</p>
+          </div>
+          <table className="paste-table">
+            <thead>
+              <tr><th>Row</th><th>Field</th><th>Old</th><th>New</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {pastePreview.flatMap((row, ri) =>
+                row.cells.map((cell) => (
+                  <tr key={`${ri}-${cell.key}`}>
+                    <td>{ri + 1}</td>
+                    <td>{cell.key}</td>
+                    <td className="r">{cell.now == null ? "—" : String(cell.now)}</td>
+                    <td className={cell.error ? "invalid" : ""}>{cell.next == null ? "—" : String(cell.next)}</td>
+                    <td>{cell.error || "OK"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          <div className="paste-actions">
+            <button type="button" onClick={handlePasteCancel}>Cancel</button>
+            <button type="button" onClick={handlePasteConfirm} disabled={pasteDisabled}>Apply paste</button>
+          </div>
+        </div>
+      ) : (
+        <div className="sheet-container" ref={containerRef} onScroll={handleScroll} onPaste={handlePaste}>
           <div className="sheet-table-wrap" style={{ height: `${totalHeight}px`, position: "relative" }}>
             <table className="sheet-table">
               <thead>
@@ -255,6 +361,7 @@ export function DataSheet() {
             </table>
           </div>
         </div>
+      )}
 
       {someSelected && (
         <div className="bulk-edit" role="dialog" aria-modal="true" aria-label="Bulk edit selected rows">

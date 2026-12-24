@@ -17,10 +17,13 @@ from voltengine.project.project import (
     delete_scenario,
     init_project,
     is_project_dir,
-    load_grid_any,
+load_grid_any,
     load_scenario,
+    list_cases,
+    load_case,
     pin_pack,
     project_summary,
+    save_case,
     save_scenario,
     set_active_scenario,
 )
@@ -232,6 +235,81 @@ def test_search_project_matches_names_ids_and_annotations(tmp_path):
     assert search_project(folder, "  ")["matches"] == []
     capped = search_project(folder, "b", limit=1)
     assert len(capped["matches"]) == 1 and capped["truncated"] is True
-    # Plain folder of .volt.json files also works.
+# Plain folder of .volt.json files also works.
     plain = search_project(str(folder / "scenarios"), "mcc")
     assert plain["matches"][0]["id"] == "B2"
+
+
+def test_case_survives_reopen_and_flags_missing_scenario(tmp_path):
+    folder = tmp_path / "p.volt"
+    init_project(folder)
+    save_scenario(folder, "keep", _grid("gkeep"))
+    save_scenario(folder, "gone", _grid("ggone"))
+    save_case(
+        folder,
+        "case-1",
+        {"scenario_id": "gone", "study_type": "load_flow", "options": {"fault": "3ph", "faultCase": "max"}},
+        name="Case one",
+    )
+    save_case(
+        folder,
+        "case-2",
+        {"scenario_id": "keep", "study_type": "short_circuit", "options": {"fault": "3ph", "faultCase": "max"}},
+        name="Case two",
+    )
+    # Deleting a scenario leaves its cases on disk, flagged as missing.
+    delete_scenario(folder, "gone")
+    cases = {c["id"]: c for c in list_cases(folder)}
+    assert "case-1" in cases
+    assert cases["case-1"]["scenario_id"] == "gone"
+    assert cases["case-1"]["scenario_missing"] is True
+    assert cases["case-2"]["scenario_missing"] is False
+    # Reopening the project (fresh summary read) still sees the case and flags it.
+    summary = project_summary(folder)
+    entry = next(c for c in summary["cases"] if c["id"] == "case-1")
+    assert entry["scenario_missing"] is True
+    assert entry["study_type"] == "load_flow"
+
+
+def test_old_project_without_cases_dir_opens_normally(tmp_path):
+    folder = tmp_path / "old.volt"
+    init_project(folder)
+    shutil.rmtree(folder / "cases", ignore_errors=True)  # pre-C2 project
+    summary = project_summary(folder)
+    assert summary["is_project"]
+    assert summary["cases"] == []
+    # Saving a case recreates the directory and is listed.
+    save_case(folder, "new", {"scenario_id": "main", "study_type": "load_flow", "options": {}})
+    assert (folder / "cases" / "new.json").is_file()
+    assert any(c["id"] == "new" for c in list_cases(folder))
+
+
+def test_case_api_endpoints(tmp_path):
+    folder = str(tmp_path / "api.volt")
+    client.post("/project/init", json={"folder": folder, "pack_id": "pack-iec-global"})
+    client.post("/project/scenario/save", json={"folder": folder, "scenario_id": "s1", "grid": _grid()})
+    r = client.post(
+        "/project/case/save",
+        json={
+            "folder": folder,
+            "case_id": "c1",
+            "name": "Case 1",
+            "case": {"scenario_id": "s1", "study_type": "load_flow", "options": {"fault": "3ph", "faultCase": "max"}},
+        },
+    )
+    assert r.status_code == 200, r.text
+    r = client.get("/project/cases", params={"folder": folder})
+    assert r.status_code == 200
+    assert any(e["id"] == "c1" and e["scenario_missing"] is False for e in r.json())
+    r = client.get("/project/case", params={"folder": folder, "case_id": "c1"})
+    assert r.status_code == 200 and r.json()["study_type"] == "load_flow"
+    r = client.post("/project/case/rename", json={"folder": folder, "case_id": "c1", "name": "Renamed"})
+    assert r.status_code == 200
+    r = client.post("/project/case/copy", json={"folder": folder, "source_id": "c1", "new_id": "c2"})
+    assert r.status_code == 200
+    r = client.post("/project/case/delete", json={"folder": folder, "case_id": "c2"})
+    assert r.status_code == 200
+    # Deleting the referenced scenario flags the remaining case missing.
+    client.post("/project/scenario/delete", json={"folder": folder, "scenario_id": "s1"})
+    r = client.get("/project/cases", params={"folder": folder})
+    assert any(e["id"] == "c1" and e["scenario_missing"] is True for e in r.json())

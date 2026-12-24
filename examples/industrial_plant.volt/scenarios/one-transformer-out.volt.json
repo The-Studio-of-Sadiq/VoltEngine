@@ -2601,7 +2601,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2622,7 +2622,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2643,7 +2643,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2664,7 +2664,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2685,7 +2685,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2706,7 +2706,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2727,7 +2727,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2748,7 +2748,7 @@
       "kind": "pv",
       "p_mw": 0.2,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 0.2,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {
@@ -2769,7 +2769,7 @@
       "kind": "pv",
       "p_mw": 5.0,
       "q_mvar": 0.0,
-      "sn_mva": null,
+      "sn_mva": 5.0,
       "k_sc": 1.2,
       "scaling": 1.0,
       "layout": {

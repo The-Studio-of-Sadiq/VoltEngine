@@ -277,6 +277,18 @@ def _case_path(root: Path, case_id: str) -> Path:
     return path
 
 
+def _scenario_ids(root: Path) -> set[str]:
+    """Scenario ids the project currently has (manifest first, files as fallback)."""
+    manifest = _read_manifest(root)
+    ids = {str(e.get("id")) for e in manifest.get("scenarios", []) if e.get("id")}
+    if ids:
+        return ids
+    scenarios_dir = root / SCENARIOS_DIR
+    if scenarios_dir.is_dir():
+        return {p.stem for p in scenarios_dir.glob("*.volt.json")}
+    return set()
+
+
 def _case_entry(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     """Enrich a case entry with on-disk stats (never raises)."""
     out = dict(entry)
@@ -288,7 +300,9 @@ def _case_entry(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         out["scenario_id"] = data.get("scenario_id")
         out["study_type"] = data.get("study_type")
-        out["scenario_missing"] = False
+        scenario_id = data.get("scenario_id")
+        # A case stays on disk when its scenario is deleted; mark it missing.
+        out["scenario_missing"] = bool(scenario_id) and scenario_id not in _scenario_ids(root)
     except Exception as exc:
         out["error"] = str(exc)
     return out

@@ -4,6 +4,7 @@ import { elementName, records } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { overlayState } from "../model/annotate";
 import type { ElementKind, Grid } from "../model/flow";
+import type { CaseEntry } from "../model/project";
 import { Icon } from "./icons";
 import { useNotes } from "./useNotes";
 
@@ -25,13 +26,14 @@ const listOf = (grid: Grid, group: GroupId) => GROUPS[group].flatMap((kind) => r
 
 /** The project as numbered steps. The model steps open to list their equipment. */
 export function ProjectTree() {
-  const { activePack, enterMode, faultCase, faultType, grid, mode, overlays, packId, page, select, selectedId, setDrawer, showDiagram, showPage } = useApp();
+  const { activePack, cases, casesBusy, copyCase, deleteCase, enterMode, faultCase, faultType, grid, mode, openCase, overlays, packId, page, renameCase, saveCurrentCase, select, selectedId, sessionOnly, setDrawer, showDiagram, showPage } = useApp();
   const { notes, stale } = useNotes();
   const [open, setOpen] = useState<Partial<Record<GroupId, boolean>>>({});
   const [all, setAll] = useState<Partial<Record<GroupId, boolean>>>({});
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const box = useRef<HTMLElement>(null);
+  const [caseName, setCaseName] = useState("");
   const lists = useMemo(() => Object.fromEntries((Object.keys(GROUPS) as GroupId[]).map((id) => [id, listOf(grid, id)])) as Record<GroupId, ReturnType<typeof listOf>>, [grid]);
   const total = Object.values(lists).reduce((sum, list) => sum + list.length, 0);
   const needle = query.trim().toLowerCase();
@@ -81,6 +83,22 @@ export function ProjectTree() {
     {!shut[title] && body()}
   </section>;
 
+  const caseRow = (item: CaseEntry) => {
+    const missing = Boolean(item.scenario_missing);
+    return (
+      <div key={item.id} className="tree-row" title={item.name || item.id}>
+        <span className="n">{item.name || item.id}</span>
+        {(item.study_type || missing) && <span className={`v ${missing ? "warning" : "normal"}`}>{missing ? "scenario missing" : item.study_type}</span>}
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button type="button" className="link-button" disabled={missing} onClick={() => { if (!missing) void openCase(item.id); }} aria-label={`Open case ${item.id}`}>Open</button>
+          <button type="button" className="link-button" onClick={() => { const next = window.prompt(`Copy "${item.name || item.id}" as`, item.name || item.id); if (next) void copyCase(item.id, next); }} aria-label={`Copy case ${item.id}`}>Copy</button>
+          <button type="button" className="link-button" onClick={() => { const next = window.prompt(`Rename "${item.name || item.id}" to`, item.name || item.id); if (next !== null) void renameCase(item.id, next); }} aria-label={`Rename case ${item.id}`}>Rename</button>
+          <button type="button" className="link-button" onClick={() => { if (window.confirm(`Delete case "${item.name || item.id}"?`)) void deleteCase(item.id); }} aria-label={`Delete case ${item.id}`}>Delete</button>
+        </div>
+      </div>
+    );
+  };
+
   const status = (which: "lf" | "sc", solved: () => string): [string, string | undefined] => {
     const state = overlayState(grid, overlays, which);
     return !state.solved ? ["not run", undefined] : state.stale ? ["out of date", "amber"] : [solved(), "green"];
@@ -111,6 +129,34 @@ export function ProjectTree() {
       {(count = 8) && section("Analysis", () => <>
         {step("Load Flow", lfHint, () => showPage("lf"), { current: mode === "lf", dot: breaches && lfDot === "green" ? "red" : lfDot })}
         {step("Short Circuit", scHint === "not run" ? `${faultCase === "min" ? "Min" : "Max"} ${faultType}` : scHint, () => showPage("sc"), { current: mode === "sc", dot: scDot })}
+      </>)}
+      {section("Study cases", () => <>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+          {sessionOnly ? (
+            <p className="step-empty" style={{ margin: 0 }}>Study cases last for this session only (no project folder open).</p>
+          ) : (
+            <>
+              <input
+                type="text"
+                placeholder="Case name"
+                value={caseName}
+                onChange={(event) => setCaseName(event.target.value)}
+                aria-label="Study case name"
+              />
+              <button
+                type="button"
+                className="toolbar-btn"
+                disabled={!caseName.trim() || casesBusy}
+                onClick={() => { setCaseName(""); void saveCurrentCase(caseName.trim() || undefined); }}
+              >
+                <Icon name="save" size={14} /> Save current study as case
+              </button>
+            </>
+          )}
+          {casesBusy && <span className="step-empty">loading…</span>}
+        </div>
+        {cases.length === 0 && <p className="step-empty">{sessionOnly ? "No session cases yet." : "No study cases."}</p>}
+        {cases.map(caseRow)}
       </>)}
       <footer>
         <button type="button" onClick={() => setDrawer("outputs")}><Icon name="download" size={14} />Outputs</button>

@@ -14,6 +14,26 @@ export type { SymbolStyle };
 /** What the window is being used for. Sets overlay, inspector, table and settings together. */
 export type Mode = "build" | "lf" | "sc" | "tcc" | "arc" | "all";
 
+/** Persisted user choice for which readings appear beside elements on the drawing. */
+export type LabelMode = "auto" | "voltage" | "loading" | "current" | "losses" | "none";
+/** How the drawing is coloured (voltage level, loading, voltage deviation). */
+export type ColorMode = "none" | "voltage" | "loading" | "deviation";
+/** Resizable / collapsible chrome. */
+export type PanelId = "left" | "right" | "dock";
+
+export type LabelSet = { id: string; name: string; mode: LabelMode };
+
+export interface WorkspaceUI {
+  panelLeftWidth: number;
+  panelRightWidth: number;
+  dockHeight: number;
+  ribbonCompact: boolean;
+  collapsed: Record<PanelId, boolean>;
+  labelMode: LabelMode;
+  colorMode: ColorMode;
+  labelSets: LabelSet[];
+}
+
 export type ArcRow = {
   bus_id: string;
   incident_energy_cal_cm2: number | null;
@@ -82,6 +102,7 @@ function travel(state: EditorState, target: Grid): Partial<EditorState> {
 
 const THEME_KEY = "voltengine-theme";
 const SYMBOLS_KEY = "voltengine-symbols";
+const WORKSPACE_KEY = "voltengine-workspace";
 
 function initialTheme(): Theme {
   try {
@@ -97,6 +118,51 @@ function initialSymbolStyle(): SymbolStyle {
   } catch {
     return "iec";
   }
+}
+
+const DEFAULT_LABEL_SETS: LabelSet[] = [
+  { id: "set-auto", name: "Auto", mode: "auto" },
+  { id: "set-voltages", name: "Voltages", mode: "voltage" },
+  { id: "set-loading", name: "Loading", mode: "loading" },
+  { id: "set-currents", name: "Currents", mode: "current" },
+  { id: "set-losses", name: "Losses", mode: "losses" },
+  { id: "set-none", name: "None", mode: "none" },
+];
+
+function initialWorkspace(): WorkspaceUI {
+  try {
+    const raw = window.localStorage.getItem(WORKSPACE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<WorkspaceUI>;
+      return {
+        panelLeftWidth: panelSize("left", parsed.panelLeftWidth),
+        panelRightWidth: panelSize("right", parsed.panelRightWidth),
+        dockHeight: panelSize("dock", parsed.dockHeight),
+        ribbonCompact: parsed.ribbonCompact ?? false,
+        collapsed: { left: !!parsed.collapsed?.left, right: !!parsed.collapsed?.right, dock: !!parsed.collapsed?.dock },
+        labelMode: (parsed.labelMode ?? "auto") as LabelMode,
+        colorMode: (parsed.colorMode ?? "none") as ColorMode,
+        // Saved lists hold the built-in sets too: keep one of each.
+        labelSets: [...DEFAULT_LABEL_SETS, ...(parsed.labelSets ?? []).filter((item) => !DEFAULT_LABEL_SETS.some((known) => known.id === item.id))],
+      };
+    }
+  } catch {
+    // storage unavailable: workspace applies for this session only
+  }
+  return {
+    panelLeftWidth: PANEL_LIMITS.left[2], panelRightWidth: PANEL_LIMITS.right[2], dockHeight: PANEL_LIMITS.dock[2],
+    ribbonCompact: false, collapsed: { left: false, right: false, dock: false },
+    labelMode: "auto", colorMode: "none", labelSets: [...DEFAULT_LABEL_SETS],
+  };
+}
+
+/** Smallest, largest and default size of each panel, in pixels. */
+export const PANEL_LIMITS: Record<PanelId, [number, number, number]> = { left: [180, 520, 260], right: [200, 520, 300], dock: [120, 500, 204] };
+
+export function panelSize(panel: PanelId, value: unknown): number {
+  const [min, max, fallback] = PANEL_LIMITS[panel];
+  const n = typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  return Math.min(Math.max(n, min), max);
 }
 type EditorState = {
   grid: Grid;
@@ -141,6 +207,15 @@ type EditorState = {
   openTab: (grid: Grid, meta?: FileMeta) => string;
   switchTab: (id: string) => void;
   closeTab: (id: string) => void;
+  /** Persisted chrome and drawing preferences. */
+  workspace: WorkspaceUI;
+  setPanelSize: (panel: PanelId, size: number) => void;
+  collapsePanel: (panel: PanelId, collapsed: boolean) => void;
+  resetPanelSizes: () => void;
+  setRibbonCompact: (compact: boolean) => void;
+  setLabelMode: (mode: LabelMode) => void;
+  setColorMode: (mode: ColorMode) => void;
+  addLabelSet: (set: LabelSet) => void;
 };
 
 const initialGrid = sample as Grid;
@@ -175,6 +250,52 @@ export const useEditor = create<EditorState>((set) => ({
     }
     set({ symbolStyle });
   },
+  workspace: initialWorkspace(),
+  setPanelSize: (panel, size) =>
+    set((state) => {
+      const next = { ...state.workspace, [panel === "left" ? "panelLeftWidth" : panel === "right" ? "panelRightWidth" : "dockHeight"]: panelSize(panel, size) };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  collapsePanel: (panel, collapsed) =>
+    set((state) => {
+      const next = { ...state.workspace, collapsed: { ...state.workspace.collapsed, [panel]: collapsed } };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  resetPanelSizes: () =>
+    set((state) => {
+      const next = {
+        ...state.workspace, panelLeftWidth: PANEL_LIMITS.left[2], panelRightWidth: PANEL_LIMITS.right[2], dockHeight: PANEL_LIMITS.dock[2],
+        collapsed: { left: false, right: false, dock: false },
+      };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  setRibbonCompact: (compact) =>
+    set((state) => {
+      const next = { ...state.workspace, ribbonCompact: compact };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  setLabelMode: (mode) =>
+    set((state) => {
+      const next = { ...state.workspace, labelMode: mode };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  setColorMode: (mode) =>
+    set((state) => {
+      const next = { ...state.workspace, colorMode: mode };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
+  addLabelSet: (item) =>
+    set((state) => {
+      const next = { ...state.workspace, labelSets: [...state.workspace.labelSets.filter((s) => s.id !== item.id), item] };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
   mode: "build",
   setMode: (mode) => set({ mode, tool: null }),
   tool: null,
@@ -262,11 +383,10 @@ export const useEditor = create<EditorState>((set) => ({
       ...(solvedGrid && modelKey(solvedGrid) !== modelKey(state.grid) ? {} : {
         results: result,
         resultKind: result.study,
-        grid: { ...state.grid, results: { ...state.grid.results, [result.study]: result } },
-        // Results are embedded into the in-memory grid, so the on-disk file no
-        // longer matches — the document must read as unsaved until the next save.
         dirty: true,
       }),
+      // Results live in the per-case registry, never inside the grid, so saved
+      // files stay small and Git differences stay readable.
       overlays: result.study === "load_flow" || result.study === "short_circuit"
         ? { ...state.overlays, [result.study]: { data: result, key: modelKey(solvedGrid ?? state.grid) } }
         : state.overlays,

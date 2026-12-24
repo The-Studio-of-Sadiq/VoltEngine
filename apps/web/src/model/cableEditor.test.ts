@@ -7,6 +7,7 @@ import {
   lineTotals,
   normaliseConductor,
 } from "./cableEditor";
+import { LINE_FIELDS } from "./fields";
 import type { Bus, Line } from "./voltgrid";
 
 const buses: Bus[] = [
@@ -167,6 +168,17 @@ describe("checkLine", () => {
 });
 
 describe("lineTotals", () => {
+  it("leaves zero-sequence capacitance empty instead of defaulting to zero", () => {
+    const def = LINE_FIELDS.find((item) => item.key === "c0_nf_per_km")!;
+    expect(def.optional).toBe(true);
+    expect(def.fallback).toBeUndefined();
+  });
+
+  it("does not list rated current as a short-circuit input", () => {
+    const def = LINE_FIELDS.find((item) => item.key === "max_i_ka")!;
+    expect(def.usedIn).toContain("Load flow");
+    expect(def.usedIn).not.toContain("Short circuit");
+  });
   it("computes impedance, charging MVAr/current and combined rating", () => {
     const totals = lineTotals(
       makeLine({
@@ -182,9 +194,9 @@ describe("lineTotals", () => {
     );
 
     expect(totals.vn_kv).toBe(0.4);
-    expect(totals.impedance_ohm).toBeCloseTo(10 * Math.hypot(0.1, 0.08), 10);
+    expect(totals.impedance_ohm).toBeCloseTo((10 * Math.hypot(0.1, 0.08)) / 2, 10);
     expect(totals.charging_mvar).toBeCloseTo(
-      10 * 100e-9 * 2 * Math.PI * 50 * Math.pow(0.4 / Math.sqrt(3), 2),
+      2 * Math.PI * 50 * (10 * 100e-9 * 2) * 0.4 * 0.4,
       12,
     );
     expect(totals.charging_current_a).toBeCloseTo(
@@ -192,6 +204,27 @@ describe("lineTotals", () => {
       10,
     );
     expect(totals.combined_current_ka).toBe(0.8);
+  });
+
+  it("uses the three-phase charging formula and includes parallel circuits", () => {
+    const busesKV = [{ id: "bus-a", vn_kv: 11 }, { id: "bus-b", vn_kv: 11 }];
+    const one = lineTotals(
+      makeLine({ length_km: 5, r_ohm_per_km: 0.1, x_ohm_per_km: 0.3, c_nf_per_km: 300, max_i_ka: 0.5, parallel: 1 }),
+      busesKV,
+      50,
+    );
+    expect(one.impedance_ohm).toBeCloseTo(5 * Math.hypot(0.1, 0.3), 10);
+    expect(one.charging_mvar).toBeCloseTo(2 * Math.PI * 50 * (5 * 300e-9) * 11 * 11, 12);
+    expect(one.charging_current_a).toBeCloseTo(one.charging_mvar * 1e6 / (Math.sqrt(3) * 11), 10);
+
+    const two = lineTotals(
+      makeLine({ length_km: 5, r_ohm_per_km: 0.1, x_ohm_per_km: 0.3, c_nf_per_km: 300, max_i_ka: 0.5, parallel: 2 }),
+      busesKV,
+      50,
+    );
+    expect(two.impedance_ohm).toBeCloseTo(one.impedance_ohm / 2, 10);
+    expect(two.charging_mvar).toBeCloseTo(one.charging_mvar * 2, 12);
+    expect(two.combined_current_ka).toBe(1);
   });
 });
 

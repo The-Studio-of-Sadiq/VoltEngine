@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>VoltEngine — simulation-grade UI mockup</title>
+<style>
+:root{
+  --font: ui-sans-serif, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, monospace;
+  --chrome-0:#dbe2e8; --chrome-1:#e7edf2; --chrome-2:#f1f4f7;
+  --panel:#ffffff; --panel-2:#f7f9fb; --canvas:#fbfcfd;
+  --dot:#cdd8e0; --dot-strong:#bccad6;
+  --line:#c3ced8; --line-soft:#dfe6ec; --line-dark:#aebbc7;
+  --ink:#16212c; --ink-2:#34424f; --muted:#617181; --faint:#8796a4;
+  --accent:#1667a8; --accent-hover:#0f558c; --accent-soft:#e1eef9; --accent-ink:#0e4d80;
+  --ok:#157a52; --ok-soft:#e2f2e8; --ok-ink:#10623f;
+  --warn:#9a5b00; --warn-soft:#fbefd9; --warn-ink:#7a4600;
+  --crit:#b3261e; --crit-soft:#fbe9e7;
+  --wire:#243746; --bus:#1a2836;
+  --hover:rgba(22,45,65,.07); --press:rgba(22,45,65,.13);
+  --run:#146c4a; --run-hover:#0f5a3d; --run-edge:#0c4730;
+  --overlay-bg:rgba(255,255,255,.9);
+}
+[data-theme="dark"]{
+  --chrome-0:#0e1419; --chrome-1:#151e26; --chrome-2:#1a242d;
+  --panel:#161f27; --panel-2:#121a21; --canvas:#0f171e;
+  --dot:#263540; --dot-strong:#344a5a;
+  --line:#2d3d4a; --line-soft:#22303b; --line-dark:#3c5060;
+  --ink:#e7eef5; --ink-2:#c2d0dc; --muted:#8ea0b1; --faint:#687b8b;
+  --accent:#4da3e2; --accent-hover:#6bb4ea; --accent-soft:#152e42; --accent-ink:#8cc7f2;
+  --ok:#3fbe89; --ok-soft:#143326; --ok-ink:#7bdcb1;
+  --warn:#e0a33c; --warn-soft:#33270e; --warn-ink:#efc476;
+  --crit:#f07068; --crit-soft:#3a1a17;
+  --wire:#8db0cd; --bus:#cfe0ee;
+  --hover:rgba(255,255,255,.07); --press:rgba(255,255,255,.13);
+  --run:#2a9268; --run-hover:#1e7c58; --run-edge:#155237;
+  --overlay-bg:rgba(15,23,30,.92);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:var(--font);font-size:12px;line-height:1.35;color:var(--ink);background:var(--chrome-0);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input{background:transparent;border:0}
+kbd{font-family:var(--mono);font-size:9px;border:1px solid var(--line);padding:0 3px;border-radius:2px;color:var(--muted);background:var(--panel-2)}
+.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}
+.app{display:flex;flex-direction:column;height:100vh;min-width:1180px}
+.ic{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic .f{fill:currentColor;stroke:none}
+.ic.lg{width:19px;height:19px}
+::selection{background:var(--accent-soft)}
+
+/* title bar */
+.titlebar{height:30px;flex:none;display:flex;align-items:center;background:var(--chrome-0);border-bottom:1px solid var(--line);user-select:none}
+.brand{display:flex;align-items:center;gap:6px;padding:0 9px;height:100%;font-weight:700}
+.brand-mark{width:18px;height:18px;color:var(--accent)}
+.menubar{display:flex;align-items:center;height:100%}
+.menubar button{height:100%;padding:0 7px;font-size:11px;color:var(--ink-2)}
+.menubar button:hover{background:var(--hover);color:var(--ink)}
+.project-tag{display:flex;align-items:center;gap:6px;margin-left:8px;padding-left:12px;border-left:1px solid var(--line);height:100%;font-size:11px}
+.dirty-dot{width:6px;height:6px;border-radius:50%;background:var(--warn);display:inline-block;flex:none}
+.case-chip{font-size:9.5px;color:var(--muted);border:1px solid var(--line);padding:0 5px;border-radius:2px;background:var(--panel)}
+.tb-spacer{flex:1}
+.cmd-search{height:21px;width:258px;display:flex;align-items:center;gap:6px;padding:0 6px;background:var(--panel);border:1px solid var(--line);border-radius:2px;color:var(--muted);font-size:11px}
+.cmd-search:hover{border-color:var(--line-dark)}
+.cmd-search .ic{width:12px;height:12px}
+.cmd-search kbd{margin-left:auto}
+.tb-right{display:flex;align-items:center;gap:5px;margin:0 6px 0 10px;height:100%}
+.tb-status{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-2)}
+.led{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
+.led.warn{background:var(--warn)}
+.pack-pill{display:flex;align-items:center;gap:5px;height:21px;padding:0 6px;border:1px solid var(--line);background:var(--panel);border-radius:2px;font-size:10.5px}
+.pack-pill .dim{color:var(--muted);font-family:var(--mono);font-size:9.5px}
+.pack-pill .chev{font-size:8px;color:var(--muted)}
+.icon-btn{width:24px;height:24px;display:grid;place-items:center;border-radius:2px;color:var(--ink-2)}
+.icon-btn:hover{background:var(--hover);color:var(--ink)}
+.win-controls{display:flex;height:100%;margin-left:4px}
+.win-controls span{width:34px;display:grid;place-items:center;color:var(--ink-2);font-size:12px}
+.win-controls span:hover{background:var(--hover)}
+.win-controls .close:hover{background:var(--crit);color:#fff}
+
+/* ribbon */
+.ribbon-tabs{height:24px;flex:none;display:flex;align-items:flex-end;background:var(--chrome-1);border-bottom:1px solid var(--line);padding-left:6px;gap:1px}
+.ribbon-tab{height:22px;padding:0 13px;display:flex;align-items:center;font-size:11px;color:var(--ink-2);border:1px solid transparent;border-bottom:none;border-radius:2px 2px 0 0;position:relative;top:1px}
+.ribbon-tab:hover{background:var(--hover);color:var(--ink)}
+.ribbon-tab.active{height:23px;background:var(--chrome-2);border-color:var(--line);color:var(--ink);font-weight:600}
+.ribbon-tabs-right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);padding:0 10px 2px 0}
+.ribbon-tabs-right strong{color:var(--ink-2);font-weight:600}
+.ribbon{height:66px;flex:none;background:var(--chrome-2);border-bottom:1px solid var(--line);display:flex;overflow:hidden}
+.ribbon-panel{display:none;width:100%;align-items:stretch}
+.ribbon-panel.active{display:flex}
+.rgroup{display:flex;flex-direction:column;justify-content:space-between;padding:4px 8px 2px;border-right:1px solid var(--line-soft);flex:none}
+.rgroup-items{display:flex;align-items:center;gap:4px;height:46px}
+.rcaption{text-align:center;font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;line-height:1;padding-bottom:2px}
+.rcol{display:flex;flex-direction:column;gap:2px;justify-content:center}
+.rbtn{height:21px;display:flex;align-items:center;gap:5px;padding:0 5px;border-radius:2px;font-size:10.5px;color:var(--ink-2);white-space:nowrap;border:1px solid transparent}
+.rbtn:hover{background:var(--hover);color:var(--ink)}
+.rbtn:active{background:var(--press)}
+.rbtn .ic{width:14px;height:14px;color:var(--ink-2)}
+.rbtn.active{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--accent-ink)}
+.rbtn.active .ic{color:var(--accent-ink)}
+.rbtn-tall{width:60px;height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px;font-size:9px;line-height:1.05;text-align:center;border-radius:2px;color:var(--ink-2);border:1px solid transparent}
+.rbtn-tall .ic{width:19px;height:19px}
+.rbtn-tall:hover{background:var(--hover);color:var(--ink)}
+.rbtn-tall.active{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent-ink);font-weight:600}
+.rprimary{height:44px;padding:0 10px 0 9px;display:flex;align-items:center;gap:7px;background:var(--run);color:#fff;border-radius:2px;border:1px solid var(--run-edge);font-size:11.5px;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.rprimary:hover{background:var(--run-hover)}
+.rprimary:disabled{opacity:.6;cursor:default}
+.rprimary kbd{border-color:rgba(255,255,255,.4);background:transparent;color:rgba(255,255,255,.85);margin-left:2px}
+.rprimary .ic{width:15px;height:15px}
+.rfield{display:flex;flex-direction:column;gap:3px}
+.rfield>span{font-size:8.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);line-height:1}
+.rselect{height:21px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 5px;background:var(--panel);border:1px solid var(--line);border-radius:2px;font-size:10.5px;color:var(--ink-2);white-space:nowrap}
+.rselect:hover{border-color:var(--line-dark)}
+.rselect .chev{font-size:8px;color:var(--muted)}
+.rgrid{display:grid;gap:2px 4px}
+.rtile{width:62px;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;color:var(--ink-2);border:1px solid transparent;border-radius:2px;text-align:center;line-height:1.05}
+.rtile:hover{background:var(--hover);color:var(--ink)}
+.rtile .ic{width:18px;height:18px}
+.rtoggle.active{background:var(--accent-soft);color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.rseg{display:flex;border:1px solid var(--line);border-radius:2px;overflow:hidden;height:21px}
+.rseg button{padding:0 8px;font-size:10px;color:var(--ink-2);border-right:1px solid var(--line)}
+.rseg button:last-child{border-right:0}
+.rseg button.active{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+
+/* workspace */
+.workspace{flex:1;display:flex;min-height:0}
+.left-dock{width:216px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.right-dock{width:252px;flex:none;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.dock-title{height:28px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 5px 0 9px;border-bottom:1px solid var(--line-soft);background:var(--panel-2)}
+.dock-title .label{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--ink-2)}
+.explorer-filter{display:flex;align-items:center;gap:5px;margin:6px;height:24px;border:1px solid var(--line);background:var(--panel);border-radius:2px;padding:0 6px;flex:none}
+.explorer-filter .ic{width:12px;height:12px;color:var(--muted)}
+.explorer-filter input{border:0;outline:none;width:100%;font-size:11px}
+.explorer-filter input::placeholder{color:var(--faint)}
+.explorer-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding-bottom:8px}
+.explorer-scroll::-webkit-scrollbar,.insp-panel::-webkit-scrollbar,.table-scroll::-webkit-scrollbar,.tcc-side::-webkit-scrollbar,.output-log::-webkit-scrollbar{width:9px;height:9px}
+.explorer-scroll::-webkit-scrollbar-thumb,.insp-panel::-webkit-scrollbar-thumb,.table-scroll::-webkit-scrollbar-thumb,.tcc-side::-webkit-scrollbar-thumb,.output-log::-webkit-scrollbar-thumb{background:var(--line);border:2px solid transparent;background-clip:content-box;border-radius:5px}
+.explorer-scroll::-webkit-scrollbar-track,.insp-panel::-webkit-scrollbar-track,.table-scroll::-webkit-scrollbar-track{background:transparent}
+.tree-section{padding:4px 0;border-bottom:1px solid var(--line-soft)}
+.tree-heading{display:flex;align-items:center;padding:2px 8px;height:20px;gap:4px;font-size:8.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.tree-heading .count{margin-left:auto;font-family:var(--mono);font-size:9px;padding:0 4px;background:var(--panel-2);border:1px solid var(--line-soft);border-radius:2px;color:var(--muted);letter-spacing:0}
+.tree-row{display:flex;align-items:center;gap:5px;height:22px;padding:0 8px;font-size:11px;color:var(--ink-2);border-left:2px solid transparent;cursor:pointer}
+.tree-row:hover{background:var(--hover);color:var(--ink)}
+.tree-row .caret{width:9px;font-size:8px;color:var(--faint);text-align:center;flex:none}
+.tree-row.case.active{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.case-dot{width:5px;height:5px;border-radius:50%;background:var(--line-dark);margin:0 2px 0 3px;flex:none}
+.tree-row.case.active .case-dot{background:var(--accent)}
+.tree-row.case .meta{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--muted)}
+.tree-row.group{height:23px;font-weight:600;color:var(--ink)}
+.tree-row.group .count{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--muted);font-weight:500}
+.tree-group.collapsed .tree-children{display:none}
+.tree-row.item{padding-left:22px;border-left:2px solid transparent}
+.tree-row.item .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-row.item .meta{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--muted);white-space:nowrap}
+.tree-row.item.active{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.tree-row.item.active .meta{color:var(--accent-ink);opacity:.75}
+.explorer-pack{border-top:1px solid var(--line-soft);padding:7px 9px;background:var(--panel-2);flex:none}
+.pack-line{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--muted)}
+.pack-line strong{color:var(--ink-2);font-size:10.5px;font-weight:600}
+.pack-sub{margin-top:3px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--faint)}
+
+/* centre + canvas */
+.center-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.doc-tabs{height:26px;flex:none;display:flex;align-items:stretch;background:var(--panel-2);border-bottom:1px solid var(--line)}
+.doc-tab{display:flex;align-items:center;gap:6px;padding:0 9px;font-size:11px;color:var(--ink-2);border-right:1px solid var(--line-soft);min-width:0}
+.doc-tab.active{background:var(--canvas);color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--accent)}
+.doc-tab .ic{width:13px;height:13px;color:var(--muted)}
+.doc-tab-close{margin-left:2px;color:var(--faint);font-size:11px;line-height:1;padding:0 1px}
+.doc-tabs-right{margin-left:auto;display:flex;align-items:center;gap:8px;padding:0 9px;font-size:10px;color:var(--muted)}
+.doc-context-pill{display:flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--panel);padding:1px 6px;border-radius:2px;font-size:10px}
+.canvas-wrap{flex:1;position:relative;min-height:0;overflow:hidden;background-color:var(--canvas);background-image:radial-gradient(circle,var(--dot) 1px,transparent 1.2px),radial-gradient(circle,var(--dot-strong) 1px,transparent 1.2px);background-size:20px 20px,100px 100px}
+#sld{position:absolute;inset:0;width:100%;height:100%;display:block;font-family:var(--font)}
+.canvas-overlay-tag{position:absolute;top:8px;left:8px;height:23px;display:flex;align-items:center;gap:7px;padding:0 8px;background:var(--overlay-bg);border:1px solid var(--line);border-radius:2px;font-size:10.5px;color:var(--ink-2);backdrop-filter:blur(3px);box-shadow:0 1px 2px rgba(15,28,40,.08)}
+.canvas-overlay-tag .ov-title{font-size:8px;letter-spacing:.09em;font-weight:700;color:var(--faint)}
+.canvas-legend{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:9px;padding:5px 8px;background:var(--overlay-bg);border:1px solid var(--line);border-radius:2px;font-size:9.5px;color:var(--ink-2);backdrop-filter:blur(3px);box-shadow:0 1px 2px rgba(15,28,40,.08);max-width:600px}
+.legend-group{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.legend-title{font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.legend-note{font-size:9px;color:var(--muted);white-space:nowrap}
+.sw{width:9px;height:9px;border-radius:1px;display:inline-block;flex:none}
+.sw.ok{background:var(--ok)}.sw.warn{background:var(--warn)}.sw.crit{background:var(--crit)}
+.swatch-bar{width:22px;height:6px;border:1px solid var(--line-dark);background:linear-gradient(90deg,var(--ok) 0 40%,transparent 40% 100%);display:inline-block}
+.legend-divider{width:1px;height:14px;background:var(--line);flex:none}
+.canvas-zoom{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;height:24px;background:var(--overlay-bg);border:1px solid var(--line);border-radius:2px;overflow:hidden;box-shadow:0 1px 2px rgba(15,28,40,.08)}
+.canvas-zoom button{height:100%;padding:0 7px;font-size:10px;color:var(--ink-2);border-right:1px solid var(--line-soft);display:flex;align-items:center;gap:3px}
+.canvas-zoom button:last-child{border-right:0}
+.canvas-zoom button:hover{background:var(--hover);color:var(--ink)}
+.canvas-zoom .zoom-label{font-family:var(--mono);font-size:9.5px;padding:0 6px;color:var(--muted);border-right:1px solid var(--line-soft);height:100%;display:flex;align-items:center}
+
+/* SLD */
+.sld .wire{fill:none;stroke:var(--wire);stroke-width:1.8}
+.sld .wire-thin{fill:none;stroke:var(--wire);stroke-width:1.2}
+.sld .busbar{stroke:var(--bus);stroke-width:5.5;stroke-linecap:square}
+.sld .busbar-tick{stroke:var(--bus);stroke-width:1.4}
+.sld .sym{fill:none;stroke:var(--wire);stroke-width:1.8}
+.sld .sym-fill{fill:var(--wire);stroke:none}
+.sld .lbl-strong{font-size:11.5px;font-weight:700;fill:var(--ink)}
+.sld .lbl{font-size:10.5px;fill:var(--ink-2)}
+.sld .lbl-muted{font-size:10px;fill:var(--muted)}
+.sld .lbl-id{font-family:var(--mono);font-size:9.5px;fill:var(--muted)}
+.sld .winding{font-family:var(--mono);font-size:9px;font-weight:700;fill:var(--muted)}
+.sld .chip-bg{fill:var(--panel);stroke:var(--line);stroke-width:1}
+.sld .chip-dot-ok{fill:var(--ok)}
+.sld .chip-dot-warn{fill:var(--warn)}
+.sld .chip-text{font-family:var(--mono);font-size:10px;font-weight:600;fill:var(--ink);letter-spacing:-.01em}
+.sld .equip{cursor:pointer}
+.sld .equip.selected .busbar,.sld .equip.selected .busbar-tick{stroke:var(--accent)}
+.sld .equip.selected .sym,.sld .equip.selected .wire,.sld .equip.selected .wire-thin{stroke:var(--accent)}
+.sld .equip.selected .sym-fill{fill:var(--accent)}
+.sld .equip.selected .lbl-strong{fill:var(--accent-ink)}
+.sld .equip.selected .chip-bg{stroke:var(--accent)}
+.sld .hit{fill:transparent;pointer-events:all}
+.app[data-overlay="sc"] .lf-only{display:none}
+.sc-only{display:none}
+
+/* bottom dock */
+.bottom-dock{height:220px;flex:none;background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.dock-tabs{height:27px;flex:none;display:flex;align-items:stretch;border-bottom:1px solid var(--line-soft);background:var(--panel-2)}
+.dock-tab{padding:0 10px;font-size:11px;color:var(--ink-2);border-right:1px solid var(--line-soft);display:flex;align-items:center;gap:5px}
+.dock-tab:hover{background:var(--hover);color:var(--ink)}
+.dock-tab.active{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:inset 0 2px var(--accent)}
+.pill-count{font-family:var(--mono);font-size:9px;border-radius:8px;padding:0 5px;height:14px;display:inline-flex;align-items:center;background:var(--ok-soft);color:var(--ok-ink)}
+.dock-tab-status{margin-left:auto;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-body{flex:1;min-height:0;position:relative}
+.dock-panel{display:none;height:100%;min-height:0}
+.dock-panel.active{display:flex;flex-direction:column}
+.res-toolbar{height:28px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--line-soft)}
+.res-stat{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--ink-2);padding:0 7px;height:19px;border:1px solid var(--line-soft);background:var(--panel-2);border-radius:2px;white-space:nowrap}
+.res-stat strong{font-family:var(--mono);font-weight:600;color:var(--ink)}
+.res-stat.ok{background:var(--ok-soft);color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.res-stat.ok strong{color:var(--ok-ink)}
+.res-toolbar .spacer{flex:1}
+.mini-btn{height:20px;padding:0 7px;display:flex;align-items:center;gap:4px;font-size:10px;color:var(--ink-2);border:1px solid var(--line);border-radius:2px;background:var(--panel)}
+.mini-btn:hover{background:var(--hover);border-color:var(--line-dark)}
+.table-scroll{flex:1;overflow:auto;min-height:0}
+.res-table{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.res-table thead th{position:sticky;top:0;z-index:1;background:var(--panel-2);border-bottom:1px solid var(--line);text-align:left;font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:0 8px;height:24px;white-space:nowrap}
+.res-table th.num,.res-table td.num{text-align:right}
+.res-table tbody td{padding:0 8px;height:23px;border-bottom:1px solid var(--line-soft);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res-table tbody tr{cursor:pointer}
+.res-table tbody tr:hover{background:var(--hover)}
+.res-table tbody tr.selected{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent)}
+.res-table td.mono{font-family:var(--mono);font-size:10.5px}
+.load-ind{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-family:var(--mono);font-size:10.5px}
+.load-bar{width:44px;height:5px;background:var(--panel-2);border:1px solid var(--line);border-radius:1px;overflow:hidden;flex:none}
+.load-bar i{display:block;height:100%;background:var(--ok)}
+.status-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:2px;font-size:9.5px;font-weight:600;border:1px solid transparent}
+.status-pill.ok{background:var(--ok-soft);color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.status-pill.warn{background:var(--warn-soft);color:var(--warn-ink);border-color:color-mix(in srgb,var(--warn) 25%,transparent)}
+.status-pill.info{background:var(--accent-soft);color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
+
+/* TCC */
+.tcc-panel{display:flex;height:100%;min-height:0}
+#tccWrap{flex:1;min-width:0;padding:5px 8px 2px;display:flex;flex-direction:column}
+.tcc-head{display:flex;align-items:center;gap:12px;font-size:10px;color:var(--muted);padding-bottom:2px;flex:none}
+.tcc-head strong{color:var(--ink-2);font-weight:600;font-size:10.5px}
+.tcc-key{display:flex;align-items:center;gap:4px;font-size:9.5px}
+.tcc-key .sw{width:12px;height:3px;border-radius:1px}
+#tccSvg{flex:1;width:100%;height:100%;min-height:0;display:block}
+.tcc-grid{stroke:var(--line-soft);stroke-width:1}
+.tcc-grid-major{stroke:var(--line);stroke-width:1}
+.tcc-tick-label{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+.tcc-axis-label{font-family:var(--font);font-size:8.5px;fill:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+.tcc-curve{fill:none;stroke-width:1.8;stroke-linecap:round}
+.tcc-c1{stroke:var(--accent)}
+.tcc-c2{stroke:var(--warn)}
+.tcc-fault{stroke:var(--crit);stroke-width:1;stroke-dasharray:3 3;fill:none}
+.tcc-pt1{fill:var(--accent)}
+.tcc-pt2{fill:var(--warn)}
+.tcc-ann{font-family:var(--mono);font-size:8.5px;font-weight:600;fill:var(--ink)}
+.tcc-ann-bg{fill:var(--panel);stroke:var(--line-soft);stroke-width:1}
+.tcc-side{width:352px;flex:none;border-left:1px solid var(--line-soft);padding:7px 10px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.tcc-side-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.tm-title{font-weight:700;font-size:11px;color:var(--ink)}
+.tm-sub{font-size:9.5px;color:var(--muted);margin-top:1px}
+.tcc-relay{border:1px solid var(--line-soft);background:var(--panel-2);padding:5px 7px;border-radius:2px}
+.tcc-relay-top{display:flex;align-items:center;gap:5px;font-size:10.5px}
+.tcc-relay-top strong{color:var(--ink);font-weight:600}
+.tcc-relay-top em{margin-left:auto;font-family:var(--mono);font-size:10px;font-style:normal;color:var(--ink);font-weight:600}
+.tcc-relay-sub{margin-top:2px;font-family:var(--mono);font-size:9px;color:var(--muted)}
+.tcc-req{font-size:10px;color:var(--muted);border-top:1px solid var(--line-soft);padding-top:6px}
+.tcc-req strong{font-family:var(--mono);color:var(--ink-2)}
+
+/* data manager */
+.dm-subtabs{height:24px;flex:none;display:flex;align-items:stretch;background:var(--panel-2);border-bottom:1px solid var(--line-soft)}
+.dm-subtab{padding:0 9px;font-size:10px;color:var(--ink-2);border-right:1px solid var(--line-soft);display:flex;align-items:center;gap:4px}
+.dm-subtab:hover{background:var(--hover)}
+.dm-subtab.active{background:var(--panel);font-weight:600;box-shadow:inset 0 2px var(--accent)}
+.dm-subtab .count{font-family:var(--mono);font-size:9px;color:var(--muted)}
+.dm-bar{height:24px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:1px solid var(--line-soft);font-size:10px;color:var(--muted)}
+.dm-bar .spacer{flex:1}
+.sheet{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+.sheet th{background:var(--panel-2);border-bottom:1px solid var(--line);border-right:1px solid var(--line-soft);height:24px;text-align:left;font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:0 8px;white-space:nowrap}
+.sheet td{border-bottom:1px solid var(--line-soft);border-right:1px solid var(--line-soft);height:23px;padding:0 8px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet td.num,.sheet th.num{text-align:right}
+.sheet tbody tr{cursor:pointer}
+.sheet tbody tr:hover{background:var(--hover)}
+.sheet tbody tr.selected{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent)}
+.sheet td.mono{font-family:var(--mono);font-size:10.5px}
+.sheet .cell-check{color:var(--ok-ink)}
+.sheet td.newrow{color:var(--faint)}
+
+/* problems / output */
+.problems-list{overflow:auto}
+.prob-row{display:grid;grid-template-columns:18px 118px 1fr auto;gap:8px;align-items:center;height:29px;padding:0 10px;border-bottom:1px solid var(--line-soft);font-size:11px}
+.prob-row .p-title{font-weight:600;color:var(--ink-2)}
+.prob-row .p-detail{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
+.prob-row .p-tag{font-family:var(--mono);font-size:9px;color:var(--faint)}
+.p-icon.ok{color:var(--ok)}
+.p-icon.info{color:var(--accent)}
+.output-log{font-family:var(--mono);font-size:10.5px;padding:5px 10px;overflow:auto;line-height:1.6;color:var(--ink-2)}
+.log-line{display:flex;gap:12px;white-space:nowrap}
+.log-time{color:var(--faint);width:82px;flex:none}
+.log-tag{color:var(--accent-ink);width:66px;flex:none}
+.log-msg{color:var(--ink-2)}
+.log-msg strong{font-weight:600;color:var(--ink)}
+
+/* right dock */
+.insp-toggle{display:flex;gap:2px}
+.insp-tab{height:20px;padding:0 7px;font-size:10px;color:var(--ink-2);border-radius:2px}
+.insp-tab:hover{background:var(--hover)}
+.insp-tab.active{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.insp-panel{display:none;flex:1;min-height:0;overflow-y:auto}
+.insp-panel.active{display:block}
+.prop-header{display:flex;align-items:center;gap:8px;padding:8px 9px;border-bottom:1px solid var(--line);background:var(--panel-2)}
+.prop-kind{font-family:var(--mono);font-size:8.5px;font-weight:700;letter-spacing:.06em;padding:2px 5px;border:1px solid var(--line);background:var(--panel);border-radius:2px;color:var(--ink-2);flex:none}
+.prop-titles{min-width:0}
+.prop-name{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prop-id{font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+.prop-state{margin-left:auto;flex:none}
+.prop-group-title{font-size:8.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:5px 9px 3px;background:var(--panel-2);border-bottom:1px solid var(--line-soft);border-top:1px solid var(--line-soft)}
+.prop-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:22px;padding:2px 9px;border-bottom:1px solid var(--line-soft)}
+.prop-row:hover{background:var(--hover)}
+.prop-label{font-size:10.5px;color:var(--muted);white-space:nowrap}
+.prop-val{font-size:10.5px;color:var(--ink);text-align:right;white-space:nowrap}
+.prop-val.mono{font-family:var(--mono);font-size:10px}
+.prop-val .unit{color:var(--muted);font-family:var(--font);font-size:9.5px;margin-left:3px}
+.prop-hint{padding:9px;font-size:9.5px;color:var(--faint);line-height:1.5}
+.study-form{padding:0 0 8px}
+.study-form .form-body{padding:8px 9px 2px;display:flex;flex-direction:column;gap:6px}
+.form-section-title{font-size:8.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:5px 9px 3px;background:var(--panel-2);border-bottom:1px solid var(--line-soft);border-top:1px solid var(--line-soft)}
+.form-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--muted);min-height:23px}
+.form-row .rselect{width:134px;justify-content:space-between}
+.form-check{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink-2);min-height:20px}
+.form-check input{accent-color:var(--accent);margin:0;width:13px;height:13px}
+.form-check .note{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--faint)}
+.study-actions{display:flex;flex-direction:column;gap:5px;padding-top:8px}
+.run-wide{height:30px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:2px;background:var(--run);color:#fff;border:1px solid var(--run-edge);font-size:11px;font-weight:600}
+.run-wide:hover{background:var(--run-hover)}
+.run-wide.secondary{background:var(--panel);color:var(--ink-2);border-color:var(--line)}
+.run-wide.secondary:hover{background:var(--hover)}
+.run-wide .ic{width:13px;height:13px}
+
+/* status bar */
+.statusbar{height:24px;flex:none;display:flex;align-items:center;background:var(--chrome-1);border-top:1px solid var(--line);font-size:10px;color:var(--muted);user-select:none;overflow:hidden}
+.sb-item{display:flex;align-items:center;gap:5px;padding:0 9px;height:100%;border-right:1px solid var(--line-soft);white-space:nowrap}
+.sb-spacer{flex:1;min-width:0}
+.sb-item strong{color:var(--ink-2);font-weight:600}
+.sb-item .mono{font-size:9.5px}
+.sb-item:last-child{border-right:0}
+.sb-item.theme-btn{cursor:pointer}
+.sb-item.theme-btn:hover{background:var(--hover);color:var(--ink)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-logo" viewBox="0 0 20 20"><path d="M4 3 L10 14 L16 3" stroke-width="2.2"/><path d="M3 17h14" stroke-width="1.6"/></symbol>
+<symbol id="i-play" viewBox="0 0 16 16"><path class="f" d="M4.5 2.5v11L13.5 8Z"/></symbol>
+<symbol id="i-undo" viewBox="0 0 16 16"><path d="M3 6.5h7a3.5 3.5 0 0 1 0 7H7"/><path d="M3 3v3.5h3.5"/></symbol>
+<symbol id="i-redo" viewBox="0 0 16 16"><path d="M13 6.5H6a3.5 3.5 0 0 0 0 7h3"/><path d="M13 3v3.5H9.5"/></symbol>
+<symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 6.5v5M9.5 6.5v5"/></symbol>
+<symbol id="i-open" viewBox="0 0 16 16"><path d="M1.5 5.5v-3h4l1.5 1.5h7.5v9.5h-13z"/><path d="M1.5 5.5h6l1.5 2h6"/></symbol>
+<symbol id="i-save" viewBox="0 0 16 16"><path d="M2 2h10l2 2v10H2z"/><path d="M4.5 2v4h6V2M4.5 9h7v5h-7z"/></symbol>
+<symbol id="i-bus" viewBox="0 0 16 16"><path d="M2 6h12M4 6v3M8 6v3M12 6v3M4 12v2M8 12v2M12 12v2"/></symbol>
+<symbol id="i-cable" viewBox="0 0 16 16"><path d="M4 2v12M12 2v12M1.5 5.5h5M9.5 5.5h5M1.5 10.5h5M9.5 10.5h5"/></symbol>
+<symbol id="i-trafo" viewBox="0 0 16 16"><circle cx="8" cy="5" r="3.2"/><circle cx="8" cy="11" r="3.2"/><path d="M8 1.8v-1M8 15.2v-1"/></symbol>
+<symbol id="i-trafo3" viewBox="0 0 16 16"><circle cx="5" cy="6" r="3"/><circle cx="11" cy="6" r="3"/><circle cx="8" cy="11" r="3"/></symbol>
+<symbol id="i-breaker" viewBox="0 0 16 16"><path d="M8 1v4M8 11v4M4.5 5.5l7 5M4.5 10.5l7-5M5.5 7.5h5v1h-5z"/></symbol>
+<symbol id="i-fuse" viewBox="0 0 16 16"><path d="M2 8h2M12 8h2M4 6h8v4H4z"/></symbol>
+<symbol id="i-load" viewBox="0 0 16 16"><path d="M8 2v9M4.5 8L8 12.5 11.5 8M4 14.5h8"/></symbol>
+<symbol id="i-gen" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M3.5 8c1.5-2 3-2 4.5 0s3 2 4.5 0"/></symbol>
+<symbol id="i-motor" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><text x="8" y="11" text-anchor="middle" font-size="7.5" font-weight="700" stroke="none" fill="currentColor">M</text></symbol>
+<symbol id="i-pv" viewBox="0 0 16 16"><path d="M3.5 6h9l1.5 7H2z"/><path d="M5.5 6l-.7-2.5h6.4L10.5 6M5 9.5h6M4 12h8M7 6.5l-.5 6M9.5 6.5l.5 6"/></symbol>
+<symbol id="i-battery" viewBox="0 0 16 16"><path d="M2 5h11v6H2zM13 7h1.5v2H13M4 7v2M8 7v2"/></symbol>
+<symbol id="i-cap" viewBox="0 0 16 16"><path d="M8 1v5M8 10v5M5 6h6M5 10h6"/></symbol>
+<symbol id="i-ct" viewBox="0 0 16 16"><path d="M1.5 8h13"/><circle cx="8" cy="8" r="3.5"/><path d="M5.5 12v2M10.5 12v2"/></symbol>
+<symbol id="i-note" viewBox="0 0 16 16"><path d="M2.5 3h11v8H8L5 14v-3H2.5z"/><path d="M5 6h6M5 8.5h4"/></symbol>
+<symbol id="i-text" viewBox="0 0 16 16"><path d="M3 3h10M8 3v10M5.5 13h5"/></symbol>
+<symbol id="i-zap" viewBox="0 0 16 16"><path class="f" d="M9 1 3.5 9H8l-1 6 5.5-8H8z"/></symbol>
+<symbol id="i-curve" viewBox="0 0 16 16"><path d="M2 2v12h12"/><path d="M3.5 4.5c4 0 7 2 9 8M3.5 8.5c3 0 5 1.2 6.5 5"/></symbol>
+<symbol id="i-cont" viewBox="0 0 16 16"><path d="M3 4h4v3H3zM9 9h4v3H9z"/><path d="M7 5.5h3v5M3 9.5v2h4v1"/></symbol>
+<symbol id="i-results" viewBox="0 0 16 16"><path d="M2 2v12h12"/><path d="M4.5 11.5v-4M7.5 11.5v-6M10.5 11.5v-8"/></symbol>
+<symbol id="i-grid" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11M4.5 1.5v13M8 1.5v13M11.5 1.5v13"/></symbol>
+<symbol id="i-snap" viewBox="0 0 16 16"><path d="M5.5 14.5 8 12l2.5 2.5M5.5 1.5v3a2.5 2.5 0 0 0 5 0v-3"/><path d="M1.5 1.5v3a2.5 2.5 0 0 0 5 0v-3M9.5 1.5v3a2.5 2.5 0 0 0 5 0v-3"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14.5 14.5"/></symbol>
+<symbol id="i-fit" viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/><path d="M5 5h6v6H5z"/></symbol>
+<symbol id="i-panel" viewBox="0 0 16 16"><path d="M2 2h12v12H2zM5.5 2v12"/></symbol>
+<symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.5"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M13 3l-1 1M4 12l-1 1"/></symbol>
+<symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9A5.7 5.7 0 1 1 7 2.5 4.7 4.7 0 0 0 13.5 9Z"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.5v4M8 4.5v1"/></symbol>
+<symbol id="i-doc" viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3M5.5 8h5M5.5 11h4"/></symbol>
+<symbol id="i-table" viewBox="0 0 16 16"><path d="M2 2.5h12v11H2zM2 6h12M2 9.5h12M6.5 2.5v11M10.5 2.5v11"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></symbol>
+<symbol id="i-caret" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+<symbol id="i-zoomin" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M7 4.5v5M4.5 7h5M10.5 10.5 14.5 14.5"/></symbol>
+<symbol id="i-zoomout" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M4.5 7h5M10.5 10.5 14.5 14.5"/></symbol>
+<symbol id="i-layers" viewBox="0 0 16 16"><path d="m1.5 6 6.5-3 6.5 3-6.5 3z"/><path d="m1.5 9.5 6.5 3 6.5-3M1.5 12.5l6.5 3 6.5-3"/></symbol>
+<symbol id="i-sld" viewBox="0 0 16 16"><path d="M2 5h12M6 5v3M10 5v3M6 10v3M10 10v3M4 13h4M8 8h4"/></symbol>
+</defs></svg>
+
+<div class="app" id="app" data-overlay="lf">
+
+  <!-- title bar -->
+  <header class="titlebar">
+    <div class="brand"><svg class="brand-mark"><use href="#i-logo"/></svg>VoltEngine</div>
+    <nav class="menubar"><button>File</button><button>Edit</button><button>View</button><button>Study</button><button>Window</button><button>Help</button></nav>
+    <div class="project-tag"><span class="dirty-dot" title="Unsaved changes"></span>factory_substation.volt.json<span class="case-chip" data-case-label>Base case</span></div>
+    <div class="tb-spacer"></div>
+    <button class="cmd-search"><svg class="ic"><use href="#i-search"/></svg><span>Search or run a command</span><kbd>Ctrl K</kbd></button>
+    <div class="tb-right">
+      <span class="tb-status" id="solverState"><span class="led"></span>Solver ready</span>
+      <button class="pack-pill"><span>IEC Global</span><span class="dim">v1.0.0</span><span class="chev">▾</span></button>
+      <button class="icon-btn" id="themeToggle" title="Toggle light / dark theme"><svg class="ic" id="themeIcon"><use href="#i-moon"/></svg></button>
+      <div class="win-controls" aria-hidden="true"><span>–</span><span>▢</span><span class="close">✕</span></div>
+    </div>
+  </header>
+
+  <!-- ribbon tabs -->
+  <div class="ribbon-tabs">
+    <button class="ribbon-tab" data-ribbon="home">Home</button>
+    <button class="ribbon-tab" data-ribbon="insert">Insert</button>
+    <button class="ribbon-tab active" data-ribbon="study">Study</button>
+    <button class="ribbon-tab" data-ribbon="results">Results</button>
+    <button class="ribbon-tab" data-ribbon="view">View</button>
+    <div class="ribbon-tabs-right">Study case <strong data-case-label>Base case</strong> · 50 Hz · 100 MVA base</div>
+  </div>
+
+  <div class="ribbon" id="ribbonBody">
+
+    <!-- HOME -->
+    <div class="ribbon-panel" data-panel="home">
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-undo"/></svg>Undo <kbd>Ctrl Z</kbd></button>
+        <button class="rbtn"><svg class="ic"><use href="#i-redo"/></svg>Redo <kbd>Ctrl Y</kbd></button>
+      </div><div class="rgroup-items" style="height:auto"><button class="rbtn"><svg class="ic"><use href="#i-trash"/></svg>Delete</button></div></div><div class="rcaption">Edit</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-open"/></svg>Open project</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-save"/></svg>Save <kbd>Ctrl S</kbd></button>
+      </div><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-open"/></svg>Import PSS/E RAW</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-doc"/></svg>Import CGMES / DXF</button>
+      </div></div><div class="rcaption">Project</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rgrid" style="grid-template-columns:repeat(2,max-content)">
+        <button class="rbtn"><svg class="ic"><use href="#i-bus"/></svg>Busbar</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-trafo"/></svg>Transformer</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-cable"/></svg>Cable</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-load"/></svg>Load</button>
+      </div></div><div class="rcaption">Quick insert</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-layers"/></svg>Standards pack manager</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-table"/></svg>Catalogue browser</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-cont"/></svg>Scenario / project explorer</button>
+      </div></div><div class="rcaption">Project data</div></div>
+    </div>
+
+    <!-- INSERT -->
+    <div class="ribbon-panel" data-panel="insert">
+      <div class="rgroup"><div class="rgroup-items"><div class="rgrid" style="grid-template-columns:repeat(8,max-content)">
+        <button class="rtile"><svg class="ic"><use href="#i-bus"/></svg>Busbar</button>
+        <button class="rtile"><svg class="ic"><use href="#i-cable"/></svg>Cable / line</button>
+        <button class="rtile"><svg class="ic"><use href="#i-trafo"/></svg>2W trafo</button>
+        <button class="rtile"><svg class="ic"><use href="#i-trafo3"/></svg>3W trafo</button>
+        <button class="rtile"><svg class="ic"><use href="#i-breaker"/></svg>Breaker</button>
+        <button class="rtile"><svg class="ic"><use href="#i-fuse"/></svg>Fuse</button>
+        <button class="rtile"><svg class="ic"><use href="#i-load"/></svg>Load</button>
+        <button class="rtile"><svg class="ic"><use href="#i-motor"/></svg>Motor</button>
+        <button class="rtile"><svg class="ic"><use href="#i-gen"/></svg>Generator</button>
+        <button class="rtile"><svg class="ic"><use href="#i-pv"/></svg>PV array</button>
+        <button class="rtile"><svg class="ic"><use href="#i-battery"/></svg>Battery / BESS</button>
+        <button class="rtile"><svg class="ic"><use href="#i-cap"/></svg>Capacitor</button>
+        <button class="rtile"><svg class="ic"><use href="#i-ct"/></svg>CT / PT</button>
+        <button class="rtile"><svg class="ic"><use href="#i-zap"/></svg>External grid</button>
+        <button class="rtile"><svg class="ic"><use href="#i-note"/></svg>Annotation</button>
+        <button class="rtile"><svg class="ic"><use href="#i-text"/></svg>Text label</button>
+      </div></div><div class="rcaption">Equipment · IEC 60617</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-search"/></svg>Insert from catalogue</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-doc"/></svg>Library manager</button>
+      </div></div><div class="rcaption">Catalogue</div></div>
+    </div>
+
+    <!-- STUDY -->
+    <div class="ribbon-panel active" data-panel="study">
+      <div class="rgroup"><div class="rgroup-items">
+        <button class="rprimary" id="runBtn"><svg class="ic"><use href="#i-play"/></svg>Run Load Flow<kbd>F5</kbd></button>
+        <div class="rcol">
+          <button class="rbtn" id="runStudySet"><svg class="ic"><use href="#i-cont"/></svg>Run study set</button>
+          <button class="rbtn" id="runAgain"><svg class="ic"><use href="#i-play"/></svg>Re-run last</button>
+        </div>
+      </div><div class="rcaption">Run</div></div>
+      <div class="rgroup"><div class="rgroup-items">
+        <button class="rbtn-tall study-btn active" data-study="loadflow" title="Load flow — voltages, loadings"><svg class="ic"><use href="#i-results"/></svg>Load flow</button>
+        <button class="rbtn-tall study-btn" data-study="shortcircuit" title="Short circuit — IEC 60909 fault duties"><svg class="ic"><use href="#i-zap"/></svg>Short circuit</button>
+        <button class="rbtn-tall" data-open-dock="tcc" title="Time–current coordination"><svg class="ic"><use href="#i-curve"/></svg>TCC</button>
+        <button class="rbtn-tall" data-open-dock="problems" title="Model check and standards problems"><svg class="ic"><use href="#i-check"/></svg>Checks</button>
+        <button class="rbtn-tall" title="More studies: contingency, arc flash, harmonics, dynamics"><svg class="ic"><use href="#i-more"/></svg>More studies<span class="chev">▾</span></button>
+      </div><div class="rcaption">Study</div></div>
+      <div class="rgroup"><div class="rgroup-items">
+        <div class="rfield"><span>Study case</span><button class="rselect" style="width:88px"><span data-case-label>Base case</span><span class="chev">▾</span></button></div>
+        <div class="rfield"><span>Fault</span><button class="rselect" style="width:68px">3-phase<span class="chev">▾</span></button></div>
+        <div class="rfield"><span>Range</span><button class="rselect" style="width:52px">Max<span class="chev">▾</span></button></div>
+      </div><div class="rcaption">Study case</div></div>
+      <div class="rgroup"><div class="rgroup-items">
+        <div class="rfield"><span>Target bus</span><button class="rselect" style="width:78px">bus-mcc<span class="chev">▾</span></button></div>
+        <div class="rfield"><span>Motor</span><button class="rselect" style="width:72px">100 kVA<span class="chev">▾</span></button></div>
+      </div><div class="rcaption">Study options</div></div>
+      <div class="rgroup"><div class="rgroup-items">
+        <div class="rfield"><span>Canvas overlay</span><button class="rselect" style="width:138px"><span id="overlaySelectText">Voltage (p.u.) + loading</span><span class="chev">▾</span></button></div>
+        <div class="rcol">
+          <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-check"/></svg>Result badges</button>
+          <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-layers"/></svg>Overlay legend</button>
+        </div>
+      </div><div class="rcaption">Overlay</div></div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="ribbon-panel" data-panel="results">
+      <div class="rgroup"><div class="rgroup-items">
+        <button class="rbtn-tall" data-open-dock="results"><svg class="ic"><use href="#i-results"/></svg>Load flow results</button>
+        <button class="rbtn-tall" data-open-dock="tcc"><svg class="ic"><use href="#i-curve"/></svg>TCC plot</button>
+        <button class="rbtn-tall" data-open-dock="data"><svg class="ic"><use href="#i-table"/></svg>Data manager</button>
+        <button class="rbtn-tall" data-open-dock="problems"><svg class="ic"><use href="#i-check"/></svg>Problems</button>
+      </div><div class="rcaption">Result views</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-doc"/></svg>Compliance report (PDF)</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-doc"/></svg>Detailed report (DOCX)</button>
+      </div><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-table"/></svg>BOM (XLSX / CSV)</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-table"/></svg>Results export (XLSX)</button>
+      </div></div><div class="rcaption">Export</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-sld"/></svg>SLD SVG / PNG / PDF</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-doc"/></svg>PSS/E RAW export</button>
+      </div></div><div class="rcaption">Diagram export</div></div>
+    </div>
+
+    <!-- VIEW -->
+    <div class="ribbon-panel" data-panel="view">
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-panel"/></svg>Model explorer</button>
+        <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-panel"/></svg>Results dock</button>
+      </div><div class="rcol">
+        <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-panel"/></svg>Inspector</button>
+        <button class="rbtn rtoggle"><svg class="ic"><use href="#i-doc"/></svg>Messages console</button>
+      </div></div><div class="rcaption">Dock panels</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-grid"/></svg>Grid + snap</button>
+        <button class="rbtn rtoggle active"><svg class="ic"><use href="#i-check"/></svg>Result badges</button>
+      </div><div class="rcol">
+        <button class="rbtn rtoggle"><svg class="ic"><use href="#i-fit"/></svg>Minimap (off)</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-layers"/></svg>Layer manager</button>
+      </div></div><div class="rcaption">Canvas</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rcol">
+        <button class="rbtn"><svg class="ic"><use href="#i-zoomin"/></svg>Zoom in / out</button>
+        <button class="rbtn"><svg class="ic"><use href="#i-fit"/></svg>Fit diagram <kbd>Ctrl 0</kbd></button>
+      </div></div><div class="rcaption">Zoom</div></div>
+      <div class="rgroup"><div class="rgroup-items"><div class="rfield"><span>Symbol style</span><div class="rseg"><button class="active">IEC 60617</button><button>IEEE 315</button></div></div>
+      <div class="rfield"><span>Appearance</span><div class="rseg" id="themeSeg"><button class="active" data-theme-set="light">Light</button><button data-theme-set="dark">Dark</button></div></div></div><div class="rcaption">Appearance</div></div>
+    </div>
+  </div>
+
+  <!-- workspace -->
+  <div class="workspace">
+
+    <!-- model explorer -->
+    <aside class="left-dock">
+      <div class="dock-title"><span class="label">Model explorer</span><button class="icon-btn" title="Collapse explorer"><svg class="ic"><use href="#i-panel"/></svg></button></div>
+      <div class="explorer-filter"><svg class="ic"><use href="#i-search"/></svg><input id="treeFilter" placeholder="Filter elements…"/></div>
+      <div class="explorer-scroll">
+        <div class="tree-section">
+          <div class="tree-heading">Study cases<span class="count">3</span></div>
+          <div class="tree-row case active" data-case="Base case"><span class="case-dot"></span><span>Base case</span><span class="meta">current</span></div>
+          <div class="tree-row case" data-case="Peak PV"><span class="case-dot"></span><span>Peak PV export</span><span class="meta">saved</span></div>
+          <div class="tree-row case" data-case="Summer max"><span class="case-dot"></span><span>Summer max load</span><span class="meta">saved</span></div>
+        </div>
+        <div class="tree-section">
+          <div class="tree-heading">Network · 9 elements<span class="count">9</span></div>
+          <div class="tree-group">
+            <div class="tree-row group"><span class="caret">▾</span>Busbars<span class="count">3</span></div>
+            <div class="tree-children">
+              <div class="tree-row item" data-eq="bus11" title="bus-11kv"><span class="name">11 kV BUS</span><span class="meta">11 kV</span></div>
+              <div class="tree-row item active" data-eq="bus04" title="bus-04kv"><span class="name">0.4 kV Main Bus</span><span class="meta">0.415 kV</span></div>
+              <div class="tree-row item" data-eq="busmcc" title="bus-mcc"><span class="name">MCC-1</span><span class="meta">0.415 kV</span></div>
+            </div>
+          </div>
+          <div class="tree-group">
+            <div class="tree-row group"><span class="caret">▾</span>Transformers<span class="count">1</span></div>
+            <div class="tree-children"><div class="tree-row item" data-eq="tr1" title="tr-1"><span class="name">TR-1 · 1000 kVA</span><span class="meta">Dyn11</span></div></div>
+          </div>
+          <div class="tree-group">
+            <div class="tree-row group"><span class="caret">▾</span>Cables<span class="count">1</span></div>
+            <div class="tree-children"><div class="tree-row item" data-eq="cbl" title="cbl-mcc"><span class="name">Feeder to MCC-1</span><span class="meta">160 m</span></div></div>
+          </div>
+          <div class="tree-group">
+            <div class="tree-row group"><span class="caret">▾</span>Loads<span class="count">2</span></div>
+            <div class="tree-children">
+              <div class="tree-row item" data-eq="load" title="load-factory"><span class="name">Factory load</span><span class="meta">0.48 MW</span></div>
+              <div class="tree-row item" data-eq="motor" title="motor-pump"><span class="name">Motors</span><span class="meta">0.25 MW</span></div>
+            </div>
+          </div>
+          <div class="tree-group">
+            <div class="tree-row group"><span class="caret">▾</span>Sources<span class="count">2</span></div>
+            <div class="tree-children">
+              <div class="tree-row item" data-eq="grid" title="ext-grid"><span class="name">Grid infeed</span><span class="meta">250 MVA</span></div>
+              <div class="tree-row item" data-eq="pv" title="pv-roof"><span class="name">Rooftop PV</span><span class="meta">150 kWp</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="explorer-pack">
+        <div class="pack-line"><strong>IEC Global Baseline</strong><span class="status-pill ok">active</span></div>
+        <div class="pack-sub"><span>pack-iec-global v1.0.0</span><span>sha 4f2c…</span></div>
+        <div class="pack-sub"><span>IEC 60038 · 60364 · 60909</span><span>USD</span></div>
+      </div>
+    </aside>
+
+    <!-- centre -->
+    <main class="center-col">
+      <div class="doc-tabs">
+        <div class="doc-tab active"><svg class="ic"><use href="#i-sld"/></svg>SLD — factory_substation.volt.json<span class="dirty-dot"></span><span class="doc-tab-close">×</span></div>
+        <div class="doc-tabs-right"><span class="doc-context-pill"><span class="led"></span><span id="docOverlay">Load flow overlay</span></span><span data-case-label>Base case</span></div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <svg id="sld" class="sld" viewBox="70 0 900 520" preserveAspectRatio="xMidYMid meet" aria-label="Single line diagram: factory substation 11/0.4 kV with rooftop PV">
+          <!-- grid infeed -->
+          <g class="equip" data-eq="grid">
+            <rect class="hit" x="188" y="32" width="268" height="44"/>
+            <rect class="sym" x="198" y="40" width="44" height="36" rx="1"/>
+            <path class="wire-thin" d="M205 58c4-8 8-8 12 0s8 8 12 0M227 58c3-7 7-7 10 0"/>
+            <text class="lbl-strong" x="254" y="54">GRID INFEED</text>
+            <text class="lbl" x="254" y="68">11 kV · 250 MVA · X/R 12</text>
+            <line class="wire" x1="220" y1="76" x2="220" y2="116"/>
+          </g>
+
+          <!-- 11 kV bus -->
+          <g class="equip" data-eq="bus11">
+            <rect class="hit" x="104" y="84" width="310" height="40"/>
+            <line class="busbar" x1="110" y1="116" x2="410" y2="116"/>
+            <line class="busbar-tick" x1="110" y1="109" x2="110" y2="123"/>
+            <line class="busbar-tick" x1="410" y1="109" x2="410" y2="123"/>
+            <text class="lbl-strong" x="110" y="102">11 kV BUS</text>
+            <text class="lbl-id" x="180" y="102">bus-11kv</text>
+            <g class="chip" transform="translate(310,86)">
+              <rect class="chip-bg" width="90" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="bus11" x="17" y="13.5">1.000 p.u.</text>
+            </g>
+          </g>
+
+          <!-- transformer -->
+          <g class="equip" data-eq="tr1">
+            <rect class="hit" x="182" y="126" width="206" height="92"/>
+            <line class="wire" x1="220" y1="116" x2="220" y2="144"/>
+            <circle class="sym" cx="220" cy="157" r="13"/>
+            <circle class="sym" cx="220" cy="184" r="13"/>
+            <line class="wire" x1="220" y1="197" x2="220" y2="250"/>
+            <text class="winding" x="201" y="161" text-anchor="end">Y</text>
+            <text class="winding" x="201" y="188" text-anchor="end">D</text>
+            <text class="lbl-strong" x="244" y="148">TR-1</text>
+            <text class="lbl" x="244" y="163">1000 kVA · Dyn11</text>
+            <text class="lbl-muted" x="244" y="177">11 / 0.415 kV · uk 6%</text>
+            <g class="chip lf-only" transform="translate(244,184)">
+              <rect class="chip-bg" width="64" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="tr" x="16" y="13.5">59.6 %</text>
+            </g>
+          </g>
+
+          <!-- 0.4 kV main bus -->
+          <g class="equip selected" data-eq="bus04">
+            <rect class="hit" x="94" y="214" width="712" height="42"/>
+            <line class="busbar" x1="100" y1="250" x2="800" y2="250"/>
+            <line class="busbar-tick" x1="100" y1="243" x2="100" y2="257"/>
+            <line class="busbar-tick" x1="800" y1="243" x2="800" y2="257"/>
+            <text class="lbl-strong" x="100" y="236">0.4 kV MAIN BUS</text>
+            <text class="lbl-id" x="212" y="236">bus-04kv</text>
+            <g class="chip" transform="translate(684,216)">
+              <rect class="chip-bg" width="92" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="bus04" x="17" y="13.5">1.015 p.u.</text>
+            </g>
+          </g>
+
+          <!-- Rooftop PV -->
+          <g class="equip" data-eq="pv">
+            <rect class="hit" x="116" y="340" width="88" height="86"/>
+            <line class="wire" x1="160" y1="250" x2="160" y2="353"/>
+            <circle class="sym" cx="160" cy="369" r="16"/>
+            <path class="wire-thin" d="M150 370c3-6 7-6 10 0s7 6 10 0"/>
+            <text class="lbl-strong" x="160" y="402" text-anchor="middle">Rooftop PV</text>
+            <text class="lbl-muted" x="160" y="416" text-anchor="middle">150 kWp · 0.415 kV</text>
+          </g>
+
+          <!-- Factory load -->
+          <g class="equip" data-eq="load">
+            <rect class="hit" x="262" y="348" width="136" height="70"/>
+            <line class="wire" x1="330" y1="250" x2="330" y2="362"/>
+            <path class="sym-fill" d="M323 361L337 361L330 374Z"/>
+            <text class="lbl-strong" x="330" y="392" text-anchor="middle">Factory load</text>
+            <text class="lbl-muted" x="330" y="406" text-anchor="middle">0.480 MW · 0.230 Mvar</text>
+          </g>
+
+          <!-- cable to MCC -->
+          <g class="equip" data-eq="cbl">
+            <rect class="hit" x="670" y="296" width="256" height="60"/>
+            <line class="wire" x1="680" y1="250" x2="680" y2="400"/>
+            <path class="wire-thin" d="M671 310L687 324M671 320L687 334"/>
+            <text class="lbl-strong" x="696" y="308">cbl-mcc</text>
+            <text class="lbl-muted" x="696" y="322">Feeder to MCC-1 · Cu 95 mm² XLPE · 160 m</text>
+            <g class="chip lf-only" transform="translate(696,330)">
+              <rect class="chip-bg" width="64" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="cblload" x="16" y="13.5">39.1 %</text>
+            </g>
+            <g class="chip lf-only" transform="translate(768,330)">
+              <rect class="chip-bg" width="78" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="cblamp" x="16" y="13.5">0.418 kA</text>
+            </g>
+          </g>
+
+          <!-- MCC bus -->
+          <g class="equip" data-eq="busmcc">
+            <rect class="hit" x="584" y="366" width="332" height="44"/>
+            <line class="busbar" x1="590" y1="400" x2="910" y2="400"/>
+            <line class="busbar-tick" x1="590" y1="393" x2="590" y2="407"/>
+            <line class="busbar-tick" x1="910" y1="393" x2="910" y2="407"/>
+            <text class="lbl-strong" x="590" y="386">MCC-1</text>
+            <text class="lbl-id" x="634" y="386">bus-mcc · 0.415 kV</text>
+            <g class="chip" transform="translate(810,368)">
+              <rect class="chip-bg" width="92" height="20" rx="2"/>
+              <rect class="chip-dot-ok" x="6" y="7.5" width="5" height="5" rx="1"/>
+              <text class="chip-text" data-chip="busmcc" x="17" y="13.5">1.006 p.u.</text>
+            </g>
+          </g>
+
+          <!-- motors -->
+          <g class="equip" data-eq="motor">
+            <rect class="hit" x="736" y="446" width="210" height="52"/>
+            <line class="wire" x1="770" y1="400" x2="770" y2="455"/>
+            <circle class="sym" cx="770" cy="470" r="15"/>
+            <text class="winding" x="770" y="474" text-anchor="middle" style="font-size:11px">M</text>
+            <text class="lbl-strong" x="794" y="467">Motors</text>
+            <text class="lbl-muted" x="794" y="481">0.250 MW · 0.120 Mvar</text>
+          </g>
+        </svg>
+
+        <div class="canvas-overlay-tag"><span class="led"></span><span class="ov-title">Overlay</span><span id="overlayName">Load flow · Voltage (p.u.) + Loading</span></div>
+
+        <div class="canvas-legend" id="overlayLegend"></div>
+
+        <div class="canvas-zoom"><button title="Zoom out">−</button><span class="zoom-label" id="zoomLabel">100 %</span><button title="Zoom in">+</button><button title="Fit diagram"><svg class="ic" style="width:12px;height:12px"><use href="#i-fit"/></svg>Fit</button></div>
+      </div>
+
+      <!-- bottom dock -->
+      <section class="bottom-dock">
+        <div class="dock-tabs">
+          <button class="dock-tab active" data-docktab="results">Results</button>
+          <button class="dock-tab" data-docktab="tcc">TCC</button>
+          <button class="dock-tab" data-docktab="data">Data manager</button>
+          <button class="dock-tab" data-docktab="problems">Problems <span class="pill-count">0</span></button>
+          <button class="dock-tab" data-docktab="output">Output</button>
+          <div class="dock-tab-status" id="dockStatus"></div>
+        </div>
+        <div class="dock-body">
+
+          <!-- results -->
+          <div class="dock-panel active" data-dockpanel="results">
+            <div class="res-toolbar"><div id="resultStats" style="display:flex;gap:6px"></div><div class="spacer"></div><button class="mini-btn">Copy table</button><button class="mini-btn">Export CSV</button></div>
+            <div class="table-scroll"><table class="res-table" id="resultsTable"></table></div>
+          </div>
+
+          <!-- TCC -->
+          <div class="dock-panel" data-dockpanel="tcc">
+            <div class="tcc-panel">
+              <div id="tccWrap">
+                <div class="tcc-head"><strong>Time–current coordination</strong><span>IEC 60255-151 standard inverse · log-log</span><span class="tcc-key"><span class="sw" style="background:var(--warn)"></span>R1 Upstream</span><span class="tcc-key"><span class="sw" style="background:var(--accent)"></span>R2 Feeder</span></div>
+                <svg id="tccSvg" viewBox="0 0 520 184" preserveAspectRatio="xMidYMid meet"></svg>
+              </div>
+              <div class="tcc-side">
+                <div class="tcc-side-head"><div><div class="tm-title">Coordination check</div><div class="tm-sub">R1 incomer ↔ R2 Feeder MCC-1 · fault 13.13 kA</div></div><span class="status-pill ok">PASS</span></div>
+                <div class="tcc-relay"><div class="tcc-relay-top"><span class="sw warn"></span><strong>R1 · Upstream incomer</strong><em>1.342 s</em></div><div class="tcc-relay-sub">CT 600/5 · Is 0.63 kA · IEC SI · TMS 0.600</div></div>
+                <div class="tcc-relay"><div class="tcc-relay-top"><span class="sw" style="background:var(--accent)"></span><strong>R2 · Feeder MCC-1</strong><em>0.802 s</em></div><div class="tcc-relay-sub">CT 400/5 · Is 0.40 kA · IEC SI · TMS 0.414</div></div>
+                <div class="tcc-req">Measured CTI <strong>0.540 s</strong> ≥ required grading margin 0.300 s<br/>Fault current from TR-1 11 kV bus incidence.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- data manager -->
+          <div class="dock-panel" data-dockpanel="data">
+            <div class="dm-subtabs">
+              <button class="dm-subtab active">Buses <span class="count">3</span></button>
+              <button class="dm-subtab">Transformers <span class="count">1</span></button>
+              <button class="dm-subtab">Cables <span class="count">1</span></button>
+              <button class="dm-subtab">Loads <span class="count">2</span></button>
+              <button class="dm-subtab">Sources <span class="count">2</span></button>
+              <button class="dm-subtab">Earthing / DC <span class="count">0</span></button>
+            </div>
+            <div class="dm-bar"><svg class="ic" style="width:11px;height:11px"><use href="#i-search"/></svg><span>Filter rows</span><span class="muted">·</span><span>Bus records · bulk edit · units in column headers</span><div class="spacer"></div><button class="mini-btn">Add row</button><button class="mini-btn">Validate</button></div>
+            <div class="table-scroll"><table class="sheet">
+              <colgroup><col style="width:34px"/><col style="width:110px"/><col style="width:20%"/><col style="width:90px"/><col style="width:80px"/><col style="width:80px"/><col style="width:70px"/><col/><col style="width:74px"/></colgroup>
+              <thead><tr><th class="num">#</th><th>ID</th><th>Name</th><th class="num">Nominal kV</th><th class="num">V min (p.u.)</th><th class="num">V max (p.u.)</th><th class="num">Hz</th><th>Zone</th><th>In service</th></tr></thead>
+              <tbody id="sheetBody">
+                <tr data-eq="bus11"><td class="num">1</td><td class="mono">bus-11kv</td><td>11 kV BUS</td><td class="num mono">11.000</td><td class="num mono">0.950</td><td class="num mono">1.050</td><td class="num mono">50</td><td>Utility incomer</td><td class="cell-check">✓</td></tr>
+                <tr data-eq="bus04"><td class="num">2</td><td class="mono">bus-04kv</td><td>0.4 kV Main Bus</td><td class="num mono">0.415</td><td class="num mono">0.950</td><td class="num mono">1.050</td><td class="num mono">50</td><td>Main switchboard</td><td class="cell-check">✓</td></tr>
+                <tr data-eq="busmcc"><td class="num">3</td><td class="mono">bus-mcc</td><td>MCC-1</td><td class="num mono">0.415</td><td class="num mono">0.950</td><td class="num mono">1.050</td><td class="num mono">50</td><td>Motor control centre</td><td class="cell-check">✓</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+
+          <!-- problems -->
+          <div class="dock-panel" data-dockpanel="problems">
+            <div class="problems-list">
+              <div class="prob-row"><span class="p-icon ok"><svg class="ic"><use href="#i-check"/></svg></span><span class="p-title">Model check</span><span class="p-detail">No islands, dangling buses, open switches or invalid element ratings.</span><span class="p-tag">model-check</span></div>
+              <div class="prob-row"><span class="p-icon ok"><svg class="ic"><use href="#i-check"/></svg></span><span class="p-title">Connectivity</span><span class="p-detail">All 3 buses energised · 0 isolated loads · 1 slack source (ext-grid).</span><span class="p-tag">topology</span></div>
+              <div class="prob-row"><span class="p-icon ok"><svg class="ic"><use href="#i-check"/></svg></span><span class="p-title">Voltage limits</span><span class="p-detail">3 / 3 buses within 0.950–1.050 p.u. · minimum 1.000 p.u. (bus-11kv).</span><span class="p-tag">pack rules</span></div>
+              <div class="prob-row"><span class="p-icon ok"><svg class="ic"><use href="#i-check"/></svg></span><span class="p-title">Thermal loading</span><span class="p-detail">Max loading 59.6 % (tr-1) · Feeder MCC-1 at 39.1 % · limit 100 %.</span><span class="p-tag">pack rules</span></div>
+              <div class="prob-row"><span class="p-icon info"><svg class="ic"><use href="#i-info"/></svg></span><span class="p-title">Standards note</span><span class="p-detail">Rooftop PV 150 kW ≥ 50 kW: BNBC 2020 §1.3.18.1 substation notification trigger applies to this installation.</span><span class="p-tag">pack-bd-bnbc</span></div>
+            </div>
+          </div>
+
+          <!-- output -->
+          <div class="dock-panel" data-dockpanel="output">
+            <div class="output-log">
+              <div class="log-line"><span class="log-time">14:32:04.612</span><span class="log-tag">study</span><span class="log-msg">load_flow started · case <strong>Base case</strong> · pack-iec-global 1.0.0</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.618</span><span class="log-tag">model</span><span class="log-msg">model check OK · 3 buses · 2 branches · 2 loads · 2 sources</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.631</span><span class="log-tag">solver</span><span class="log-msg">Newton-Raphson · iteration 1 · max |ΔV| = 4.12e-2 p.u.</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.648</span><span class="log-tag">solver</span><span class="log-msg">iteration 2 · max |ΔV| = 3.07e-3 p.u.</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.672</span><span class="log-tag">solver</span><span class="log-msg">iteration 3 · max |ΔV| = 2.14e-5 p.u.</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.808</span><span class="log-tag">solver</span><span class="log-msg">iteration 4 · max |ΔV| = 8.1e-6 p.u.</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.836</span><span class="log-tag">solver</span><span class="log-msg"><strong>CONVERGED</strong> in 4 iterations · elapsed 224 ms</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.837</span><span class="log-tag">checks</span><span class="log-msg">voltage_band 3/3 within 0.950–1.050 p.u. · loading max 59.6 % (tr-1)</span></div>
+              <div class="log-line"><span class="log-time">14:32:04.838</span><span class="log-tag">results</span><span class="log-msg">mapped results to 9 elements · canvas overlay updated · dock view ready</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- inspector -->
+    <aside class="right-dock">
+      <div class="dock-title"><span class="label">Inspector</span><div class="insp-toggle"><button class="insp-tab active" data-insp="props">Properties</button><button class="insp-tab" data-insp="study">Study</button></div></div>
+
+      <div class="insp-panel active" data-insppanel="props" id="propPanel"></div>
+
+      <div class="insp-panel" data-insppanel="study">
+        <div class="prop-header"><span class="prop-kind">STUDY</span><div class="prop-titles"><div class="prop-name">Study settings</div><div class="prop-id">Active case and run configuration</div></div></div>
+        <div class="form-section-title">Active study</div>
+        <div class="study-form"><div class="form-body" style="padding-top:7px">
+          <div class="form-row"><span>Study</span><button class="rselect"><span id="studyLabel">Load flow</span><span class="chev">▾</span></button></div>
+          <div class="form-row"><span>Study case</span><button class="rselect"><span data-case-label>Base case</span><span class="chev">▾</span></button></div>
+          <div class="form-row"><span>Solver engine</span><span class="prop-val">pandapower · Newton-Raphson</span></div>
+          <div class="form-row"><span>Convergence tolerance</span><span class="prop-val mono">1.0e−6 p.u.</span></div>
+          <div class="form-row"><span>Pack overlay</span><span class="prop-val">IEC Global 1.0.0</span></div>
+        </div></div>
+        <div class="form-section-title">Run set · standard jobs</div>
+        <div class="study-form"><div class="form-body">
+          <label class="form-check"><input type="checkbox" checked/>Model check (topology)<span class="note">always</span></label>
+          <label class="form-check"><input type="checkbox" checked/>Load flow + standards checks<span class="note">F5</span></label>
+          <label class="form-check"><input type="checkbox"/>Short-circuit 3-phase + cable sizing<span class="note">optional</span></label>
+          <label class="form-check"><input type="checkbox"/>TCC protection coordination<span class="note">optional</span></label>
+          <label class="form-check"><input type="checkbox"/>Compliance report + BOM package<span class="note">output</span></label>
+        </div></div>
+        <div class="form-section-title">Output</div>
+        <div class="study-form"><div class="form-body">
+          <div class="study-actions">
+            <button class="run-wide" id="runWide"><svg class="ic"><use href="#i-play"/></svg>Run study set with changes</button>
+            <button class="run-wide secondary" data-open-dock="output"><svg class="ic"><use href="#i-doc"/></svg>Reveal last run log</button>
+          </div>
+          <div class="prop-hint">Last run 14:32:04 · <strong>224 ms</strong> · 4 iterations.<br/>Results are timestamped and flagged stale when the grid dirties, instead of cleared silently.</div>
+        </div></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- status bar -->
+  <footer class="statusbar">
+    <div class="sb-item"><span class="led"></span><strong>Connected</strong>&nbsp;· sidecar pandapower</div>
+    <div class="sb-item" id="statusStudy">Load flow converged · 4 iterations · 224 ms</div>
+    <div class="sb-item">Case <strong data-case-label>Base case</strong></div>
+    <div class="sb-spacer"></div>
+    <div class="sb-item"><span class="mono">x 512 · y 284</span></div>
+    <div class="sb-item">Snap <span class="mono">10 px</span></div>
+    <div class="sb-item">Zoom <span class="mono">100 %</span></div>
+    <div class="sb-item"><strong>pack-iec-global</strong> v1.0.0</div>
+    <div class="sb-item">50 Hz · 100 MVA</div>
+    <div class="sb-item theme-btn" id="themeStatus">Light</div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const app = $('#app');
+  const state = { selected: 'bus04', study: 'loadflow', running: false, theme: 'light' };
+
+  /* ---------- element data ---------- */
+  const ELEMENTS = {
+    grid: { kind:'EXT GRID', name:'Grid infeed', id:'ext-grid', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','Grid infeed',null,'text'],['ID','ext-grid',null,'text'],['Type','External grid',null,'text'],['Zone','Utility incomer',null,'text']]},
+      {title:'Base data', rows:[['Nominal voltage','11.0','kV'],['Short-circuit MVA','250','MVA'],['R/X ratio','12.0',null],['Frequency','50','Hz']]},
+      {title:'Load flow result', rows:[['Active power P','−0.488','MW'],['Reactive Q','0.140','Mvar'],['Voltage setpoint','1.000','p.u.'],['Role','Slack source',null,'text'],['Status','Normal',null,'status']]}
+    ]},
+    bus11: { kind:'BUS', name:'11 kV BUS', id:'bus-11kv', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','11 kV BUS',null,'text'],['ID','bus-11kv',null,'text'],['Type','Busbar',null,'text'],['Zone','Utility incomer',null,'text']]},
+      {title:'Base data', rows:[['Nominal voltage','11.0','kV'],['V min limit','0.950','p.u.'],['V max limit','1.050','p.u.'],['In service','Yes',null,'text']]},
+      {title:'Load flow result', rows:[['Voltage','1.000','p.u.'],['Angle','0.00','°'],['Net P','−0.488','MW'],['Net Q','0.140','Mvar'],['Voltage band','Normal',null,'status']]},
+      {title:'Short circuit', rows:[['Ik″ (3ph)','13.13','kA'],['ip peak','34.2','kA'],['S″k','250.0','MVA']]}
+    ]},
+    tr1: { kind:'TRAFO', name:'TR-1', id:'tr-1', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','TR-1',null,'text'],['ID','tr-1',null,'text'],['Type','2-winding transformer',null,'text'],['Catalogue ref','cu-transformer-1000',null,'text']]},
+      {title:'Base data', rows:[['Rated power','1000','kVA'],['HV / LV','11.0 / 0.415','kV'],['Vector group','Dyn11',null,'text'],['uk','6.0','%'],['Tap position','0',null],['Impedance base','100','MVA base']]},
+      {title:'Load flow result', rows:[['Loading','59.6','%'],['Active P','0.490','MW'],['Reactive Q','0.180','Mvar'],['Current (LV)','0.031','kA'],['Status','Normal',null,'status']]}
+    ]},
+    bus04: { kind:'BUS', name:'0.4 kV Main Bus', id:'bus-04kv', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','0.4 kV Main Bus',null,'text'],['ID','bus-04kv',null,'text'],['Type','Busbar',null,'text'],['Zone','Main switchboard',null,'text']]},
+      {title:'Base data', rows:[['Nominal voltage','0.415','kV'],['V min limit','0.950','p.u.'],['V max limit','1.050','p.u.'],['Frequency','50','Hz']]},
+      {title:'Load flow result', rows:[['Voltage','1.015','p.u.'],['Voltage','421.2','V'],['Angle','−1.24','°'],['Net P','0.230','MW'],['Net Q','0.081','Mvar'],['Voltage band','Normal',null,'status']]},
+      {title:'Short circuit', rows:[['Ik″ (3ph)','27.01','kA'],['ip peak','60.1','kA'],['S″k','19.4','MVA']]}
+    ]},
+    pv: { kind:'SOURCE', name:'Rooftop PV', id:'pv-roof', state:'Generating', groups:[
+      {title:'Identity', rows:[['Name','Rooftop PV',null,'text'],['ID','pv-roof',null,'text'],['Type','Static generator',null,'text'],['Connection','0.4 kV Main Bus',null,'text']]},
+      {title:'Base data', rows:[['Peak power','150','kWp'],['Rated power','150','kW'],['Power factor','1.00',null],['In service','Yes',null,'text']]},
+      {title:'Load flow result', rows:[['Active P','0.150','MW'],['Reactive Q','0.000','Mvar'],['Apparent S','0.150','MVA'],['Status','Generating',null,'status']]}
+    ]},
+    load: { kind:'LOAD', name:'Factory load', id:'load-factory', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','Factory load',null,'text'],['ID','load-factory',null,'text'],['Type','Load (PQ)',null,'text'],['Connection','0.4 kV Main Bus',null,'text']]},
+      {title:'Base data', rows:[['Active power','0.480','MW'],['Reactive Q','0.230','Mvar'],['cos φ','0.90',null],['Load model','Constant power',null,'text']]},
+      {title:'Study detail', rows:[['Category','Factory process',null,'text'],['Demand after PV','0.330','MW'],['Voltage at terminal','1.015','p.u.'],['Status','Normal',null,'status']]}
+    ]},
+    cbl: { kind:'CABLE', name:'Feeder to MCC-1', id:'cbl-mcc', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','Feeder to MCC-1',null,'text'],['ID','cbl-mcc',null,'text'],['Type','LV cable',null,'text'],['Catalogue ref','cbl-cu-95-xlpe',null,'text']]},
+      {title:'Base data', rows:[['Conductor','3×95 + 50 mm² Cu',null,'text'],['Insulation','XLPE',null,'text'],['Length','160','m'],['Resistance','0.248','Ω/km'],['SC withstand time','1.0','s']]},
+      {title:'Load flow result', rows:[['Loading','39.1','%'],['Current','0.418','kA'],['Active P','0.245','MW'],['Reactive Q','0.115','Mvar'],['Voltage drop','0.9','%'],['Status','Normal',null,'status']]}
+    ]},
+    busmcc: { kind:'BUS', name:'MCC-1', id:'bus-mcc', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','MCC-1',null,'text'],['ID','bus-mcc',null,'text'],['Type','Busbar / MCC',null,'text'],['Zone','Motor control centre',null,'text']]},
+      {title:'Base data', rows:[['Nominal voltage','0.415','kV'],['V min limit','0.950','p.u.'],['V max limit','1.050','p.u.'],['Frequency','50','Hz']]},
+      {title:'Load flow result', rows:[['Voltage','1.006','p.u.'],['Voltage','417.5','V'],['Angle','−2.06','°'],['Net P','0.250','MW'],['Net Q','0.120','Mvar'],['Voltage band','Normal',null,'status']]},
+      {title:'Short circuit', rows:[['Ik″ (3ph)','18.96','kA'],['ip peak','42.2','kA'],['S″k','13.6','MVA']]}
+    ]},
+    motor: { kind:'MOTOR', name:'Motors', id:'motor-pump', state:'Normal', groups:[
+      {title:'Identity', rows:[['Name','Motors',null,'text'],['ID','motor-pump',null,'text'],['Type','Motor load',null,'text'],['Connection','MCC-1',null,'text']]},
+      {title:'Base data', rows:[['Active power','0.250','MW'],['Reactive Q','0.120','Mvar'],['Nominal voltage','0.415','kV'],['Starting method','DOL',null,'text']]},
+      {title:'Study detail', rows:[['Motor starting dip','2.7','%'],['Transient duty','Available',null,'text'],['Status','Normal',null,'status']]}
+    ]}
+  };
+
+  /* ---------- study / result content ---------- */
+  const RESULTS = {
+    loadflow: {
+      label:'Load flow', select:'Voltage (p.u.) + loading', caption:'Load flow · Voltage (p.u.) + Loading',
+      status:'Load flow converged · 224 ms · pack-iec-global 1.0.0',
+      statusShort:'Load flow converged · 4 iterations · 224 ms',
+      chips:{ bus11:'1.000 p.u.', bus04:'1.015 p.u.', busmcc:'1.006 p.u.', tr:'59.6 %', cblload:'39.1 %', cblamp:'0.418 kA' },
+      cols:[ ['Element','left','13%'],['ID','left','15%'],['Voltage (p.u.)','num','11%'],['Angle (°)','num','10%'],['P (MW)','num','11%'],['Q (Mvar)','num','11%'],['Loading','num','17%'],['Status','left','12%'] ],
+      stats:['<span class="led"></span><strong>Converged</strong>','<strong>4</strong> iterations','<strong>224</strong> ms'],
+      stats2:'<span class="res-stat ok">0 voltage or thermal violations</span>',
+      rows:[
+        ['Bus','bus-11kv','1.000','0.00','−0.488','0.140',null,'Normal','bus11'],
+        ['Bus','bus-04kv','1.015','−1.24','0.230','0.081',null,'Normal','bus04'],
+        ['Bus','bus-mcc','1.006','−2.06','0.250','0.120',null,'Normal','busmcc'],
+        ['Transformer','tr-1','—','—','0.490','0.180',59.6,'Normal','tr1'],
+        ['Cable','cbl-mcc','—','—','0.245','0.115',39.1,'Normal','cbl']
+      ],
+      legend:'<div class="legend-group"><span class="legend-title">Voltage</span><span class="sw ok"></span>0.95–1.05 p.u.<span class="sw warn"></span>0.90–0.95<span class="sw crit"></span>&lt;0.90</div><div class="legend-divider"></div><div class="legend-group"><span class="legend-title">Loading</span><span class="swatch-bar"></span>% of rated</div><span class="legend-note">3 normal · 0 violations</span>'
+    },
+    shortcircuit: {
+      label:'Short circuit · IEC 60909', select:'Ik″ duty per bus', caption:'Short circuit · IEC 60909 · 3-phase fault, max case',
+      status:'Short circuit Ik″ · 187 ms · IEC 60909 max case',
+      statusShort:'Short-circuit Ik″ computed · IEC 60909 · 187 ms',
+      chips:{ bus11:'13.13 kA', bus04:'27.01 kA', busmcc:'18.96 kA' },
+      cols:[ ['Element','left','13%'],['ID','left','15%'],['Ik″ (kA)','num','11%'],['ip (kA)','num','11%'],['S″k (MVA)','num','12%'],['X/R','num','9%'],['Breaker check','left','17%'],['Status','left','12%'] ],
+      stats:['<span class="led"></span><strong>3-phase fault</strong>','Max case · <strong>c 1.10</strong>','<strong>187</strong> ms'],
+      stats2:'<span class="res-stat ok">All buses within duties</span>',
+      rows:[
+        ['Bus','bus-11kv','13.13','34.2','250.0','12.0','—','Pass','bus11'],
+        ['Bus','bus-04kv','27.01','60.1','19.4','6.2','≤ 31.5 kA incomer','Pass','bus04'],
+        ['Bus','bus-mcc','18.96','42.2','13.6','4.8','Cable adiabatic OK','Pass','busmcc']
+      ],
+      legend:'<div class="legend-group"><span class="legend-title">Fault duty</span><span>Ik″ per bus · kA</span></div><div class="legend-divider"></div><div class="legend-group"><span class="legend-title">Breaker check</span><span class="sw ok"></span>Interrupting duty ≤ rating</div><span class="legend-note">Max at bus-04kv · 27.01 kA</span>'
+    }
+  };
+
+  /* ---------- ribbon ---------- */
+  $$('.ribbon-tab').forEach(btn => btn.addEventListener('click', () => {
+    $$('.ribbon-tab').forEach(b => b.classList.toggle('active', b === btn));
+    $$('.ribbon-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === btn.dataset.ribbon));
+  }));
+  $$('.study-btn[data-study]').forEach(btn => btn.addEventListener('click', () => setStudy(btn.dataset.study)));
+  $$('.rbtn.rtoggle').forEach(btn => btn.addEventListener('click', () => btn.classList.toggle('active')));
+  $$('[data-open-dock]').forEach(btn => btn.addEventListener('click', () => setDockTab(btn.dataset.openDock)));
+
+  /* ---------- dock tabs ---------- */
+  function setDockTab(name){
+    $$('.dock-tab').forEach(t => t.classList.toggle('active', t.dataset.docktab === name));
+    $$('.dock-body .dock-panel').forEach(p => p.classList.toggle('active', p.dataset.dockpanel === name));
+    updateDockStatus(name);
+  }
+  $$('.dock-tab').forEach(btn => btn.addEventListener('click', () => setDockTab(btn.dataset.docktab)));
+
+  const tabStatus = {
+    tcc:'TCC · 2 relays · 1 protection pair · grading margin OK',
+    data:'Data manager · 3 bus records · bulk edit applies to grid · undoable',
+    problems:'0 problems · 1 informational standards note',
+    output:'Output · last run 14:32:04 · 9 log entries'
+  };
+  function updateDockTabStatusReset(){ updateDockTabStatus(); }
+  function updateDockStatusTab(){
+    const active = ($('.dock-tab.active') || {}).dataset;
+    return active ? active.docktab : 'results';
+  }
+  function updateDockStatus(){
+    const tab = updateDockStatusTab();
+    if(tab === 'results'){
+      $('#dockStatus').innerHTML = '<span class="led"></span>' + RESULTS[state.study].status;
+    } else {
+      $('#dockStatus').innerHTML = tabStatus[tab] || tab;
+    }
+  }
+
+  /* ---------- inspector ---------- */
+  function setInspectorTab(name){
+    $$('.insp-tab').forEach(t => t.classList.toggle('active', t.dataset.insp === name));
+    $$('.right-dock .insp-panel').forEach(p => p.classList.toggle('active', p.dataset.insppanel === name));
+  }
+  $$('.insp-tab').forEach(btn => btn.addEventListener('click', () => setInspectorTab(btn.dataset.insp)));
+
+  function statusPill(v, cls){ return '<span class="status-pill ' + (cls || 'ok') + '">' + v + '</span>'; }
+  function propRow(row){
+    const label = row[0], val = row[1], unit = row[2], flag = row[3];
+    if(flag === 'status'){
+      const cls = (val === 'Normal' || val === 'Pass' || val === 'Generating') ? 'ok' : 'warn';
+      return '<div class="prop-row"><span class="prop-label">' + label + '</span><span class="prop-val">' + statusPill(val, cls) + '</span></div>';
+    }
+    const numeric = flag !== 'text' && /^[−\-≤≥]?[0-9]/.test(val);
+    return '<div class="prop-row"><span class="prop-label">' + label + '</span><span class="prop-val' + (numeric ? ' mono' : '') + '">' + val + (unit ? '<span class="unit">' + unit + '</span>' : '') + '</span></div>';
+  }
+  function renderInspector(){
+    const el = ELEMENTS[state.selected];
+    let html = '<div class="prop-header"><span class="prop-kind">' + el.kind + '</span><div class="prop-titles"><div class="prop-name">' + el.name + '</div><div class="prop-id">' + el.id + '</div></div><span class="prop-state">' + statusPill(el.state) + '</span></div>';
+    el.groups.forEach(g => {
+      html += '<div class="prop-group-title">' + g.title + '</div>' + g.rows.map(propRow).join('');
+    });
+    html += '<div class="prop-hint">Changes apply to the grid on commit and are undoable. Click any diagram element, explorer row, results row or Data cell to inspect it.</div>';
+    $('#propPanel').innerHTML = html;
+  }
+
+  function selectElement(eq){
+    if(!ELEMENTS[eq]) return;
+    state.selected = eq;
+    renderInspector();
+    syncSelectionClasses();
+  }
+  function syncSelectionClasses(){
+    $$('.equip').forEach(g => g.classList.toggle('selected', g.dataset.eq === state.selected));
+    $$('.tree-row.item').forEach(r => r.classList.toggle('active', r.dataset.eq === state.selected));
+    $$('#resultsTable tbody tr').forEach(r => r.classList.toggle('selected', r.dataset.eq === state.selected));
+    $$('#sheetBody tr').forEach(r => r.classList.toggle('selected', r.dataset.eq === state.selected));
+  }
+  $$('.equip').forEach(g => g.addEventListener('click', () => selectElement(g.dataset.eq)));
+  $$('.tree-row.item').forEach(r => r.addEventListener('click', () => selectElement(r.dataset.eq)));
+  $('#resultsTable').addEventListener('click', ev => {
+    const tr = ev.target.closest('tr[data-eq]');
+    if(tr) selectElement(tr.dataset.eq);
+  });
+  $('#sheetBody').addEventListener('click', ev => {
+    const tr = ev.target.closest('tr[data-eq]');
+    if(tr) selectElement(tr.dataset.eq);
+  });
+  $$('.tree-row.group').forEach(r => r.addEventListener('click', () => r.parentElement.classList.toggle('collapsed')));
+  $('#treeFilter').addEventListener('input', ev => {
+    const q = ev.target.value.trim().toLowerCase();
+    $$('.tree-row.item').forEach(r => {
+      const t = ((r.title || '') + ' ' + r.textContent).toLowerCase();
+      r.style.display = !q || t.indexOf(q) >= 0 ? '' : 'none';
+    });
+  });
+  $$('.tree-row.case').forEach(r => r.addEventListener('click', () => {
+    $$('.tree-row.case').forEach(x => x.classList.toggle('active', x === r));
+    $$('[data-case-label]').forEach(el => el.textContent = r.dataset.case);
+  }));
+
+  /* ---------- study / results ---------- */
+  function loadBar(v){ return '<span class="load-ind"><span class="load-bar"><i style="width:' + v + '%"></i></span>' + v + ' %</span>'; }
+  function renderResults(){
+    const d = RESULTS[state.study];
+    const isLF = state.study === 'loadflow';
+    let head = '<colgroup>' + d.cols.map(c => '<col style="width:' + c[2] + '"/>').join('') + '</colgroup>';
+    head += '<thead><tr>' + d.cols.map(c => '<th class="' + c[1] + '">' + c[0] + '</th>').join('') + '</tr></thead>';
+    let body = '<tbody>';
+    d.rows.forEach(row => {
+      const eq = row[row.length - 1];
+      body += '<tr data-eq="' + eq + '">';
+      const cells = row.slice(0, -1);
+      cells.forEach((v, i) => {
+        if(i === 0) body += '<td>' + v + '</td>';
+        else if(i === 1) body += '<td class="mono">' + v + '</td>';
+        else if(isLF && i === 6) body += '<td class="num">' + (v == null ? '<span class="muted">—</span>' : loadBar(v)) + '</td>';
+        else if(i === 7) body += '<td>' + statusPill(v) + '</td>';
+        else if(d.cols[i][1] === 'num') body += '<td class="num mono">' + v + '</td>';
+        else body += '<td>' + v + '</td>';
+      });
+      body += '</tr>';
+    });
+    body += '</tbody>';
+    $('#resultsTable').innerHTML = head + body;
+    $('#resultStats').innerHTML = d.stats.map(s => '<span class="res-stat">' + s + '</span>').join('') + d.stats2;
+    syncSelectionClasses();
+  }
+  function setStudy(study){
+    if(!RESULTS[study]) return;
+    state.study = study;
+    const d = RESULTS[study];
+    app.dataset.overlay = study === 'shortcircuit' ? 'sc' : 'lf';
+    $$('.study-btn[data-study]').forEach(b => b.classList.toggle('active', b.dataset.study === study));
+    $('#overlayName').textContent = d.caption;
+    $('#docOverlay').textContent = d.label + ' overlay';
+    $('#overlaySelectText').textContent = d.select;
+    $('#studyLabel').textContent = d.label;
+    $('#overlayLegend').innerHTML = d.legend;
+    Object.entries(d.chips).forEach(([k,v]) => {
+      const el = document.querySelector('[data-chip="'+k+'"]');
+      if(el) el.textContent = v;
+    });
+    $('#statusStudy').textContent = d.statusShort;
+    renderResults();
+    updateDockStatus();
+  }
+
+  /* ---------- theme ---------- */
+  function setTheme(theme){
+    state.theme = theme;
+    document.documentElement.dataset.theme = theme;
+    $('#themeIcon').querySelector('use').setAttribute('href', theme === 'light' ? '#i-moon' : '#i-sun');
+    $('#themeStatus').textContent = theme === 'light' ? 'Light' : 'Dark';
+    $$('#themeSeg button').forEach(b => b.classList.toggle('active', b.dataset.themeSet === theme));
+  }
+  $('#themeToggle').addEventListener('click', () => setTheme(state.theme === 'light' ? 'dark' : 'light'));
+  $$('#themeSeg button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet)));
+
+  /* ---------- run simulation (cosmetic) ---------- */
+  function simulateRun(){
+    if(state.running) return;
+    state.running = true;
+    $('#runBtn').disabled = true;
+    $('#solverState').innerHTML = '<span class="led warn"></span>Solving…';
+    $('#statusStudy').textContent = 'Running ' + RESULTS[state.study].label + ' on the grid…';
+    setTimeout(() => {
+      state.running = false;
+      $('#runBtn').disabled = false;
+      $('#solverState').innerHTML = '<span class="led"></span>Solver ready';
+      $('#statusStudy').textContent = RESULTS[state.study].statusShort;
+    }, 700);
+  }
+  ['#runBtn','#runAgain','#runStudySet','#runWide'].forEach(id => $(id).addEventListener('click', simulateRun));
+
+  /* ---------- TCC log-log plot ---------- */
+  function drawTCC(){
+    const svg = $('#tccSvg');
+    const x0 = 34, x1 = 508, y0 = 8, y1 = 148, H = 184;
+    const Imin = 100, Imax = 40000, Tmin = 0.01, Tmax = 100;
+    const X = I => x0 + (Math.log10(I) - Math.log10(Imin)) / (Math.log10(Imax) - Math.log10(Imin)) * (x1 - x0);
+    const Y = t => y1 - (Math.log10(t) - Math.log10(Tmin)) / (Math.log10(Tmax) - Math.log10(Tmin)) * (y1 - y0);
+    const si = (I, Is, TMS) => TMS * 0.14 / (Math.pow(I / Is, 0.02) - 1);
+    const parts = [];
+    [100,300,1000,3000,10000,30000].forEach(v => {
+      const x = X(v).toFixed(1);
+      const major = (v === 100 || v === 1000 || v === 10000);
+      parts.push('<line class="' + (major ? 'tcc-grid-major' : 'tcc-grid') + '" x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'"/>');
+      if(major) parts.push('<text class="tcc-tick-label" x="'+x+'" y="161" text-anchor="middle">' + (v >= 1000 ? (v/1000)+'k' : v) + '</text>');
+    });
+    [0.01,0.03,0.1,0.3,1,3,10,30,100].forEach(t => {
+      const y = Y(t).toFixed(1);
+      const major = ([0.01,0.1,1,10,100].indexOf(t) >= 0);
+      parts.push('<line class="' + (major ? 'tcc-grid-major' : 'tcc-grid') + '" x1="'+x0+'" y1="'+y+'" x2="'+x1+'" y2="'+y+'"/>');
+      if(major) parts.push('<text class="tcc-tick-label" x="28" y="'+(+y+3)+'" text-anchor="end">'+t+'</text>');
+    });
+    parts.push('<text class="tcc-axis-label" x="'+((x0+x1)/2)+'" y="180" text-anchor="middle">Fault current (A)</text>');
+    parts.push('<text class="tcc-axis-label" transform="translate(9,'+((y0+y1)/2)+') rotate(-90)" text-anchor="middle">Operating time (s)</text>');
+    function curve(Is, TMS, cls){
+      let d = '';
+      for(let i = 0; i <= 90; i++){
+        const I = Is * 1.06 * Math.pow(Imax / (Is * 1.06), i / 90);
+        const t = si(I, Is, TMS);
+        if(t > Tmax || t < Tmin) continue;
+        d += (d ? 'L' : 'M') + X(I).toFixed(1) + ' ' + Y(t).toFixed(1) + ' ';
+      }
+      parts.push('<path class="tcc-curve ' + cls + '" d="' + d + '"/>');
+    }
+    curve(630, 0.600, 'tcc-c2');
+    curve(400, 0.414, 'tcc-c1');
+    const IF = 13131, xf = X(IF).toFixed(1);
+    const t2 = si(IF,400,0.414), t1 = si(IF,630,0.60);
+    parts.push('<line class="tcc-fault" x1="'+xf+'" y1="'+y0+'" x2="'+xf+'" y2="'+y1+'"/>');
+    parts.push('<circle class="tcc-pt2" cx="'+xf+'" cy="'+Y(t1).toFixed(1)+'" r="3.4"/>');
+    parts.push('<circle class="tcc-pt1" cx="'+xf+'" cy="'+Y(t2).toFixed(1)+'" r="3.4"/>');
+    const y1a = (Y(t1) - 9).toFixed(1), y2a = (Y(t2) + 5).toFixed(1);
+    parts.push('<rect class="tcc-ann-bg" x="'+(+xf+6)+'" y="'+y1a+'" width="67" height="13" rx="2"/>');
+    parts.push('<text class="tcc-ann" x="'+(+xf+10)+'" y="'+(+y1a+9.5)+'">R1 '+t1.toFixed(2)+' s</text>');
+    parts.push('<rect class="tcc-ann-bg" x="'+(+xf+6)+'" y="'+y2a+'" width="69" height="13" rx="2"/>');
+    parts.push('<text class="tcc-ann" x="'+(+xf+10)+'" y="'+(+y2a+9.5)+'">R2 '+t2.toFixed(3)+' s</text>');
+    parts.push('<text class="tcc-tick-label" x="'+xf+'" y="141" text-anchor="end" style="fill:var(--crit)">13.13 kA</text>');
+    svg.innerHTML = parts.join('');
+  }
+
+  /* ---------- initial paint ---------- */
+  renderInspector();
+  drawTCC();
+  setStudy('loadflow');
+  updateDockStatus();
+})();
+</script>
+</body>
+</html>

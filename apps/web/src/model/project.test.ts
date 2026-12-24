@@ -2,21 +2,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Grid } from "./flow";
 import {
   checkoutGitBranch,
+  copyProjectCase,
   createGitBranch,
+  deleteProjectCase,
   deleteProjectScenario,
   fetchGitBranches,
   fetchGitDiff,
+  fetchProjectCases,
   fetchProjectSummary,
   initProject,
   installPack,
   listPackBackups,
+  loadProjectCase,
   loadProjectScenario,
   projectDirOf,
+  renameProjectCase,
   rollbackPack,
+  saveProjectCase,
   saveProjectScenario,
   scenarioSlug,
   searchProject,
   setActiveScenario,
+  type CaseEntry,
+  type StudyCase,
 } from "./project";
 
 const BASE = "http://api.test";
@@ -264,5 +272,97 @@ describe("project fetch wrappers", () => {
   it("searchProject throws Error(detail) on HTTP errors", async () => {
     stubFetch(() => jsonResponse({ detail: "Folder does not exist" }, 400));
     await expect(searchProject(BASE, FOLDER, "bus")).rejects.toThrow("Folder does not exist");
+  });
+});
+
+describe("project case wrappers", () => {
+  const caseEntry: CaseEntry = { id: "c-1", name: "Peak load", scenario_id: "main", study_type: "load_flow", scenario_missing: false };
+  const studyCase: StudyCase = {
+    id: "c-1",
+    name: "Peak load",
+    scenario_id: "main",
+    study_type: "load_flow",
+    options: { fault: "3ph", faultCase: "max", algorithm: "nr", enforceQlims: true },
+    pack_id: "pack-iec-global",
+    pack_version: "1.0.0",
+  };
+
+  it("fetchProjectCases GETs the cases for the folder", async () => {
+    const calls = stubFetch(() => jsonResponse([caseEntry]));
+    await expect(fetchProjectCases(BASE, FOLDER)).resolves.toEqual([caseEntry]);
+    expect(calls[0].url).toBe(`${BASE}/project/cases?folder=${encodeURIComponent(FOLDER)}`);
+    expect(calls[0].init?.method).toBeUndefined();
+  });
+
+  it("saveProjectCase POSTs folder, case_id, case and name", async () => {
+    const calls = stubFetch(() => jsonResponse(caseEntry));
+    await expect(saveProjectCase(BASE, FOLDER, "c-1", studyCase, "Peak load")).resolves.toEqual(caseEntry);
+    expect(calls[0].url).toBe(`${BASE}/project/case/save`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      folder: FOLDER,
+      case_id: "c-1",
+      case: studyCase,
+      name: "Peak load",
+    });
+  });
+
+  it("saveProjectCase omits name when not given", async () => {
+    const calls = stubFetch(() => jsonResponse(caseEntry));
+    await saveProjectCase(BASE, FOLDER, "c-1", studyCase);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      folder: FOLDER,
+      case_id: "c-1",
+      case: studyCase,
+    });
+  });
+
+  it("loadProjectCase GETs the study case", async () => {
+    const calls = stubFetch(() => jsonResponse(studyCase));
+    await expect(loadProjectCase(BASE, FOLDER, "c-1")).resolves.toEqual(studyCase);
+    expect(calls[0].url).toBe(`${BASE}/project/case?folder=${encodeURIComponent(FOLDER)}&case_id=c-1`);
+    expect(calls[0].init?.method).toBeUndefined();
+  });
+
+  it("copyProjectCase POSTs folder, source_id, new_id and name", async () => {
+    const calls = stubFetch(() => jsonResponse(caseEntry));
+    await copyProjectCase(BASE, FOLDER, "c-1", "c-2", "Peak load copy");
+    expect(calls[0].url).toBe(`${BASE}/project/case/copy`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      folder: FOLDER,
+      source_id: "c-1",
+      new_id: "c-2",
+      name: "Peak load copy",
+    });
+
+    await copyProjectCase(BASE, FOLDER, "c-1", "c-2");
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ folder: FOLDER, source_id: "c-1", new_id: "c-2" });
+  });
+
+  it("renameProjectCase POSTs folder, case_id and name", async () => {
+    const calls = stubFetch(() => jsonResponse(caseEntry));
+    await renameProjectCase(BASE, FOLDER, "c-1", "Renamed");
+    expect(calls[0].url).toBe(`${BASE}/project/case/rename`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ folder: FOLDER, case_id: "c-1", name: "Renamed" });
+  });
+
+  it("deleteProjectCase POSTs folder and case_id", async () => {
+    const calls = stubFetch(() => jsonResponse({ is_project: true }));
+    await deleteProjectCase(BASE, FOLDER, "c-1");
+    expect(calls[0].url).toBe(`${BASE}/project/case/delete`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ folder: FOLDER, case_id: "c-1" });
+  });
+
+  it("throws Error(detail) on HTTP errors", async () => {
+    stubFetch(() => jsonResponse({ detail: "Case does not exist" }, 400));
+    await expect(saveProjectCase(BASE, FOLDER, "c-1", studyCase)).rejects.toThrow("Case does not exist");
+  });
+
+  it("falls back to the HTTP status when the error has no detail", async () => {
+    stubFetch(() => jsonResponse({}, 404));
+    await expect(fetchProjectCases(BASE, FOLDER)).rejects.toThrow("HTTP 404");
   });
 });

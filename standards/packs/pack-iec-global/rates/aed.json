@@ -500,6 +500,66 @@
       "installation_cost": 4407.0,
       "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
     },
+    "fuse-pv-inverter-sungrow-sg110cx": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-sungrow-sg350hx": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-380v": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-400v": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-100ktl-m1-480v": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-330ktl-h1-h2": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-250ktl-h1": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-185ktl-h1": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-105ktl-h1": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "fuse-pv-inverter-huawei-sun2000-60ktl-m0-400v": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
     "preset-iec-def": {
       "unit": "each",
       "material_cost": 0,

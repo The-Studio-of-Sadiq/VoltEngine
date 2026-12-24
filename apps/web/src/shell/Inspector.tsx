@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../app/controller";
+import { useEditor } from "../store";
 import { elementName, palette, records, updateProperty, type PropertySpec } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { modelKey } from "../model/modelKey";
@@ -67,10 +68,18 @@ const PHASE_KEYS = /^(phases|[pq]_[abc]_)/;
 
 export function Inspector() {
   const { grid, mode, relays, selected, selectedAnnotation, selectedId, showPage } = useApp();
+  const workspace = useEditor((state) => state.workspace);
+  const collapsePanel = useEditor((state) => state.collapsePanel);
   const relay = mode === "tcc" ? relays.find((item) => item.id === selectedId) : undefined;
+  const collapsedRight = workspace.collapsed.right;
   return (
     <aside className="right-panel" aria-label="Properties">
-      <header className="properties-head"><h2>Properties</h2><button type="button" className="icon-button outlined" aria-label="Edit in the data table" title="Edit in the data table" onClick={() => showPage("data")}><Icon name="list" size={14} /></button></header>
+      <header className="properties-head"><h2>Properties</h2>
+        <button type="button" className="icon-button outlined" aria-label="Edit in the data table" title="Edit in the data table" onClick={() => showPage("data")}><Icon name="list" size={14} /></button>
+        <button type="button" className="icon-button" aria-label={collapsedRight ? "Expand right panel" : "Collapse right panel"} title={collapsedRight ? "Expand right panel" : "Collapse right panel"} onClick={() => collapsePanel("right", !collapsedRight)}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{collapsedRight ? <polyline points="10 4 6 8 10 12" /> : <polyline points="4 4 8 8 4 12" />}</svg>
+        </button>
+      </header>
       {mode === "all" ? <StudySettings />
         : relay ? <RelaySettings key={relay.id} />
         : selectedAnnotation ? <NoteSettings key={selectedAnnotation.id} />
@@ -243,9 +252,9 @@ function Connected({ bus }: { bus: string }) {
   return <><div className="panel-head">Connected here<span>{list.length}</span></div>
     {list.map(({ kind, element }) => <button key={element.id} type="button" className="tree-row" onClick={() => select(element.id)}><SymbolIcon kind={kind} /><span className="n">{elementName(element)}</span><span className="v">{notes.get(element.id)?.short}</span></button>)}
     {!list.length && <p className="empty">Nothing yet.</p>}</>;
-}
+  }
 
-const USES_BUS: StudyActionId[] = ["qv_curve", "harmonic_scan", "motor_starting", "ieee519", "hosting_capacity", "dynamics_andes"];
+  const USES_BUS: StudyActionId[] = ["qv_curve", "harmonic_scan", "motor_starting", "ieee519", "hosting_capacity", "dynamics_andes"];
 
 function StudySettings() {
   const { busChoices, grid, lang, motorKva, resolvedTargetBusId, setMotorKva, setTargetBusId, studyId } = useApp();

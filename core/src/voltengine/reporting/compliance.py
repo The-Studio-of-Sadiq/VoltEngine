@@ -101,6 +101,12 @@ def render_compliance_report(
     pack: ResolvedPack,
     load_flow_result: StudyResults | None = None,
     short_circuit_result: StudyResults | None = None,
+    case_id: str | None = None,
+    case_name: str | None = None,
+    study: str | None = None,
+    options: dict[str, Any] | None = None,
+    run_time_ms: int | None = None,
+    stale_reason: str | None = None,
 ) -> str:
     """Render the compliance report HTML from a pack's template.
 
@@ -111,9 +117,12 @@ def render_compliance_report(
         pack: The ResolvedPack containing the template and rules.
         load_flow_result: Optional pre-computed load flow results.
         short_circuit_result: Optional pre-computed short circuit results.
-
-    Returns:
-        Rendered HTML string.
+        case_id: Id of the case/scenario this report was produced for.
+        case_name: Human-readable case/scenario name.
+        study: Study type that produced the results (e.g. load_flow).
+        options: Study options used.
+        run_time_ms: Solver run time in milliseconds.
+        stale_reason: Why the result is stale for the current model, or null when fresh.
     """
     # Run studies if not provided
     if load_flow_result is None:
@@ -159,6 +168,14 @@ def render_compliance_report(
             "id": pack.id,
             "version": pack.version,
             "sha256": pack.sha256,
+        },
+        case={
+            "id": case_id,
+            "name": case_name,
+            "study": study,
+            "options": options,
+            "run_time_ms": run_time_ms,
+            "stale_reason": stale_reason,
         },
         load_flow_rows=load_flow_rows,
         short_circuit_rows=short_circuit_rows,

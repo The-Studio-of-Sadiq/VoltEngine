@@ -131,6 +131,10 @@ export function checkLine(
     errors.to_bus ??= "To bus must be different from From bus.";
   }
 
+  if (fromBus && toBus && fromBus.vn_kv && toBus.vn_kv && fromBus.vn_kv !== toBus.vn_kv) {
+    warnings.push("The two ends are at different nominal voltages (" + fromBus.vn_kv + " kV and " + toBus.vn_kv + " kV).");
+  }
+
   const zeroSequence = ["r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km"].map((key) =>
     readLineField(item, FIELD_BY_KEY.get(key)!),
   );
@@ -155,14 +159,15 @@ export function lineTotals(
   const fromBus = buses.find((bus) => bus.id === line.from_bus);
   const toBus = buses.find((bus) => bus.id === line.to_bus);
   const vn = fromBus?.vn_kv || toBus?.vn_kv || 0;
-  const impedance = line.length_km * Math.hypot(line.r_ohm_per_km, line.x_ohm_per_km);
-  const capacitance = line.c_nf_per_km ?? 0;
+  const circuits = Math.max(1, line.parallel ?? 1);
+  const impedance = (line.length_km * Math.hypot(line.r_ohm_per_km, line.x_ohm_per_km)) / circuits;
+  const capacitance = line.length_km * (line.c_nf_per_km ?? 0) * 1e-9 * circuits;
   const omega = 2 * Math.PI * frequencyHz;
   const charging_mvar = vn > 0 && capacitance > 0
-    ? line.length_km * capacitance * 1e-9 * omega * Math.pow(vn / Math.sqrt(3), 2)
+    ? omega * capacitance * vn * vn
     : 0;
   const charging_current_a = vn > 0 ? charging_mvar * 1e6 / (Math.sqrt(3) * vn) : 0;
-  const combined_current_ka = (line.max_i_ka ?? 0) * (line.parallel ?? 1);
+  const combined_current_ka = (line.max_i_ka ?? 0) * circuits;
 
   return {
     vn_kv: vn,

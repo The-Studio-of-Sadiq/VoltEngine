@@ -43,6 +43,7 @@ export type ProjectSummary = {
   scenarios: ScenarioEntry[];
   reports: ProjectReport[];
   installed_packs: InstalledPack[];
+  cases?: CaseEntry[];
 };
 
 export type PackInstallResult = {
@@ -125,6 +126,30 @@ export type ProjectSearchResult = {
   query: string;
   matches: ProjectSearchMatch[];
   truncated: boolean;
+};
+
+export type CaseEntry = {
+  id: string;
+  name?: string;
+  file?: string;
+  modified_at?: string | null;
+  size_bytes?: number;
+  scenario_id?: string | null;
+  study_type?: string | null;
+  scenario_missing?: boolean;
+  error?: string | null;
+};
+
+export type StudyCase = {
+  id: string;
+  name?: string;
+  scenario_id?: string | null;
+  study_type?: string;
+  options?: Record<string, unknown>;
+  pack_id?: string;
+  pack_version?: string;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 
 export function projectDirOf(filePath: string | null | undefined): string | null {
@@ -265,4 +290,51 @@ export function searchProject(
 ): Promise<ProjectSearchResult> {
   const params = new URLSearchParams({ folder, query, limit: String(limit) });
   return requestJson<ProjectSearchResult>(`${base}/project/search?${params.toString()}`);
+}
+
+export function fetchProjectCases(base: string, folder: string): Promise<CaseEntry[]> {
+  return requestJson<CaseEntry[]>(`${base}/project/cases?folder=${encodeURIComponent(folder)}`);
+}
+
+export function saveProjectCase(
+  base: string,
+  folder: string,
+  caseId: string,
+  caseData: StudyCase,
+  name?: string,
+): Promise<CaseEntry> {
+  return postJson<CaseEntry>(`${base}/project/case/save`, {
+    folder,
+    case_id: caseId,
+    case: caseData,
+    ...(name !== undefined ? { name } : {}),
+  });
+}
+
+export function loadProjectCase(base: string, folder: string, caseId: string): Promise<StudyCase> {
+  const query = new URLSearchParams({ folder, case_id: caseId });
+  return requestJson<StudyCase>(`${base}/project/case?${query.toString()}`);
+}
+
+export function copyProjectCase(
+  base: string,
+  folder: string,
+  sourceId: string,
+  newId: string,
+  name?: string,
+): Promise<CaseEntry> {
+  return postJson<CaseEntry>(`${base}/project/case/copy`, {
+    folder,
+    source_id: sourceId,
+    new_id: newId,
+    ...(name !== undefined ? { name } : {}),
+  });
+}
+
+export function renameProjectCase(base: string, folder: string, caseId: string, name: string): Promise<CaseEntry> {
+  return postJson<CaseEntry>(`${base}/project/case/rename`, { folder, case_id: caseId, name });
+}
+
+export function deleteProjectCase(base: string, folder: string, caseId: string): Promise<ProjectSummary> {
+  return postJson<ProjectSummary>(`${base}/project/case/delete`, { folder, case_id: caseId });
 }

@@ -79,7 +79,7 @@ def test_transformer_and_breaker_sanity(pack_dir):
             assert record["sn_mva"] > 0 and record["vn_hv_kv"] > record["vn_lv_kv"], record["id"]
         if record.get("type") == "breaker":
             assert record["rated_making_ka"] >= record["rated_breaking_ka"], record["id"]
-        if record.get("type") == "inverter":
+        if record.get("type") == "inverter" and "efficiency_percent" in record:
             assert 80 <= record["efficiency_percent"] <= 100, record["id"]
 
 

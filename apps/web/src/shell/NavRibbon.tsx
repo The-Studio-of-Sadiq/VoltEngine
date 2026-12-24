@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { useApp, type NavId } from "../app/controller";
+import { INDUSTRIAL_PLANT, useApp, type NavId } from "../app/controller";
 import { benchmarks } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import type { ElementKind } from "../model/flow";
-import type { FaultCase, FaultType } from "../model/studies";
+import type { FaultCase, FaultType, LoadFlowAlgorithm } from "../model/studies";
+import { isAnsiPack } from "../model/studies";
 import { useEditor, type Mode } from "../store";
 import { Icon, type IconName } from "./icons";
 import { Item, Menu } from "./Menu";
@@ -121,7 +122,7 @@ function Ribbon() {
       <Group label="Costing"><Tool icon="sheet" label="BOM" onClick={() => showPage("bom")} /><Tool icon="folder" label="All Outputs" onClick={() => setDrawer("outputs")} /></Group>
       {help}
     </>;
-    case "benchmarks": return <><Group label="Example networks">{benchmarks.map((name) => <Tool key={name} icon="tidy" label={name.replace("ieee", "IEEE ")} onClick={() => void app.loadBenchmark(name)} />)}</Group>{help}</>;
+    case "benchmarks": return <><Group label="Example networks"><Tool icon="tidy" label="Industrial plant" onClick={() => void app.loadBenchmark(INDUSTRIAL_PLANT)} />{benchmarks.map((name) => <Tool key={name} icon="tidy" label={name.replace("ieee", "IEEE ")} onClick={() => void app.loadBenchmark(name)} />)}</Group>{help}</>;
   }
 }
 
@@ -153,10 +154,56 @@ function FaultSettings({ type = true }: { type?: boolean }) {
     <Group label="Fault level"><Segments label="Fault level" value={faultCase} options={LEVELS} onPick={pickLevel} /></Group>
   </>;
 }
+function ShortCircuitOptionsSettings({ ansi }: { ansi: boolean }) {
+  const app = useApp();
+  const { scContactPartingCycles, setScContactPartingCycles, scThermalTimeS, setScThermalTimeS } = app;
+  const diffs: string[] = [];
+  if (scContactPartingCycles !== 3) diffs.push("contact parting");
+  if (scThermalTimeS !== 1) diffs.push("thermal time");
+  return <>
+    {ansi && <Group label="Contact parting time (cycles)">
+      <input type="number" key={`c${scContactPartingCycles}`} min="0" step="any" defaultValue={scContactPartingCycles} onBlur={(e) => { const next = Number(e.target.value); if (e.target.value !== "" && next > 0) setScContactPartingCycles(next); else e.target.value = String(scContactPartingCycles); }} />
+    </Group>}
+    <Group label="Thermal time (s)">
+      <input type="number" key={`t${scThermalTimeS}`} min="0" step="any" defaultValue={scThermalTimeS} onBlur={(e) => { const next = Number(e.target.value); if (e.target.value !== "" && next > 0) setScThermalTimeS(next); else e.target.value = String(scThermalTimeS); }} />
+    </Group>
+    {diffs.length > 0 && <Group label="Differ from default"><small>{diffs.join(", ")}</small></Group>}
+  </>;
+}
+function LoadFlowSettings() {
+  const app = useApp();
+  const { lfAlgorithm, setLfAlgorithm, lfEnforceQlims, setLfEnforceQlims } = app;
+  const diffs = [];
+  if (lfAlgorithm !== "nr") diffs.push("algorithm");
+  if (lfEnforceQlims !== false) diffs.push("reactive limits");
+  return <>
+    <Group label="Solution method">
+      <select value={lfAlgorithm} onChange={(e) => setLfAlgorithm(e.target.value as LoadFlowAlgorithm)} aria-label="Load flow algorithm">
+        <option value="nr">Newton-Raphson</option>
+        <option value="bfsw">Backward-forward sweep</option>
+        <option value="fdxr">Fast decoupled (X)</option>
+      </select>
+    </Group>
+    <Group label="Generator reactive limits">
+      <label><input type="checkbox" checked={lfEnforceQlims} onChange={(e) => setLfEnforceQlims(e.target.checked)} /> Enforce limits</label>
+    </Group>
+    {diffs.length > 0 && <Group label="Differ from default"><small>{diffs.join(", ")}</small></Group>}
+  </>;
+}
+
 function StudySettings() {
-  const { busy, coordinationPairs, findSettings, mode, studyId, tccBusy, tccCurrents } = useApp();
+  const app = useApp();
+  const { activePack, busy, coordinationPairs, findSettings, mode, studyId, tccBusy, tccCurrents } = app;
   if (mode === "arc") return <FaultSettings type={false} />;
+  if (mode === "lf") return <LoadFlowSettings />;
   if (mode === "all" && (studyId === "breaker_duty" || studyId === "motor_starting")) return <FaultSettings />;
+  if (mode === "sc") {
+    const ansi = isAnsiPack(activePack?.id ?? app.packId);
+    return <>
+      <FaultSettings />
+      <ShortCircuitOptionsSettings ansi={ansi} />
+    </>;
+  }
   if (mode === "tcc" && coordinationPairs.length > 0) return <Group label="Coordination"><Tool icon="tidy" label="Find Settings" disabled={busy || tccBusy || !Object.keys(tccCurrents.amps).length} title="Raise upstream time dials until every pair keeps its margin" onClick={findSettings} /></Group>;
   return null;
 }

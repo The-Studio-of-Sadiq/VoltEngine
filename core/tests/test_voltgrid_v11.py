@@ -283,14 +283,14 @@ def _minimal_v11_grid() -> VoltGrid:
     )
 
 
-def test_examples_remain_v10_and_identical():
+def test_examples_keep_their_version_and_results():
     examples = sorted((REPO_ROOT / "examples").glob("*.volt.json"))
     assert examples
     for path in examples:
         raw = json.loads(path.read_text(encoding="utf-8-sig"))
-        assert raw["schema_version"] == "1.0"
+        version = raw["schema_version"]
         grid = VoltGrid.model_validate(raw)
-        assert grid.schema_version == "1.0"
+        assert grid.schema_version == version
 
         lf = run_load_flow(grid)
         sc = run_short_circuit(grid)
@@ -298,7 +298,7 @@ def test_examples_remain_v10_and_identical():
         assert sc.converged
 
         reloaded = VoltGrid.model_validate_json(grid.model_dump_json())
-        assert reloaded.schema_version == "1.0"
+        assert reloaded.schema_version == version
         lf2 = run_load_flow(reloaded)
         sc2 = run_short_circuit(reloaded)
         for bid, bres in lf.buses.items():
@@ -310,11 +310,11 @@ def test_examples_remain_v10_and_identical():
 
 def test_schema_file_matches_model_and_v11_roundtrip():
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    assert schema["title"] == "VoltGrid v1.1"
+    assert schema["title"] == "VoltGrid v1.2"
     assert schema == json_schema()
 
     grid = _minimal_v11_grid()
-    assert grid.schema_version == "1.1"
+    assert grid.schema_version == "1.2"
     dumped = grid.model_dump(mode="json")
     jsonschema.Draft202012Validator(schema).validate(dumped)
 

@@ -1,6 +1,8 @@
 import type { ElementKind, Grid } from "../model/flow";
-import { fieldError, TRANSFORMER_FIELDS } from "../model/fields";
+import { fieldError, type FieldDef, BUS_FIELDS, EXTERNAL_GRID_FIELDS, GENERATOR_FIELDS, LINE_FIELDS, LOAD_FIELDS, MOTOR_FIELDS, PV_FIELDS, SHUNT_FIELDS, STORAGE_FIELDS, SWITCH_FIELDS, TRANSFORMER_FIELDS, TRANSFORMER3W_FIELDS } from "../model/fields";
 import { checkTransformer, clockShift } from "../model/transformer";
+import { checkTransformer3W, clockShift3W } from "../model/transformer3w";
+import { parseValue } from "../model/draft";
 import type {
   Bus,
   ExternalGrid,
@@ -140,10 +142,19 @@ export function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
         return { key: def.key, label: def.label, value: value[def.key] ?? def.fallback ?? "", unit: def.unit };
       });
   }
-  const fields: Record<Exclude<ElementKind, "transformer">, Array<[string, string, string?]>> = {
+  if (kind === "transformer3w") {
+    return TRANSFORMER3W_FIELDS.filter((def) => def.quick || def.key.startsWith("reliability."))
+      .map((def) => {
+        if (def.key.startsWith("reliability.")) {
+          const sub = def.key.slice("reliability.".length);
+          return { key: `reliability_${sub}`, label: def.label, value: reliability[sub] ?? def.fallback ?? "", unit: def.unit };
+        }
+        return { key: def.key, label: def.label, value: value[def.key] ?? def.fallback ?? "", unit: def.unit };
+      });
+  }
+  const fields: Partial<Record<Exclude<ElementKind, "transformer">, Array<[string, string, string?]>>> = {
     bus: [["name", "Name"], ["vn_kv", "Nominal voltage", "kV"]],
     external_grid: [["name", "Name"], ["bus", "Connected bus"], ["vm_pu", "Voltage", "p.u."], ["s_sc_max_mva", "Short-circuit power", "MVA"], ["rx_max", "R/X ratio"]],
-    transformer3w: [["name", "Name"], ["hv_bus", "HV bus"], ["mv_bus", "MV bus"], ["lv_bus", "LV bus"], ["sn_hv_mva", "HV rating", "MVA"], ["sn_mv_mva", "MV rating", "MVA"], ["sn_lv_mva", "LV rating", "MVA"], ["vn_hv_kv", "HV rated voltage", "kV"], ["vn_mv_kv", "MV rated voltage", "kV"], ["vn_lv_kv", "LV rated voltage", "kV"], ["vk_hv_percent", "HV-MV impedance", "%"], ["vk_mv_percent", "MV-LV impedance", "%"], ["vk_lv_percent", "HV-LV impedance", "%"], ["vkr_hv_percent", "HV-MV resistance", "%"], ["vkr_mv_percent", "MV-LV resistance", "%"], ["vkr_lv_percent", "HV-LV resistance", "%"], ["shift_mv_degree", "MV phase shift", "°"], ["shift_lv_degree", "LV phase shift", "°"]],
     motor: [["name", "Name"], ["bus", "Connected bus"], ["kind", "Machine type"], ["pn_mech_mw", "Mechanical power", "MW"], ["cos_phi", "Power factor"], ["efficiency_percent", "Efficiency", "%"], ["loading_percent", "Loading", "%"], ["lrc_pu", "Locked-rotor current", "× In"], ["rx", "R/X ratio"], ["xdss_pu", "Subtransient reactance (synchronous)", "p.u."]],
     line: [["name", "Name"], ["from_bus", "From bus"], ["to_bus", "To bus"], ["length_km", "Length", "km"], ["r_ohm_per_km", "Resistance", "Ω/km"], ["x_ohm_per_km", "Reactance", "Ω/km"], ["max_i_ka", "Rated current", "kA"]],
     load: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["customers", "Customers"], ["phases", "Phases"], ["p_a_mw", "Phase A active power", "MW"], ["p_b_mw", "Phase B active power", "MW"], ["p_c_mw", "Phase C active power", "MW"], ["q_a_mvar", "Phase A reactive power", "Mvar"], ["q_b_mvar", "Phase B reactive power", "Mvar"], ["q_c_mvar", "Phase C reactive power", "Mvar"]],
@@ -159,7 +170,7 @@ export function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
     ["reliability_repair_time_h", "Repair time", "h"],
     ["reliability_switching_time_h", "Switching time", "h"],
   ];
-  return [...fields[kind], ...relFields].map(([key, label, unit]) => ({
+  return [...(fields[kind] ?? []), ...relFields].map(([key, label, unit]) => ({
     key,
     label,
     value: key.startsWith("reliability_") ? reliability[key.slice("reliability_".length)] ?? "" : value[key] ?? "",
@@ -171,175 +182,105 @@ export function patchItem<T extends { id: string }>(items: T[] | undefined, id: 
   return (items ?? []).map((item) => item.id === id ? { ...item, ...patch } : item);
 }
 
+const FIELDS_BY_KIND: Record<ElementKind, FieldDef[]> = {
+  bus: BUS_FIELDS,
+  external_grid: EXTERNAL_GRID_FIELDS,
+  transformer: TRANSFORMER_FIELDS,
+  transformer3w: TRANSFORMER3W_FIELDS,
+  motor: MOTOR_FIELDS,
+  line: LINE_FIELDS,
+  load: LOAD_FIELDS,
+  pv: PV_FIELDS,
+  generator: GENERATOR_FIELDS,
+  storage: STORAGE_FIELDS,
+  shunt: SHUNT_FIELDS,
+  switch: SWITCH_FIELDS,
+};
+
+const COLLECTION_BY_KIND: Record<ElementKind, string> = {
+  bus: "buses",
+  external_grid: "external_grids",
+  transformer: "transformers",
+  transformer3w: "transformers3w",
+  motor: "motors",
+  line: "lines",
+  load: "loads",
+  pv: "static_generators",
+  generator: "generators",
+  storage: "storages",
+  shunt: "shunts",
+  switch: "switches",
+};
+
+/** Keep a load's total and its phase values in step. Loads without phase values keep only the total. */
+function loadPowerPatch(load: Record<string, unknown>, field: string, value: number | null): Record<string, unknown> {
+  const match = /^(p|q)(_[abc])?_(mw|mvar)$/.exec(field);
+  if (!match) return { [field]: value };
+  const [, base, phase, unit] = match;
+  const keys = ["a", "b", "c"].map((name) => `${base}_${name}_${unit}`);
+  const num = (item: unknown) => (typeof item === "number" ? item : 0);
+  if (phase) {
+    const next: Record<string, unknown> = { ...load, [field]: value };
+    // The first phase value given makes the load a per-phase one: the engine then sums both P and Q.
+    const patch: Record<string, unknown> = { [field]: value };
+    const all = ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"];
+    if (all.every((key) => next[key] == null)) return patch;
+    patch[`${base}_${unit}`] = keys.reduce((sum, key) => sum + num(next[key]), 0);
+    const [other, otherUnit] = base === "p" ? ["q", "mvar"] : ["p", "mw"];
+    const otherKeys = ["a", "b", "c"].map((name) => `${other}_${name}_${otherUnit}`);
+    const total = num(load[`${other}_${otherUnit}`]);
+    if (otherKeys.every((key) => next[key] == null) && total !== 0) for (const key of otherKeys) patch[key] = total / 3;
+    return patch;
+  }
+  const split = ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"].some((key) => load[key] != null);
+  if (!split || value == null) return { [field]: value };
+  const before = keys.reduce((sum, key) => sum + num(load[key]), 0);
+  return { [field]: value, ...Object.fromEntries(keys.map((key) => [key, before ? (num(load[key]) * value) / before : value / 3])) };
+}
+
+/** Set one field from its typed text. Returns the same grid when the value is refused. */
 export function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string, rawValue: string): Grid {
+  const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
+  const def = FIELDS_BY_KIND[kind].find((item) => item.key === key);
+  if (!def) return grid;
+  const collection = COLLECTION_BY_KIND[kind];
+  const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
+  const before = rows.find((item) => item.id === id);
+  if (!before) return grid;
+  let parsed: unknown;
+  if (def.kind === "flag") {
+    parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue === "" && def.optional ? null : rawValue;
+  } else {
+    parsed = parseValue(def, rawValue);
+    if ((def.kind === "choice" || def.kind === "bus") && def.optional && parsed === "") parsed = null;
+  }
+  if (fieldError(def, parsed) !== null) return grid;
+  let patch: Record<string, unknown>;
+  if (key.startsWith("reliability.")) {
+    const existing = before.reliability && typeof before.reliability === "object" ? (before.reliability as Record<string, unknown>) : {};
+    patch = { reliability: { ...existing, [key.slice("reliability.".length)]: parsed } };
+  } else if (kind === "load") {
+    patch = loadPowerPatch(before, key, parsed as number | null);
+  } else {
+    patch = { [key]: parsed };
+  }
   if (kind === "transformer") {
-    const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
-    const def = TRANSFORMER_FIELDS.find((item) => item.key === key);
-    if (!def) return grid;
-    let parsed: unknown;
-    if (def.kind === "number" || def.kind === "integer") {
-      if (rawValue.trim() === "") {
-        parsed = null;
-      } else {
-        if (fieldError(def, rawValue) !== null) return grid;
-        parsed = Number(rawValue.trim());
-      }
-    } else if (def.kind === "flag") {
-      parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue;
-    } else {
-      parsed = rawValue;
-    }
-    if (fieldError(def, parsed) !== null) return grid;
-    if (def.key.startsWith("reliability.")) {
-      const sub = def.key.slice("reliability.".length);
-      const existing = grid.transformers?.find((item) => item.id === id)?.reliability;
-      const reliability = existing && typeof existing === "object" ? existing : {};
-      return { ...grid, transformers: patchItem(grid.transformers, id, { reliability: { ...reliability, [sub]: parsed as number | null } }) };
-    }
-    const patch: Record<string, unknown> = { [def.key]: parsed };
-    if (def.key === "vector_group") {
-      const shift = clockShift(String(parsed));
-      if (shift !== null) patch.shift_degree = shift;
-    }
+    const shift = key === "vector_group" ? clockShift(String(parsed)) : null;
+    if (shift !== null) patch.shift_degree = shift;
     // Refuse an edit that breaks a rule between fields, such as a tap position outside its range.
-    const before = grid.transformers?.find((item) => item.id === id);
-    if (!before) return grid;
-    const known = checkTransformer(before, grid.buses ?? []).errors;
-    if (Object.keys(checkTransformer({ ...before, ...patch }, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
-    return { ...grid, transformers: patchItem(grid.transformers, id, patch as Partial<Transformer2W>) };
+    const known = checkTransformer(before as unknown as Transformer2W, grid.buses ?? []).errors;
+    if (Object.keys(checkTransformer({ ...before, ...patch } as unknown as Transformer2W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
   }
-  const numberValue = rawValue === "" ? undefined : Number(rawValue);
-  if (field.startsWith("reliability_")) {
-    const collections: Record<ElementKind, string> = { bus: "buses", external_grid: "external_grids", transformer: "transformers", transformer3w: "transformers3w", motor: "motors", line: "lines", load: "loads", pv: "static_generators", generator: "generators", storage: "storages", shunt: "shunts", switch: "switches" };
-    const collection = collections[kind];
-    const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
-    const reliability = (rows.find((item) => item.id === id)?.reliability && typeof rows.find((item) => item.id === id)?.reliability === "object" ? rows.find((item) => item.id === id)?.reliability : {}) as Record<string, unknown>;
-    const key = field.slice("reliability_".length);
-    return { ...grid, [collection]: rows.map((item) => item.id === id ? { ...item, reliability: { ...reliability, [key]: numberValue } } : item) } as Grid;
-  }
-  if (kind === "load") {
-    // The solver uses the phases when any are given, so the total and the phases must agree.
-    const load = grid.loads?.find((item) => item.id === id) as unknown as Record<string, number | null | undefined> | undefined;
-    const [, base, phase] = /^(p|q)_(?:([abc])_)?(?:mw|mvar)$/.exec(field) ?? [];
-    if (load && base && numberValue !== undefined && Number.isFinite(numberValue)) {
-      const unit = base === "p" ? "mw" : "mvar";
-      const keys = ["a", "b", "c"].map((name) => `${base}_${name}_${unit}`);
-      const split = ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"].some((key) => load[key] != null);
-      if (phase) {
-        const total = keys.reduce((sum, key) => sum + (key === field ? numberValue : load[key] ?? 0), 0);
-        return { ...grid, loads: patchItem(grid.loads, id, { [field]: numberValue, [`${base}_${unit}`]: total }) };
-      }
-      if (split) {
-        const before = keys.reduce((sum, key) => sum + (load[key] ?? 0), 0);
-        const phases = Object.fromEntries(keys.map((key) => [key, before ? ((load[key] ?? 0) * numberValue) / before : numberValue / 3]));
-        return { ...grid, loads: patchItem(grid.loads, id, { [field]: numberValue, ...phases }) };
-      }
+  if (kind === "transformer3w") {
+    const shifts = key === "vector_group" ? clockShift3W(String(parsed)) : null;
+    if (shifts) {
+      patch.shift_mv_degree = shifts.mv;
+      patch.shift_lv_degree = shifts.lv;
     }
+    const known = checkTransformer3W(before as unknown as Transformer3W, grid.buses ?? []).errors;
+    if (Object.keys(checkTransformer3W({ ...before, ...patch } as unknown as Transformer3W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
   }
-  switch (kind) {
-    case "transformer3w": {
-      if (["name", "hv_bus", "mv_bus", "lv_bus"].includes(field)) return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { [field]: rawValue }) };
-      if (numberValue !== undefined && Number.isFinite(numberValue)) return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { [field]: numberValue }) };
-      break;
-    }
-    case "motor": {
-      if (field === "kind") return { ...grid, motors: patchItem(grid.motors, id, { kind: rawValue === "synchronous" ? "synchronous" : "induction" }) };
-      if (["name", "bus"].includes(field)) return { ...grid, motors: patchItem(grid.motors, id, { [field]: rawValue }) };
-      if (field === "xdss_pu" || field === "rx") return { ...grid, motors: patchItem(grid.motors, id, { [field]: numberValue }) };
-      if (numberValue !== undefined && Number.isFinite(numberValue)) return { ...grid, motors: patchItem(grid.motors, id, { [field]: numberValue }) };
-      break;
-    }
-    case "bus":
-      if (field === "name") return { ...grid, buses: patchItem(grid.buses, id, { name: rawValue }) };
-      if (field === "vn_kv" && numberValue !== undefined) return { ...grid, buses: patchItem(grid.buses, id, { vn_kv: numberValue }) };
-      break;
-    case "external_grid":
-      if (field === "name") return { ...grid, external_grids: patchItem(grid.external_grids, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, external_grids: patchItem(grid.external_grids, id, { bus: rawValue }) };
-      if (field === "vm_pu" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { vm_pu: numberValue }) };
-      if (field === "s_sc_max_mva" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { s_sc_max_mva: numberValue }) };
-      if (field === "rx_max" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { rx_max: numberValue }) };
-      break;
-    case "line":
-      if (field === "name") return { ...grid, lines: patchItem(grid.lines, id, { name: rawValue }) };
-      if (field === "from_bus") return { ...grid, lines: patchItem(grid.lines, id, { from_bus: rawValue }) };
-      if (field === "to_bus") return { ...grid, lines: patchItem(grid.lines, id, { to_bus: rawValue }) };
-      if (numberValue !== undefined) {
-        if (field === "length_km") return { ...grid, lines: patchItem(grid.lines, id, { length_km: numberValue }) };
-        if (field === "r_ohm_per_km") return { ...grid, lines: patchItem(grid.lines, id, { r_ohm_per_km: numberValue }) };
-        if (field === "x_ohm_per_km") return { ...grid, lines: patchItem(grid.lines, id, { x_ohm_per_km: numberValue }) };
-        if (field === "max_i_ka") return { ...grid, lines: patchItem(grid.lines, id, { max_i_ka: numberValue }) };
-      }
-      break;
-    case "load":
-      if (field === "name") return { ...grid, loads: patchItem(grid.loads, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, loads: patchItem(grid.loads, id, { bus: rawValue }) };
-      if (field === "phases") return { ...grid, loads: patchItem(grid.loads, id, { phases: rawValue as "abc" | "a" | "b" | "c" | "ab" | "bc" | "ca" }) };
-      if (numberValue !== undefined) {
-        if (field === "customers") return { ...grid, loads: patchItem(grid.loads, id, { customers: numberValue }) };
-        const load = grid.loads?.find((item) => item.id === id);
-        if (load && ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"].includes(field)) {
-          const updated = { ...load, [field]: numberValue };
-          updated.p_mw = (updated.p_a_mw ?? 0) + (updated.p_b_mw ?? 0) + (updated.p_c_mw ?? 0);
-          updated.q_mvar = (updated.q_a_mvar ?? 0) + (updated.q_b_mvar ?? 0) + (updated.q_c_mvar ?? 0);
-          return { ...grid, loads: patchItem(grid.loads, id, updated) };
-        }
-        if (field === "p_mw") return { ...grid, loads: patchItem(grid.loads, id, { p_mw: numberValue }) };
-        if (field === "q_mvar") return { ...grid, loads: patchItem(grid.loads, id, { q_mvar: numberValue }) };
-      }
-      break;
-    case "pv":
-      if (field === "name") return { ...grid, static_generators: patchItem(grid.static_generators, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, static_generators: patchItem(grid.static_generators, id, { bus: rawValue }) };
-      if (numberValue !== undefined) {
-        if (field === "p_mw") return { ...grid, static_generators: patchItem(grid.static_generators, id, { p_mw: numberValue }) };
-        if (field === "q_mvar") return { ...grid, static_generators: patchItem(grid.static_generators, id, { q_mvar: numberValue }) };
-        if (field === "sn_mva") return { ...grid, static_generators: patchItem(grid.static_generators, id, { sn_mva: numberValue }) };
-      }
-      break;
-    case "generator":
-      if (field === "name") return { ...grid, generators: patchItem(grid.generators, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, generators: patchItem(grid.generators, id, { bus: rawValue }) };
-      if (numberValue !== undefined) {
-        if (field === "p_mw") return { ...grid, generators: patchItem(grid.generators, id, { p_mw: numberValue }) };
-        if (field === "sn_mva") return { ...grid, generators: patchItem(grid.generators, id, { sn_mva: numberValue }) };
-        if (field === "vm_pu") return { ...grid, generators: patchItem(grid.generators, id, { vm_pu: numberValue }) };
-      }
-      if (field === "cos_phi" && numberValue !== undefined && numberValue > 0 && numberValue <= 1) return { ...grid, generators: patchItem(grid.generators, id, { cos_phi: numberValue }) };
-      if (field === "xdss_pu" || field === "xdp_pu" || field === "h_s") return { ...grid, generators: patchItem(grid.generators, id, { [field]: numberValue }) };
-      break;
-    case "storage":
-      if (field === "name") return { ...grid, storages: patchItem(grid.storages, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, storages: patchItem(grid.storages, id, { bus: rawValue }) };
-      if (numberValue !== undefined) {
-        if (field === "p_mw") return { ...grid, storages: patchItem(grid.storages, id, { p_mw: numberValue }) };
-        if (field === "max_e_mwh") return { ...grid, storages: patchItem(grid.storages, id, { max_e_mwh: numberValue }) };
-        if (field === "soc_percent") return { ...grid, storages: patchItem(grid.storages, id, { soc_percent: numberValue }) };
-      }
-      break;
-    case "shunt":
-      if (field === "name") return { ...grid, shunts: patchItem(grid.shunts, id, { name: rawValue }) };
-      if (field === "bus") return { ...grid, shunts: patchItem(grid.shunts, id, { bus: rawValue }) };
-      if (numberValue !== undefined) {
-        if (field === "q_mvar") return { ...grid, shunts: patchItem(grid.shunts, id, { q_mvar: numberValue }) };
-        if (field === "p_mw") return { ...grid, shunts: patchItem(grid.shunts, id, { p_mw: numberValue }) };
-      }
-      break;
-    case "switch":
-      if (field === "name") return { ...grid, switches: patchItem(grid.switches, id, { name: rawValue }) };
-      if (field === "kind") return { ...grid, switches: patchItem(grid.switches, id, { kind: (["CB", "LBS", "DS", "FUSE"].includes(rawValue) ? rawValue : "CB") as Switch["kind"] }) };
-      if (field === "instrument") return { ...grid, switches: patchItem(grid.switches, id, { instrument: (rawValue === "CT" || rawValue === "PT" ? rawValue : null) as Switch["instrument"] }) };
-      if (field === "bus") return { ...grid, switches: patchItem(grid.switches, id, { bus: rawValue }) };
-      if (field === "element") return { ...grid, switches: patchItem(grid.switches, id, { element: rawValue }) };
-      if (field === "closed") return { ...grid, switches: patchItem(grid.switches, id, { closed: rawValue === "true" }) };
-      if (numberValue !== undefined) {
-        if (field === "rated_breaking_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_breaking_ka: numberValue }) };
-        if (field === "rated_making_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_making_ka: numberValue }) };
-        if (field === "rated_current_a") return { ...grid, switches: patchItem(grid.switches, id, { rated_current_a: numberValue }) };
-      }
-      break;
-  }
-  return grid;
+  return { ...grid, [collection]: rows.map((item) => (item.id === id ? { ...item, ...patch } : item)) } as Grid;
 }
 
 export type AutofixSuggestion = {

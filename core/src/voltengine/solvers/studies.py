@@ -13,6 +13,7 @@ from voltengine.cgm.models import (
     BusResult,
     ShortCircuitBusResult,
     StudyResults,
+    Transformer3WBranchResult,
     Violation,
     VoltGrid,
 )
@@ -179,6 +180,23 @@ def run_load_flow(
                     pl_mw=row.get("pl_mw", p_from + p_to),
                     ql_mvar=row.get("ql_mvar", q_from + q_to),
                 )
+            for t3 in grid.transformers3w:
+                index = ids.pp_ref(t3.id)
+                row = net.res_trafo3w.loc[index]
+                results.transformers3w[t3.id] = Transformer3WBranchResult(
+                    loading_percent=float(row.loading_percent),
+                    i_hv_ka=float(row.i_hv_ka),
+                    i_mv_ka=float(row.i_mv_ka),
+                    i_lv_ka=float(row.i_lv_ka),
+                    p_hv_mw=float(row.p_hv_mw),
+                    p_mv_mw=float(row.p_mv_mw),
+                    p_lv_mw=float(row.p_lv_mw),
+                    q_hv_mvar=float(row.q_hv_mvar),
+                    q_mv_mvar=float(row.q_mv_mvar),
+                    q_lv_mvar=float(row.q_lv_mvar),
+                    pl_mw=float(row.get("pl_mw", 0.0)),
+                    ql_mvar=float(row.get("ql_mvar", 0.0)),
+                )
     except Exception as exc:  # Solver exceptions are data returned to API clients.
         results.messages.append(f"Load flow failed: {exc}")
     results.elapsed_ms = (time.perf_counter() - started) * 1000
@@ -318,6 +336,7 @@ def run_short_circuit(
                     lv_tol_percent=lv_tol_percent,
                     ip=True,
                     ith=True,
+                    tk_s=thermal_time_s,
                 )
                 results.converged = True
                 for bus in grid.buses:

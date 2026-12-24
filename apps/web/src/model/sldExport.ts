@@ -7,6 +7,7 @@ import { gridToFlow, type Grid } from "./flow";
 import { modelKey } from "./modelKey";
 import { pathOf, sldGeometry, type BoxNode } from "./sldGeometry";
 import { symbolMarkup } from "./symbols";
+import type { StudyResults } from "./voltgrid";
 
 const PAPER = "#FFFFFF";
 const INK = "#15211C";
@@ -51,7 +52,7 @@ function renderReadings(note: Note, x: number, y: number, anchor: "start" | "end
 export type SldExport = { svg: string; width: number; height: number };
 
 /** Build a standalone SLD SVG from the grid layout (same positions as the canvas). */
-export function buildSldSvg(grid: Grid): SldExport {
+export function buildSldSvg(grid: Grid, loadFlowResult?: StudyResults): SldExport {
   const { nodes } = gridToFlow(grid);
   const boxes: BoxNode[] = nodes.map((node) => ({
     id: node.id,
@@ -64,7 +65,7 @@ export function buildSldSvg(grid: Grid): SldExport {
   }));
   const geometry = sldGeometry(grid, boxes);
 
-  const lf = grid.results?.load_flow;
+  const lf = loadFlowResult ?? grid.results?.load_flow;
   const { notes } = annotate(
     grid,
     lf ? { load_flow: { data: lf, key: modelKey(grid) } } : {},

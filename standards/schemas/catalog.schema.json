@@ -264,8 +264,19 @@
               "type",
               "id",
               "name",
-              "rated_power_kw",
               "data_quality"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "rated_power_kw"
+                ]
+              },
+              {
+                "required": [
+                  "max_output_rated_current_a"
+                ]
+              }
             ],
             "properties": {
               "type": {
@@ -280,15 +291,19 @@
               "data_quality": {
                 "enum": [
                   "typical",
-                  "datasheet"
+                  "datasheet",
+                  "verified"
                 ]
               },
               "rated_power_kw": {
                 "type": "number",
                 "exclusiveMinimum": 0
               },
+              "max_output_rated_current_a": {
+                "type": ["number", "string"]
+              },
               "rated_voltage_v": {
-                "type": "number"
+                "type": ["number", "string"]
               },
               "efficiency_percent": {
                 "type": "number"

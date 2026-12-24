@@ -396,9 +396,24 @@ def compliance_report(payload: dict) -> Response:
         raise HTTPException(status_code=400, detail={"errors": errors})
 
     pack = _resolve_pack_for_bom(payload, grid)
+    # Compliance is judged on the maximum three-phase fault; other solved cases
+    # are printed only when the report is for a named study case.
+    fault = grid.results.get("short_circuit")
+    if fault is not None and not payload.get("case_id") and (fault.case != "max" or fault.fault != "3ph"):
+        fault = None
 
     try:
-        html = render_compliance_report(grid, pack)
+        html = render_compliance_report(
+            grid,
+            pack,
+            load_flow_result=grid.results.get("load_flow"),
+            short_circuit_result=fault,
+            case_id=payload.get("case_id"),
+            case_name=payload.get("case_name"),
+            study=payload.get("study"),
+            options=payload.get("options"),
+            run_time_ms=payload.get("run_time_ms"),
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
@@ -1860,6 +1875,86 @@ def project_scenario_delete(payload: dict) -> dict:
         raise HTTPException(status_code=400, detail="folder and scenario_id are required")
     try:
         return delete_scenario(folder, scenario_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/save")
+def project_case_save(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, save_case
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    case_data = payload.get("case")
+    if not folder or not case_id or case_data is None:
+        raise HTTPException(status_code=400, detail="folder, case_id and case are required")
+    try:
+        return save_case(folder, case_id, case_data, name=payload.get("name"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/cases")
+def project_cases_list(folder: str) -> list[dict]:
+    from voltengine.project.project import ProjectError, list_cases
+
+    try:
+        return list_cases(folder)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/case")
+def project_case_get(folder: str, case_id: str) -> dict:
+    from voltengine.project.project import ProjectError, load_case
+
+    try:
+        return load_case(folder, case_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/copy")
+def project_case_copy(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, copy_case
+
+    folder = payload.get("folder")
+    source_id = payload.get("source_id")
+    new_id = payload.get("new_id")
+    if not folder or not source_id or not new_id:
+        raise HTTPException(status_code=400, detail="folder, source_id and new_id are required")
+    try:
+        return copy_case(folder, source_id, new_id, name=payload.get("name"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/rename")
+def project_case_rename(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, rename_case
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    new_name = payload.get("name")
+    if not folder or not case_id or not new_name:
+        raise HTTPException(status_code=400, detail="folder, case_id and name are required")
+    try:
+        return rename_case(folder, case_id, new_name)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/delete")
+def project_case_delete(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, delete_case, project_summary
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    if not folder or not case_id:
+        raise HTTPException(status_code=400, detail="folder and case_id are required")
+    try:
+        delete_case(folder, case_id)
+        return project_summary(folder)
     except (ProjectError, OSError, ValidationError) as exc:
         raise _project_error(exc) from exc
 

@@ -19,7 +19,7 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 
 
 def _parse_vector_group_clock(vector_group: str) -> int | None:
@@ -522,6 +522,21 @@ class BranchResult(_Base):
     ql_mvar: float = 0.0
 
 
+class Transformer3WBranchResult(_Base):
+    loading_percent: float
+    i_hv_ka: float
+    i_mv_ka: float
+    i_lv_ka: float
+    p_hv_mw: float
+    p_mv_mw: float
+    p_lv_mw: float
+    q_hv_mvar: float
+    q_mv_mvar: float
+    q_lv_mvar: float
+    pl_mw: float = 0.0
+    ql_mvar: float = 0.0
+
+
 class ShortCircuitBusResult(_Base):
     ikss_ka: float
     ip_ka: float | None = None
@@ -636,6 +651,7 @@ class StudyResults(_Base):
     buses: dict[str, BusResult] = Field(default_factory=dict)
     lines: dict[str, BranchResult] = Field(default_factory=dict)
     transformers: dict[str, BranchResult] = Field(default_factory=dict)
+    transformers3w: dict[str, Transformer3WBranchResult] = Field(default_factory=dict)
     short_circuit: dict[str, ShortCircuitBusResult] = Field(default_factory=dict)
     violations: list[Violation] = Field(default_factory=list)
     messages: list[str] = Field(default_factory=list)
@@ -691,7 +707,7 @@ class CoordinationPair(_Base):
 
 
 class VoltGrid(_Base):
-    schema_version: Literal["1.0", "1.1"] = SCHEMA_VERSION
+    schema_version: Literal["1.0", "1.1", "1.2"] = SCHEMA_VERSION
     id: Id
     name: str = ""
     description: str = ""
@@ -726,6 +742,11 @@ class VoltGrid(_Base):
     coordination_pairs: list[CoordinationPair] = Field(
         default_factory=list, description="Upstream/downstream relay pairs checked for CTI margin"
     )
+
+    substations: list[dict] = Field(default_factory=list, description="Substation containers (schema 1.2)")
+    voltage_levels: list[dict] = Field(default_factory=list, description="Voltage level groups (schema 1.2)")
+    bays: list[dict] = Field(default_factory=list, description="Bay containers (schema 1.2)")
+    diagrams: list[dict] = Field(default_factory=list, description="Diagram definitions (schema 1.2)")
 
     results: dict[str, StudyResults] = Field(
         default_factory=dict, description="Last results per study name"
@@ -987,8 +1008,8 @@ class VoltGrid(_Base):
 
 
 def json_schema() -> dict:
-    """JSON Schema for VoltGrid v1.1 (used to generate the TypeScript types)."""
+    """JSON Schema for VoltGrid v1.2 (used to generate the TypeScript types)."""
     schema = VoltGrid.model_json_schema()
     schema["$id"] = "https://voltengine.dev/schemas/voltgrid.v1.schema.json"
-    schema["title"] = "VoltGrid v1.1"
+    schema["title"] = "VoltGrid v1.2"
     return schema

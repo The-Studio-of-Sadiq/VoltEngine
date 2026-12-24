@@ -5,7 +5,7 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type SchemaVersion = "1.0" | "1.1";
+export type SchemaVersion = "1.0" | "1.1" | "1.2";
 export type Id = string;
 export type Name = string;
 export type Description = string;
@@ -510,6 +510,30 @@ export type RequiredCtiS = number;
  * Upstream/downstream relay pairs checked for CTI margin
  */
 export type CoordinationPairs = CoordinationPair[];
+/**
+ * Substation containers (schema 1.2)
+ */
+export type Substations = {
+  [k: string]: unknown;
+}[];
+/**
+ * Voltage level groups (schema 1.2)
+ */
+export type VoltageLevels = {
+  [k: string]: unknown;
+}[];
+/**
+ * Bay containers (schema 1.2)
+ */
+export type Bays = {
+  [k: string]: unknown;
+}[];
+/**
+ * Diagram definitions (schema 1.2)
+ */
+export type Diagrams = {
+  [k: string]: unknown;
+}[];
 export type Study = "load_flow" | "short_circuit";
 export type Converged = boolean;
 export type Solver = string;
@@ -531,6 +555,18 @@ export type PToMw = number;
 export type QToMvar = number;
 export type PlMw = number;
 export type QlMvar = number;
+export type LoadingPercent2 = number;
+export type IHvKa = number;
+export type IMvKa = number;
+export type ILvKa = number;
+export type PHvMw = number;
+export type PMvMw = number;
+export type PLvMw = number;
+export type QHvMvar = number;
+export type QMvMvar = number;
+export type QLvMvar = number;
+export type PlMw1 = number;
+export type QlMvar1 = number;
 export type IkssKa = number;
 export type IpKa = number | null;
 export type IthKa = number | null;
@@ -608,7 +644,7 @@ export type SoilModel = string | null;
 export type RhoEqOhmM = number | null;
 export type ReflectionK = number | null;
 
-export interface VoltGridV11 {
+export interface VoltGridV12 {
   schema_version?: SchemaVersion;
   id: Id;
   name?: Name;
@@ -637,6 +673,10 @@ export interface VoltGridV11 {
   annotations?: Annotations;
   relays?: Relays;
   coordination_pairs?: CoordinationPairs;
+  substations?: Substations;
+  voltage_levels?: VoltageLevels;
+  bays?: Bays;
+  diagrams?: Diagrams;
   results?: Results;
 }
 export interface PackRef {
@@ -1201,6 +1241,7 @@ export interface StudyResults {
   buses?: Buses1;
   lines?: Lines1;
   transformers?: Transformers1;
+  transformers3w?: Transformers3W1;
   short_circuit?: ShortCircuit;
   violations?: Violations;
   messages?: Messages;
@@ -1233,6 +1274,23 @@ export interface BranchResult {
 }
 export interface Transformers1 {
   [k: string]: BranchResult;
+}
+export interface Transformers3W1 {
+  [k: string]: Transformer3WBranchResult;
+}
+export interface Transformer3WBranchResult {
+  loading_percent: LoadingPercent2;
+  i_hv_ka: IHvKa;
+  i_mv_ka: IMvKa;
+  i_lv_ka: ILvKa;
+  p_hv_mw: PHvMw;
+  p_mv_mw: PMvMw;
+  p_lv_mw: PLvMw;
+  q_hv_mvar: QHvMvar;
+  q_mv_mvar: QMvMvar;
+  q_lv_mvar: QLvMvar;
+  pl_mw?: PlMw1;
+  ql_mvar?: QlMvar1;
 }
 export interface ShortCircuit {
   [k: string]: ShortCircuitBusResult;

@@ -1,6 +1,6 @@
 # VoltEngine engineering depth plan
 
-Last updated 2026-12-24.
+Last updated 2026-12-25.
 
 **Goal:** make VoltEngine feel like a professional power-system tool. First show the engineering data and control the engine already has, then add what is missing. The visual style stays as it is in the Figma design.
 
@@ -9,14 +9,14 @@ Last updated 2026-12-24.
 ## Contents
 
 1. [Status](#status)
-2. [Build order](#build-order)
+2. [Left to build](#left-to-build)
 3. [Rules for every task](#rules-for-every-task)
 4. [Part A: Equipment editors](#part-a-equipment-editors) (tasks A1 to A8)
 5. [Part B: Realistic example](#part-b-realistic-example) (B1, B2)
 6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
 7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
 8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
-9. [Fix stage](#fix-stage) (F1 to F12)
+9. [Fix stage](#fix-stage) (F1 to F27)
 10. [Who does what](#who-does-what)
 11. [Not in this plan](#not-in-this-plan)
 12. [Risks](#risks)
@@ -24,38 +24,31 @@ Last updated 2026-12-24.
 
 ## Status
 
-| Work | State |
-|---|---|
-| Engine fixes that made the editors safe | Done, pull requests 6 and 7 merged |
-| Transformer editor | Done, pull request 8 merged |
-| Cable and line editor | Built by the owner, pull request 9 merged, known problems F1 to F7 |
-| A1, shared editor window | Built and tested, pull request open |
-| Everything from A2 on | Not started |
+**21 of 24 build tasks are built. 3 are left: E3, E4 and E5.** All finished work is together on the branch `integration/everything`, which is not merged into `main` yet.
 
-## Build order
+### Built
 
-| Order | Task | Result | Needs |
-|---|---|---|---|
-| 1 | A1 | One shared editor window | Pull requests 8 and 9 (merged) |
-| 2 | A2 | Breaker and switch editor | A1 |
-| 3 | A3 | Generator editor | A1 |
-| 4 | A4 | External grid, motor and load editors | A1 |
-| 5 | A5 | Solar PV, storage, shunt and bus editors | A1 |
-| 6 | A6 | Three-winding transformer editor | A1 |
-| 7 | A7 | Data page: every setting, multi-edit | A2 to A6 |
-| 8 | A8 | Data page: paste from Excel | A7 |
-| 9 | B1 | Industrial plant example | A2 to A6 |
-| 10 | C1 | Study options visible in the app | None |
-| 11 | C2 | Save study cases | C1 |
-| 12 | C3 | Results kept per case | C2 |
-| 13 | C4 | Run all and compare | C3 |
-| 14 | C5 | Cases in reports | C3 |
-| 15 | B2 | Ready-made cases for the example | B1, C2 |
-| 16 | D1 to D4 | Denser workspace | None |
-| 17 | E1 to E5 | Substations and several diagrams | E1 approved by the owner |
-| 18 | F1 to F12 | Fix stage | All the above |
+| Task | Result | Notes |
+|---|---|---|
+| Before A1 | Engine fixes, transformer editor, cable editor | Merged in pull requests 6 to 9 |
+| A1 | Shared editor window | Merged in pull request 10 |
+| A2 to A6 | Breaker, generator, external grid, motor, load, solar PV, storage, shunt, bus and three-winding editors | Reviewed and corrected on 25 December, see [below](#problems-found-when-everything-was-merged) |
+| A7, A8 | Data page with every setting, multi-edit and paste from Excel | Rewritten on 25 December. Extra pasted rows are counted but cannot create new equipment yet (F23) |
+| B1, B2 | Industrial plant: 54 buses, three scenarios, six cases | Rebuilt on 25 December. Opens from Benchmarks; the small network is still the one shown at start |
+| C1, C2, C5 | Study options, saved cases, cases in the HTML report | PDF and Word reports do not name the case yet (F24) |
+| C3, C4 | Results kept per case, run all, compare | The Study cases page was added on 25 December. Results last while the app is open |
+| D1, D3, D4 | Flexible panels, colouring, results tables | Colour limits match the results tables; they are not read from the standards pack yet (F22) |
+| D2 | Choose what the drawing shows | One value type at a time. Saving your own label sets has no control in the app yet (F22) |
+| E1, E2 | Design document, file format 1.2 | The new parts are stored but not checked, and nothing in the app uses them yet |
 
-Each task is one pull request into `main`.
+### Left to build
+
+| Order | Task | Result | Needs | State |
+|---|---|---|---|---|
+| 1 | E3 | Several diagrams | E2 | Ready to start |
+| 2 | E4 | Overview and navigation | E3 | Waiting |
+| 3 | E5 | Busbar templates | E2 | Ready to start |
+| Last | F9 to F12, F19 to F27 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -64,7 +57,7 @@ Each task is one pull request into `main`.
 3. **Files stay safe.** Old projects open unchanged. Every edit can be undone in one step.
 4. **Tests.** Each task adds its own unit and browser tests. Type check, unit tests, browser tests and the 1000-bus speed test pass before the pull request. Python tests also run when `core/` changes.
 5. **Build first.** A problem that does not block the task goes into the fix list with its evidence. Two kinds are fixed at once, because waiting makes them worse: anything that damages a saved project, and anything that stops the next task.
-6. **Do not copy known problems.** New editors must not repeat F1 to F7.
+6. **Do not copy known problems.** New editors must not repeat F1 to F7 or F13 to F18.
 
 ---
 
@@ -74,7 +67,7 @@ Each task is one pull request into `main`.
 
 All editors follow the approved transformer editor: double-click or "Open editor", tabs, a help line with "Used in", one undo step per save, and a Results tab when results exist.
 
-### A1. Shared editor window
+### A1. Shared editor window (built)
 
 **Why:** `shell/TransformerEditor.tsx` (855 lines) and `shell/CableLineEditor.tsx` (914 lines) repeat most of their code. Seven more copies would be slow to build and to fix.
 
@@ -91,7 +84,7 @@ All editors follow the approved transformer editor: double-click or "Open editor
 
 **Done when:** a new editor needs only a field list, its checks, its calculated values and, where one exists, its catalogue conversion.
 
-### A2. Breaker and switch editor
+### A2. Breaker and switch editor (built, known problems F13 to F18)
 
 | Tab | Settings |
 |---|---|
@@ -109,6 +102,8 @@ All editors follow the approved transformer editor: double-click or "Open editor
 5. Clean the breaker names built wrongly, such as "2000 A kV VCB 1250 A, 25 kA", whose rated current is 2000 A. Rebuild the names from the fields and report any record that contradicts itself.
 
 **Tests:** choosing a breaker below the fault level shows the duty as failed, and undo restores the old one. A range record cannot be applied without a rating inside its range.
+
+**Done when:** the switch editor opens from a double-click or "Open editor"; the bus, coupler and making/breaking checks hold; range records are blocked until a rating inside the range is entered; names are rebuilt from the ratings and contradictory catalogue names are reported; and the duty shows "not calculated" when a number is missing instead of "ok".
 
 ### A3. Generator editor
 
@@ -131,6 +126,8 @@ All editors follow the approved transformer editor: double-click or "Open editor
 6. The catalogue has no generators. Offer the defaults used for a newly placed generator, labelled as typical.
 
 **Tests:** changing the subtransient reactance changes the fault current. An exceeded reactive limit shows its warning.
+
+**Done when:** the generator editor opens from a double-click or "Open editor"; the reactance order, reactive-limit and active-power checks hold; rated current, ohm reactances and the X/R = 20 resistance are shown; typical defaults are offered and labelled typical; and changing X″d changes the fault current while reversed limits warn.
 
 ### A4. External grid, motor and load editors
 
@@ -362,9 +359,9 @@ Single, double, breaker-and-a-half and ring arrangements, placed with their swit
 
 ## Fix stage
 
-Starts after the last build task. **No release goes out before F1 to F7 are fixed**, because F1 to F3 show wrong engineering numbers. New problems are added here as they are found.
+Starts after the last build task. **No release goes out before F1 to F7 and F13 to F18 are fixed**, because F1 to F3, F13 and F14 show wrong engineering numbers. New problems are added here as they are found.
 
-### Known problems in the cable editor (pull request 9)
+### Known problems in the cable editor (pull request 9; fixed in pull request 13)
 
 | No. | Problem | Evidence | Fix |
 |---|---|---|---|
@@ -378,15 +375,60 @@ Starts after the last build task. **No release goes out before F1 to F7 are fixe
 
 F1 to F3 affect only the figures shown in the editor. Study results are not affected.
 
+F1 to F7 are fixed: three-phase charging and parallel totals, at-or-above cable voltage fitting, empty zero-sequence capacitance, coupler wire selection, and corrected Used in labels.
+
+### Breaker editor problems found in pull request 11 (fixed in pull request 11)
+
+Checked in the running app on 2026-12-24 with the example network.
+
+| No. | Problem | Evidence | Fix |
+|---|---|---|---|
+| F13 | Overload percentage 1000 times too low, so an overload is never shown | 418 A through a breaker set to 100 A shows 0 % instead of 418 % | Convert kA to A before dividing in `SwitchEditor.tsx` |
+| F14 | A breaker on a transformer's LV side shows the HV current | 31.3 A shown; about 824 A flows on the LV side | Use the current on the breaker's own side, as `_evaluate_breaker_overload` in `checks/rules.py` does |
+| F15 | The window has no background, border or fixed size, so the drawing shows through the text | `switch-dialog` has no rule in `style.css` | Give all editors one shared dialog class, so later editors cannot miss it |
+| F16 | "Changed from catalogue" shows although the ratings match | Both example breakers show it, because only the name differs | Do not compare names |
+| F17 | Choosing a type replaces the breaker's own name | "MCCB 630A" becomes "200 A MCCB, 36 kA" | Keep the user's name |
+| F18 | Garbled names are still in the catalogue file | `breakers.json` is unchanged; "2000 A kV VCB 1250 A, 25 kA" still appears in the list with a warning | Correct the file itself |
+
+F13 and F14 affect only the editor's Results tab. The overload check in the load-flow results is correct.
+
+All six are fixed in this pull request: the Results uses amperes and the breaker's own transformer side, every editor shares the equipment-dialog class, applying a type keeps the user's name, and the catalogue names are corrected. The table is kept as the record.
+
+### Problems found when everything was merged
+
+Found and fixed on 25 December 2026, on `integration/everything`.
+
+| Area | What was wrong |
+|---|---|
+| Start-up | The app showed a blank page |
+| Loads | Editing the power of an ordinary load set it to 0 kW; saving a load from its editor could store a type the engine refuses |
+| Editors | Solar PV reactive power was described with the wrong sign; single-phase load current was too low by a factor of 1.73; the assumed generator resistance and the external grid defaults did not match the engine; several cleared fields made every study fail |
+| Data page | Rounded values were written back when leaving a cell; yes/no cells did not work; numbers were sorted as text; paste skipped the first row |
+| Study cases | Saving could overwrite a scenario; failed cases counted as solved; running a case changed the user's options and the drawing |
+| Exports | PDF drawing, Word report and RAW file lost the solved results |
+| Short circuit | The thermal time setting was ignored with IEC packs |
+| Panels | Resizing and collapsing did not work, and the project panel cut off its footer |
+| Three-winding transformers | Results were missing from the drawing and the loading table |
+| Example plant | 24 buses had no supply, and there were no cables, motors or relays |
+
 ### Checks and clean-up left for the end
 
 | No. | Work |
 |---|---|
-| F8 | Warn when the two ends of a cable or line are at different voltages |
+| F8 | Done: warn when the two ends of a cable or line are at different voltages |
 | F9 | Measure every "Used in" label by changing the field and comparing results |
 | F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
 | F11 | Have a Bengali speaker check the new explanations |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
+| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Decide which is right |
+| F20 | The OpenDSS load-flow check ignores motors, switches, out-of-service branches and a second infeed, so it can only check part of the example plant |
+| F21 | Model check: it asks for a catalogue type on generators, motors and shunts, which have no catalogue, and calls a bus with only a motor unused |
+| F22 | Drawing: choose several values at once, save label sets, take colour limits from the standards pack |
+| F23 | Paste from Excel: offer to create equipment from extra rows |
+| F24 | Name the study case in the PDF and Word reports |
+| F25 | The overloaded-feeder benchmark has no cable end temperature, so its minimum fault study fails |
+| F26 | Project files are written with Windows line endings on Windows, which makes Git differences noisy |
+| F27 | Check substations, voltage levels, bays and diagrams when a file is opened; today any content is accepted |
 
 ---
 
@@ -414,7 +456,7 @@ Before starting a task, check for open pull requests, so the same work is not do
 | Risk | How it is handled |
 |---|---|
 | Fixing late lets problems spread | A1 comes first, so a shared fault is fixed in one place; rule 6 stops known faults being copied |
-| Wrong numbers are trusted because the app looks professional | No release before F1 to F7; calculated values are tested against hand calculations |
+| Wrong numbers are trusted because the app looks professional | No release before F1 to F7 and F13 to F18; calculated values are tested against hand calculations |
 | Pull requests pile up and conflict | One task per pull request; merge each before starting work that needs it |
 | Impossible values are entered | Limits and cross-checks run before saving |
 | Part E breaks old files | The design is approved first; conversion is tested on every example and benchmark |
@@ -427,7 +469,7 @@ Editable settings before this work began, measured in the code at 8bf0ab5. Name,
 |---|---|---|---|
 | Two-winding transformer | 3 of 18 | Voltages, tap changer, vector group, losses, zero sequence | Built |
 | Cable or line | 4 of 11 | Capacitance, zero sequence, parallel circuits, end temperature | Built |
-| Breaker or switch | 6 of 6 | Editor, checks and catalogue | A2 |
+| Breaker or switch | 6 of 6 | Editor, checks and catalogue | Built (A2) |
 | Generator | 6 of 23 | Reactive limits, slack, reactances, time constants | A3 |
 | External grid | 3 of 8 | Minimum fault level, zero sequence, angle | A4 |
 | Motor | 8 of 13 | Voltage, poles, reactances | A4 |

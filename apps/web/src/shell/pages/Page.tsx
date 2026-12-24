@@ -9,6 +9,7 @@ import { DataSheet } from "../DataSheet";
 import { BranchLoading, BreakerDuties, BusVoltages, FaultCurrents, LogList, Problems, TONE_WORD } from "../StudyTables";
 import { useStudySummary } from "../useStudySummary";
 import { BomPage } from "./BomPage";
+import { CasesPage } from "./CasesPage";
 
 export type Figure = { label: string; value: string | null; tone?: ResultTone; none?: string };
 
@@ -42,6 +43,7 @@ export function Page({ id }: { id: PageId }) {
     case "sc": return <ShortCircuitPage />;
     case "bom": return <BomPage />;
     case "data": return <DataPage />;
+    case "cases": return <CasesPage />;
     case "log": return <PageFrame title="Activity log" subtitle="What the app did in this session"><Card title="Messages"><LogList /></Card></PageFrame>;
   }
 }

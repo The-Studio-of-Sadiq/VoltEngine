@@ -105,7 +105,7 @@ export function CableLineEditor({ line }: { line: Line }) {
       const lineVoltage = fromBus?.vn_kv || toBus?.vn_kv || 0;
       if (lineVoltage <= 0) return true;
       const rated = catalogueVoltage(rec.rated_kv);
-      return rated !== null && Math.abs(rated - lineVoltage) / lineVoltage <= 0.2;
+      return rated !== null && rated >= lineVoltage - 1e-9;
     },
     renderFilters: (records) => {
       const coreSet = new Set<number>();

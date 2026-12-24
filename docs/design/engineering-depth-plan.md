@@ -33,6 +33,8 @@ Last updated 2026-12-24.
 | A2, breaker and switch editor | Built and tested, pull request 11 open, F13 to F18 fixed in that pull request |
 | A3, generator editor | Built and tested, pull request 12 open |
 | A4a, external grid editor | Built and tested, pull request 14 open |
+| A4b, motor editor | Built and tested, pull request 15 open (based on PR 14) |
+| A4c, load editor | Not started |
 | A4b, motor editor and A4c, load editor | Not started |
 | A5 to A8, B, C, D, E, F8 to F12 | Not started |
 

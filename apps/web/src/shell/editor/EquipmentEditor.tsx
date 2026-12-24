@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from "react";
 import { useApp } from "../../app/controller";
 import { records } from "../../app/helpers";
-import type { ExternalGrid, Line, Transformer2W } from "../../model/voltgrid";
+import type { ExternalGrid, Line, Motor, Transformer2W } from "../../model/voltgrid";
 import { CableLineEditor } from "../CableLineEditor";
 import { ExternalGridEditor } from "../ExternalGridEditor";
+import { MotorEditor } from "../MotorEditor";
 import { TransformerEditor } from "../TransformerEditor";
 
 export { hasEditor } from "./kinds";
@@ -29,6 +30,8 @@ export function EquipmentEditor() {
       return <CableLineEditor key={item.id} line={item as Line} />;
     case "external_grid":
       return <ExternalGridEditor key={item.id} item={item as ExternalGrid} />;
+    case "motor":
+      return <MotorEditor key={item.id} item={item as Motor} />;
     default:
       return null;
   }

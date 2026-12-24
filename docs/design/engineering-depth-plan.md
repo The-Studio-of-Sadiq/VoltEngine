@@ -24,7 +24,7 @@ Last updated 2026-12-24.
 
 ## Status
 
-**2 of 24 build tasks are built. 22 are left, and the next is A3.**
+**3 of 24 build tasks are built. 21 are left, and the next is A4.**
 
 ### Built
 
@@ -34,7 +34,8 @@ Last updated 2026-12-24.
 | Before A1 | Transformer editor | 8, merged |
 | Before A1 | Cable and line editor | 9, merged. Known problems F1 to F7 |
 | A1 | Shared editor window | 10, merged |
-| A2 | Breaker and switch editor | 11, open, checks passing. Known problems F13 to F18 |
+| A2 | Breaker and switch editor | 11, open, checks passing. F13 to F18 fixed in this pull request |
+| A3 | Generator editor | 12, open (based on PR 11) |
 
 ### Left to build
 
@@ -42,7 +43,7 @@ Each task is one pull request into `main`. Mark a task here when its pull reques
 
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | A3 | Generator editor | A1 | **Next** |
+| 1 | A3 | Generator editor | A1 | **Done, PR 12 open (based on PR 11)** |
 | 2 | A4 | External grid, motor and load editors | A1 | Ready to start |
 | 3 | A5 | Solar PV, storage, shunt and bus editors | A1 | Ready to start |
 | 4 | A6 | Three-winding transformer editor | A1 | Ready to start |
@@ -144,6 +145,8 @@ All editors follow the approved transformer editor: double-click or "Open editor
 6. The catalogue has no generators. Offer the defaults used for a newly placed generator, labelled as typical.
 
 **Tests:** changing the subtransient reactance changes the fault current. An exceeded reactive limit shows its warning.
+
+**Done when:** the generator editor opens from a double-click or "Open editor"; the reactance order, reactive-limit and active-power checks hold; rated current, ohm reactances and the X/R = 20 resistance are shown; typical defaults are offered and labelled typical; and changing X″d changes the fault current while reversed limits warn.
 
 ### A4. External grid, motor and load editors
 

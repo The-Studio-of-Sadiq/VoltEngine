@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { useApp } from "../../app/controller";
 import { records } from "../../app/helpers";
-import type { Line, Switch, Transformer2W } from "../../model/voltgrid";
+import type { Generator, Line, Switch, Transformer2W } from "../../model/voltgrid";
 import { CableLineEditor } from "../CableLineEditor";
+import { GeneratorEditor } from "../GeneratorEditor";
 import { SwitchEditor } from "../SwitchEditor";
 import { TransformerEditor } from "../TransformerEditor";
 
@@ -29,6 +30,8 @@ export function EquipmentEditor() {
       return <CableLineEditor key={item.id} line={item as Line} />;
     case "switch":
       return <SwitchEditor key={item.id} item={item as Switch} />;
+    case "generator":
+      return <GeneratorEditor key={item.id} item={item as Generator} />;
     default:
       return null;
   }

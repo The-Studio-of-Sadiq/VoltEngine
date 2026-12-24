@@ -29,8 +29,10 @@ Last updated 2026-12-24.
 | Engine fixes that made the editors safe | Done, pull requests 6 and 7 merged |
 | Transformer editor | Done, pull request 8 merged |
 | Cable and line editor | Built by the owner, pull request 9 merged, known problems F1 to F7 |
-| A1, shared editor window | Built and tested, pull request open |
-| Everything from A2 on | Not started |
+| A1, shared editor window | Built and tested, pull request 10 merged |
+| A2, breaker and switch editor | Built and tested, pull request 11 open, F13 to F18 fixed in that pull request |
+| A3, generator editor | Built and tested, pull request 12 open |
+| Everything from A4 on | Not started |
 
 ## Build order
 
@@ -131,6 +133,8 @@ All editors follow the approved transformer editor: double-click or "Open editor
 6. The catalogue has no generators. Offer the defaults used for a newly placed generator, labelled as typical.
 
 **Tests:** changing the subtransient reactance changes the fault current. An exceeded reactive limit shows its warning.
+
+**Done when:** the generator editor opens from a double-click or "Open editor"; the reactance order, reactive-limit and active-power checks hold; rated current, ohm reactances and the X/R = 20 resistance are shown; typical defaults are offered and labelled typical; and changing X″d changes the fault current while reversed limits warn.
 
 ### A4. External grid, motor and load editors
 

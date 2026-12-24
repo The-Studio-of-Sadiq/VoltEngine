@@ -81,7 +81,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
   const shownTab = tabs.includes(activeTab) ? activeTab : (tabs[0] ?? "");
 
   const draftItem = useMemo(() => draftAsItem(draft, fields), [draft, fields]);
-  const { errors, warnings } = useMemo(() => check(draftItem, buses), [buses, check, draftItem]);
+  const { errors, warnings } = useMemo(() => check(draftItem, buses, grid), [buses, check, draftItem, grid]);
   const hasErrors = Object.keys(errors).length > 0;
 
   const changedPatch = useMemo(

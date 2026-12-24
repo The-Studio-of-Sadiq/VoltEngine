@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Draft } from "../../model/draft";
 import type { FieldDef } from "../../model/fields";
 import type { Bus } from "../../model/voltgrid";
+import type { Grid } from "../../model/flow";
 
 export type CatalogueColumn = {
   header: string;
@@ -54,7 +55,7 @@ export type EditorDialogProps<T extends { id: string; catalog_ref?: string | nul
   tabs: readonly string[];
   fields: FieldDef[];
   readField: (item: T | Record<string, unknown>, def: FieldDef) => unknown;
-  check: (item: Record<string, unknown>, buses: Bus[]) => { errors: Record<string, string>; warnings: string[] };
+  check: (item: Record<string, unknown>, buses: Bus[], grid: Grid) => { errors: Record<string, string>; warnings: string[] };
   onSave: (patch: Record<string, unknown>) => void;
   onFieldChange?: (
     values: Record<string, string | boolean>,

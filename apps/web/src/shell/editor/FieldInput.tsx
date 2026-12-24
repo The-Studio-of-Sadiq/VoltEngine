@@ -72,7 +72,7 @@ export function FieldInput({
             onFocus={() => onFocus(def.key)}
             onChange={(event) => onChange(def.key, event.target.checked)}
           />
-          <span>{value ? "In service" : "Out of service"}</span>
+          <span>{value ? def.flagLabels?.[0] ?? "In service" : def.flagLabels?.[1] ?? "Out of service"}</span>
         </label>
       ) : (
         <div className={`tr-input-wrap${error ? " invalid" : ""}`}>

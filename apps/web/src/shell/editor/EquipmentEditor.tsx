@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useApp } from "../../app/controller";
 import { records } from "../../app/helpers";
-import type { Bus, ExternalGrid, Line, Load, Motor, StaticGenerator, Storage, Shunt, Transformer2W, Transformer3W } from "../../model/voltgrid";
+import type { Bus, ExternalGrid, Generator, Line, Load, Motor, StaticGenerator, Storage, Shunt, Switch, Transformer2W, Transformer3W } from "../../model/voltgrid";
 import { BusEditor } from "../BusEditor";
 import { CableLineEditor } from "../CableLineEditor";
 import { ExternalGridEditor } from "../ExternalGridEditor";
@@ -11,6 +11,8 @@ import { PvEditor } from "../PvEditor";
 import { StorageEditor } from "../StorageEditor";
 import { ShuntEditor } from "../ShuntEditor";
 import { Transformer3WEditor } from "../Transformer3WEditor";
+import { GeneratorEditor } from "../GeneratorEditor";
+import { SwitchEditor } from "../SwitchEditor";
 import { TransformerEditor } from "../TransformerEditor";
 
 export { hasEditor } from "./kinds";
@@ -50,6 +52,10 @@ export function EquipmentEditor() {
       return <StorageEditor key={item.id} item={item as Storage} />;
     case "shunt":
       return <ShuntEditor key={item.id} item={item as Shunt} />;
+    case "switch":
+      return <SwitchEditor key={item.id} item={item as Switch} />;
+    case "generator":
+      return <GeneratorEditor key={item.id} item={item as Generator} />;
     default:
       return null;
   }

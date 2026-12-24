@@ -11,6 +11,8 @@ const EDITOR_KINDS = new Set<ElementKind>([
   "pv",
   "storage",
   "shunt",
+  "switch",
+  "generator",
 ]);
 
 export function hasEditor(kind: ElementKind): boolean {

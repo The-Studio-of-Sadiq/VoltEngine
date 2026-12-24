@@ -81,7 +81,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
   const shownTab = tabs.includes(activeTab) ? activeTab : (tabs[0] ?? "");
 
   const draftItem = useMemo(() => draftAsItem(draft, fields), [draft, fields]);
-  const { errors, warnings } = useMemo(() => check(draftItem, buses), [buses, check, draftItem]);
+  const { errors, warnings } = useMemo(() => check(draftItem, buses, grid), [buses, check, draftItem, grid]);
   const hasErrors = Object.keys(errors).length > 0;
 
   const changedPatch = useMemo(
@@ -188,6 +188,10 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
     () => (pickedId ? catFiltered.find((rec) => rec.id === pickedId) ?? null : null),
     [catFiltered, pickedId],
   );
+  const applyError = useMemo(
+    () => (pickedRecord && catalogue?.canApply ? catalogue.canApply(pickedRecord, catalogue.previewRating ?? null) : null),
+    [catalogue, pickedRecord],
+  );
 
   const handlePickRecord = (rec: Record<string, unknown>) => {
     const id = String(rec.id ?? "");
@@ -196,8 +200,8 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
   };
 
   const applyPickedType = () => {
-    if (!pickedRecord || !catalogue) return;
-    const mapped = catalogue.fromCatalogue(pickedRecord);
+    if (!pickedRecord || !catalogue || applyError) return;
+    const mapped = catalogue.fromCatalogue(pickedRecord, catalogue.previewRating ?? null);
     setDraft((prev) => applyMapped(prev, mapped, fields));
     showView("tabs");
   };
@@ -224,7 +228,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
     >
       <div
         ref={dialogRef}
-        className={dialogClassName}
+        className={`equipment-dialog${dialogClassName ? ` ${dialogClassName}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -363,6 +367,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
                 onFitVoltagesChange={setFitVoltages}
                 onPick={handlePickRecord}
                 onRetry={() => setCatLoadTick((n) => n + 1)}
+                applyError={applyError}
               />
             )
           )}
@@ -395,7 +400,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
               <button
                 type="button"
                 className="primary-button"
-                disabled={!pickedRecord}
+                disabled={!pickedRecord || applyError != null}
                 onClick={applyPickedType}
               >
                 Use this type

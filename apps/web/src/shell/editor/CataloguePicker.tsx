@@ -21,6 +21,7 @@ export function CataloguePicker({
   onFitVoltagesChange,
   onPick,
   onRetry,
+  applyError,
 }: {
   config: CatalogueConfig;
   catState: "loading" | "ready" | "failed";
@@ -39,11 +40,13 @@ export function CataloguePicker({
   onFitVoltagesChange: (fit: boolean) => void;
   onPick: (record: Record<string, unknown>) => void;
   onRetry: () => void;
+  applyError: string | null;
 }) {
   const mapped = useMemo(
-    () => (pickedRecord ? config.fromCatalogue(pickedRecord) : null),
+    () => (pickedRecord ? config.fromCatalogue(pickedRecord, config.previewRating ?? null) : null),
     [config, pickedRecord],
   );
+  const ratingRange = pickedRecord ? (config.ratingRange?.(pickedRecord) ?? null) : null;
 
   const previewDiffs = useMemo(() => {
     if (!mapped) return [];
@@ -143,9 +146,29 @@ export function CataloguePicker({
 
           {pickedRecord && (
             <div className="tr-cat-preview">
+              {ratingRange && (
+                <div className="tr-cat-filters">
+                  <label className="tr-cat-check">
+                    <span>Rated current (A)</span>
+                    <input
+                      type="number"
+                      min={ratingRange[0]}
+                      max={ratingRange[1]}
+                      step="1"
+                      value={config.previewRating ?? ""}
+                      aria-label="Rated current in amperes"
+                      onChange={(event) =>
+                        config.onPreviewRatingChange?.(event.target.value === "" ? null : Number(event.target.value))
+                      }
+                    />
+                  </label>
+                  <span className="tr-note">Range {ratingRange[0]}–{ratingRange[1]} A</span>
+                </div>
+              )}
+              {applyError && <p className="warning">{applyError}</p>}
               {config.renderPreviewNotes?.(pickedRecord, mapped ?? {}, draft)}
               {config.renderPreviewControls?.(pickedRecord)}
-              {previewDiffs.length > 0 ? (
+              {applyError == null && previewDiffs.length > 0 ? (
                 <table>
                   <thead>
                     <tr>
@@ -164,8 +187,10 @@ export function CataloguePicker({
                     ))}
                   </tbody>
                 </table>
-              ) : (
+              ) : applyError == null ? (
                 <p className="tr-note">All mapped values already match this type.</p>
+              ) : (
+                <p className="tr-note">Choose a rating inside the range to see the change.</p>
               )}
             </div>
           )}

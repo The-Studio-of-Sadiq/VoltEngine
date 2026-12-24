@@ -211,7 +211,7 @@
   {
     "type": "breaker",
     "id": "cb-acb-6300",
-    "name": "6300 A A A ACB, 50 kA",
+    "name": "6300 A ACB, 50 kA",
     "rated_current_a": 6300,
     "rated_breaking_ka": 50,
     "rated_making_ka": 105.0,
@@ -222,7 +222,7 @@
   {
     "type": "breaker",
     "id": "cb-vcb-11kv-2000",
-    "name": "2000 A kV VCB 1250 A, 25 kA",
+    "name": "2000 A kV VCB, 25 kA",
     "rated_current_a": 2000,
     "rated_breaking_ka": 25,
     "rated_making_ka": 52.5,
@@ -233,7 +233,7 @@
   {
     "type": "breaker",
     "id": "cb-vcb-11kv-2500",
-    "name": "2500 A A kV VCB 1250 A, 25 kA",
+    "name": "2500 A kV VCB, 25 kA",
     "rated_current_a": 2500,
     "rated_breaking_ka": 25,
     "rated_making_ka": 52.5,

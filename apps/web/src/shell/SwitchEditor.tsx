@@ -12,7 +12,9 @@ import {
   checkSwitch,
   fromSwitchCatalogue,
   readSwitchField,
+  switchLoadCurrentA,
   switchNameIssue,
+  switchOverloadPercent,
 } from "../model/switch";
 import type { Switch } from "../model/voltgrid";
 import { useFresh } from "./Inspector";
@@ -45,7 +47,7 @@ const voltageOf = (record: Record<string, unknown>): number => {
 };
 
 export function SwitchEditor({ item }: { item: Switch }) {
-  const { updateGrid } = useApp();
+  const { grid, updateGrid } = useApp();
   const { lf, faults } = useFresh();
   const [rating, setRating] = useState<number | null>(null);
 
@@ -118,7 +120,8 @@ export function SwitchEditor({ item }: { item: Switch }) {
             <p className="warning">Rated current is outside the catalogue range.</p>
           )}
           <p className="tr-note">
-            The name is rebuilt from the ratings as {buildSwitchName(mapped, catalogueClass(pickedRecord))}.
+            Type rating: {buildSwitchName(mapped, catalogueClass(pickedRecord))}. Applying the type keeps
+            the switch's current name.
           </p>
         </>
       );
@@ -145,21 +148,23 @@ export function SwitchEditor({ item }: { item: Switch }) {
 
   const renderResults = ({ draftItem }: EditorContext<Switch>) => {
     const sw = draftItem as unknown as Switch;
-    const loadRow = sw.element_type === "line"
-      ? lf?.lines?.[sw.element]
-      : sw.element_type === "transformer" || sw.element_type === "transformer3w"
-        ? lf?.transformers?.[sw.element]
-        : undefined;
-    const loadKa = loadRow?.i_ka;
+    const loadA = switchLoadCurrentA(sw, grid, lf);
     const fault = faults?.[sw.bus];
     const duty = breakerDuty(sw, fault);
-    const overloadApplicable = sw.element_type !== "bus";
-    const overloadPct = sw.rated_current_a != null && loadKa != null ? (loadKa / sw.rated_current_a) * 100 : null;
+    const overloadApplicable = sw.kind === "CB" && (sw.element_type === "line" || sw.element_type === "transformer");
+    const overloadPct = overloadApplicable ? switchOverloadPercent(sw, loadA) : null;
+    const overloadText = !overloadApplicable
+      ? sw.kind === "CB"
+        ? "Not calculated — no branch current"
+        : "Not calculated — overload check covers breakers only"
+      : overloadPct != null
+        ? `${fixed(overloadPct, 0)}%`
+        : "Not calculated";
     const makingUnchecked = duty?.makingUnchecked ?? false;
     const dutyExceeded = duty != null && duty.used > 100;
     const overloadExceeded = overloadPct != null && overloadPct > 100;
     const dutyMissing = duty == null;
-    const overloadMissing = overloadApplicable && overloadPct == null;
+    const overloadMissing = overloadApplicable && (loadA == null || sw.rated_current_a == null);
     const status = dutyExceeded
       ? "Duty exceeded"
       : overloadExceeded
@@ -180,10 +185,10 @@ export function SwitchEditor({ item }: { item: Switch }) {
         <div className="tr-facts">
           <Fact
             label="Load current"
-            value={loadKa != null ? formatCurrent(loadKa * 1000) : sw.element_type === "bus" ? "Not calculated — bus coupler" : "Not calculated"}
+            value={loadA != null ? formatCurrent(loadA) : sw.element_type === "bus" ? "Not calculated — bus coupler" : sw.element_type === "transformer3w" ? "Not calculated — three-winding transformer" : "Not calculated"}
           />
           <Fact label="Rated current" value={sw.rated_current_a != null ? formatCurrent(sw.rated_current_a) : "Not calculated"} />
-          <Fact label="Overload" value={overloadPct != null ? `${fixed(overloadPct, 0)}%` : "Not calculated"} />
+          <Fact label="Overload" value={overloadText} />
           <Fact label="Breaking duty" value={duty ? `${fixed(duty.breaking, 0)}% of Icu` : "Not calculated"} />
           <Fact
             label="Making duty"
@@ -194,6 +199,7 @@ export function SwitchEditor({ item }: { item: Switch }) {
         </div>
         {makingUnchecked && <p className="tr-note">Making capacity is set, but this fault type gave no peak current to test it.</p>}
         {sw.element_type === "bus" && <p className="tr-note">A bus coupler is not a load-flow branch, so its load current is not calculated.</p>}
+        {sw.element_type === "transformer3w" && <p className="tr-note">A three-winding transformer has no single branch current, so its load current is not calculated.</p>}
         {overloadApplicable && sw.rated_current_a == null && <p className="tr-note">Add a rated current to check the load current against rating.</p>}
         {dutyMissing && sw.rated_breaking_ka == null && <p className="tr-note">Add a breaking capacity and run a short circuit to check the fault duty.</p>}
         <p className="tr-note">The overload check covers circuit breakers (CB) only; load-break switches, disconnectors and fuses are not checked for overload.</p>
@@ -208,7 +214,6 @@ export function SwitchEditor({ item }: { item: Switch }) {
     <EditorDialog
       key={item.id}
       item={item}
-      dialogClassName="switch-dialog"
       idPrefix="sw"
       tabsLabel="Breaker and switch"
       tabs={tabs}

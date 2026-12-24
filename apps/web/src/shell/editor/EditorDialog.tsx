@@ -228,7 +228,7 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
     >
       <div
         ref={dialogRef}
-        className={dialogClassName}
+        className={`equipment-dialog${dialogClassName ? ` ${dialogClassName}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

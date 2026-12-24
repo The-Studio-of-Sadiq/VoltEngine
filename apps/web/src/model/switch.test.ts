@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildSwitchName,
@@ -6,7 +7,9 @@ import {
   changedFromSwitchCatalogue,
   checkSwitch,
   fromSwitchCatalogue,
+  switchLoadCurrentA,
   switchNameIssue,
+  switchOverloadPercent,
 } from "./switch";
 import type { Bus, Switch, Transformer2W } from "./voltgrid";
 
@@ -137,14 +140,14 @@ describe("switch checks", () => {
 });
 
 describe("switch catalogue mapping", () => {
-  it("maps a fixed-current record and rebuilds the name", () => {
+  it("maps a fixed-current record and leaves the name to the switch", () => {
     const mapped = fromSwitchCatalogue(fixed, null);
     expect(mapped.catalog_ref).toBe("cb-mccb-630");
     expect(mapped.kind).toBe("CB");
     expect(mapped.rated_current_a).toBe(630);
     expect(mapped.rated_breaking_ka).toBe(36);
     expect(mapped.rated_making_ka).toBe(75.6);
-    expect(mapped.name).toBe("630 A MCCB, 36 kA");
+    expect(mapped.name).toBeUndefined();
     expect(mapped.bus).toBeUndefined();
     expect(mapped.element).toBeUndefined();
   });
@@ -156,7 +159,7 @@ describe("switch catalogue mapping", () => {
     expect(canApplySwitchCatalogue(range, 300)).toContain("between 160 and 250 A");
     expect(canApplySwitchCatalogue(range, 200)).toBeNull();
     expect(fromSwitchCatalogue(range, 200).rated_current_a).toBe(200);
-    expect(fromSwitchCatalogue(range, 200).name).toBe("200 A MCCB, 36 kA");
+    expect(fromSwitchCatalogue(range, 200).name).toBeUndefined();
   });
 
   it("maps a fixed record without asking for a rating", () => {
@@ -175,14 +178,63 @@ describe("switch catalogue mapping", () => {
   it("rebuilds a name from the fields and reports the record contradiction", () => {
     expect(buildSwitchName({ rated_current_a: 2000, rated_breaking_ka: 25, kind: "CB" }, "VCB")).toBe("2000 A VCB, 25 kA");
     const mapped = fromSwitchCatalogue(badName, null);
-    expect(mapped.name).toBe("2000 A VCB, 25 kA");
+    expect(mapped.name).toBeUndefined();
     expect(switchNameIssue(badName)).not.toBeNull();
   });
 
-  it("lists the name change when applying a record", () => {
-    const item = makeSwitch({ name: "630 A MCCB, 36 kA", rated_current_a: 630, rated_breaking_ka: 36, rated_making_ka: 75.6 });
-    expect(changedFromSwitchCatalogue(item, fixed, null)).toEqual([]);
+  it("keeps the user's name and does not list it as a change", () => {
+    const matching = makeSwitch({ name: "630 A MCCB, 36 kA", rated_current_a: 630, rated_breaking_ka: 36, rated_making_ka: 75.6 });
+    expect(changedFromSwitchCatalogue(matching, fixed, null)).toEqual([]);
     const renamed = makeSwitch({ name: "Old name" });
-    expect(changedFromSwitchCatalogue(renamed, fixed, null).map((diff) => diff.key)).toContain("name");
+    expect(changedFromSwitchCatalogue(renamed, fixed, null).map((diff) => diff.key)).not.toContain("name");
+  });
+});
+
+const lf = {
+  buses: { "bus-11": { vm_pu: 1.0 }, "bus-a": { vm_pu: 1.0 }, "bus-b": { vm_pu: 1.0 } },
+  lines: {
+    "line-1": { p_from_mw: 0.418, q_from_mvar: 0.05, p_to_mw: -0.418, q_to_mvar: -0.05 },
+  },
+  transformers: {
+    "tr-1": { p_from_mw: 0.55, q_from_mvar: 0.1, p_to_mw: -0.55, q_to_mvar: -0.1 },
+  },
+};
+
+describe("switch load current and overload", () => {
+  it("uses the current on the breaker's own side of a transformer", () => {
+    const hv = makeSwitch({ element_type: "transformer", element: "tr-1", bus: "bus-11" });
+    const lv = makeSwitch({ element_type: "transformer", element: "tr-1", bus: "bus-a" });
+    const hvA = switchLoadCurrentA(hv, grid, lf);
+    const lvA = switchLoadCurrentA(lv, grid, lf);
+    const trafoMva = Math.hypot(0.55, 0.1);
+    expect(hvA).toBeCloseTo(trafoMva * 1e6 / (Math.sqrt(3) * 11e3), 1);
+    expect(lvA).toBeCloseTo(trafoMva * 1e6 / (Math.sqrt(3) * 400), 1);
+    expect(lvA!).toBeGreaterThan(hvA! * 10);
+  });
+
+  it("computes the overload in amperes, not kA", () => {
+    const lineSwitch = makeSwitch({ element_type: "line", element: "line-1", bus: "bus-a", rated_current_a: 100 });
+    const loadA = switchLoadCurrentA(lineSwitch, grid, lf);
+    const lineMva = Math.hypot(0.418, 0.05);
+    const expectedLoadA = lineMva * 1e6 / (Math.sqrt(3) * 400);
+    expect(loadA).toBeCloseTo(expectedLoadA, 1);
+    expect(switchOverloadPercent(lineSwitch, loadA)).toBeCloseTo(expectedLoadA, 1);
+    expect(switchOverloadPercent(lineSwitch, 418)).toBeCloseTo(418, 5);
+  });
+
+  it("returns no load current for three-winding transformers and bus couplers", () => {
+    expect(switchLoadCurrentA(makeSwitch({ element_type: "transformer3w", element: "x", bus: "bus-11" }), grid, lf)).toBeNull();
+    expect(switchLoadCurrentA(makeSwitch({ element_type: "bus", element: "bus-a", bus: "bus-11" }), grid, lf)).toBeNull();
+  });
+});
+
+describe("breaker catalogue names", () => {
+  it("has no name that contradicts its own ratings", () => {
+    const catalog = JSON.parse(
+      readFileSync(new URL("../../../../standards/packs/pack-iec-global/catalog/breakers.json", import.meta.url), "utf8"),
+    ) as Array<Record<string, unknown>>;
+    for (const record of catalog) {
+      expect(switchNameIssue(record), `${String(record.id)}: ${switchNameIssue(record)}`).toBeNull();
+    }
   });
 });

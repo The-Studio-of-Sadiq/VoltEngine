@@ -61,6 +61,20 @@ test("breaker editor: a breaker below the fault level fails the duty, and undo r
   await expect(undone.getByText(/Duty exceeded/)).toHaveCount(0);
 });
 
+test("breaker editor: a transformer LV breaker uses the LV current in Results", async ({ page }) => {
+  await gotoApp(page);
+  await expect(page.locator(".solver-chip")).toContainText("Solver ready", { timeout: 60_000 });
+  await runStudies(page);
+
+  await page.locator('.sld-switch[data-element="cb-tr1-lv"]').click({ force: true });
+  await page.getByRole("button", { name: "Open editor" }).click();
+  const editor = page.getByRole("dialog", { name: /ACB 1600A/ });
+  await editor.waitFor({ timeout: 30_000 });
+  await editor.getByRole("tab", { name: "Results" }).click();
+  await expect(editor.getByText("824 A")).toBeVisible();
+  await expect(editor.getByText(/5[12]%/)).toBeVisible();
+});
+
 test("breaker editor: a range record needs a rating inside its range", async ({ page }) => {
   await gotoApp(page);
   await expect(page.locator(".solver-chip")).toContainText("Solver ready", { timeout: 60_000 });
@@ -93,7 +107,7 @@ test("breaker editor: a range record needs a rating inside its range", async ({ 
   await applied.getByRole("tab", { name: "Ratings" }).click();
   await expect(applied.locator("#sw-f-rated_current_a")).toHaveValue("200");
   await applied.getByRole("tab", { name: "General" }).click();
-  await expect(applied.locator("#sw-f-name")).toHaveValue("200 A MCCB, 36 kA");
+  await expect(applied.locator("#sw-f-name")).toHaveValue("MCCB 630A");
   await applied.getByRole("button", { name: "Save changes" }).click();
   await expect(applied).toHaveCount(0);
 });

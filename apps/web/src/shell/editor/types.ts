@@ -56,7 +56,7 @@ export type EditorContext<T> = {
 
 export type EditorDialogProps<T extends { id: string; catalog_ref?: string | null; reliability?: unknown }> = {
   item: T;
-  dialogClassName: string;
+  dialogClassName?: string;
   idPrefix: string;
   tabsLabel: string;
   tabs: readonly string[];

@@ -129,7 +129,6 @@ export function fromSwitchCatalogue(
   if (breaking != null) mapped.rated_breaking_ka = breaking;
   const making = positiveNumber(record.rated_making_ka);
   if (making != null) mapped.rated_making_ka = making;
-  mapped.name = buildSwitchName(mapped, catalogueClass(record));
   return mapped;
 }
 
@@ -167,7 +166,7 @@ export function changedFromSwitchCatalogue(
   const mapped = fromSwitchCatalogue(record, rating);
   const diffs: Array<{ key: string; now: unknown; type: unknown }> = [];
   for (const [key, typeVal] of Object.entries(mapped)) {
-    if (key === "catalog_ref") continue;
+    if (key === "catalog_ref" || key === "name") continue;
     const def = FIELD_BY_KEY.get(key);
     const now = def ? readSwitchField(item, def) : (item as Record<string, unknown>)[key];
     const equal = typeof now === "number" && typeof typeVal === "number"
@@ -256,4 +255,74 @@ export function checkSwitch(
   }
 
   return { errors, warnings };
+}
+
+/** The load-flow results a switch overload needs: bus voltage and branch power. */
+export type SwitchLoadFlow = {
+  buses?: Record<string, { vm_pu: number }> | null;
+  lines?: Record<string, { p_from_mw: number; q_from_mvar: number; p_to_mw: number; q_to_mvar: number }> | null;
+  transformers?: Record<string, { p_from_mw: number; q_from_mvar: number; p_to_mw: number; q_to_mvar: number }> | null;
+};
+
+function branchCurrentA(
+  pMw: number,
+  qMvar: number,
+  grid: SwitchGrid,
+  busId: string,
+  lf: SwitchLoadFlow,
+): number | null {
+  const bus = grid.buses?.find((item) => item.id === busId);
+  const vm = lf.buses?.[busId]?.vm_pu;
+  if (!bus || !vm || bus.vn_kv <= 0 || vm <= 0) return null;
+  return (Math.hypot(pMw, qMvar) / (Math.sqrt(3) * vm * bus.vn_kv)) * 1000;
+}
+
+/**
+ * Current through a switch on its own side of a line or two-winding transformer,
+ * using the branch power at that bus, as the engine's breaker overload check does.
+ * Three-winding transformers and bus couplers have no branch result and return null.
+ */
+export function switchLoadCurrentA(
+  sw: Switch,
+  grid: SwitchGrid,
+  lf: SwitchLoadFlow | null | undefined,
+): number | null {
+  if (!lf) return null;
+  if (sw.element_type === "line") {
+    const line = grid.lines?.find((item) => item.id === sw.element);
+    const branch = lf.lines?.[sw.element];
+    if (!line || !branch) return null;
+    const fromSide = sw.bus === line.from_bus;
+    const toSide = sw.bus === line.to_bus;
+    if (!fromSide && !toSide) return null;
+    return branchCurrentA(
+      fromSide ? branch.p_from_mw : branch.p_to_mw,
+      fromSide ? branch.q_from_mvar : branch.q_to_mvar,
+      grid,
+      sw.bus,
+      lf,
+    );
+  }
+  if (sw.element_type === "transformer") {
+    const trafo = grid.transformers?.find((item) => item.id === sw.element);
+    const branch = lf.transformers?.[sw.element];
+    if (!trafo || !branch) return null;
+    const fromSide = sw.bus === trafo.hv_bus;
+    const toSide = sw.bus === trafo.lv_bus;
+    if (!fromSide && !toSide) return null;
+    return branchCurrentA(
+      fromSide ? branch.p_from_mw : branch.p_to_mw,
+      fromSide ? branch.q_from_mvar : branch.q_to_mvar,
+      grid,
+      sw.bus,
+      lf,
+    );
+  }
+  return null;
+}
+
+/** Load current as a percentage of rated current, or null when it cannot be checked. */
+export function switchOverloadPercent(sw: Switch, loadA: number | null): number | null {
+  if (loadA == null || sw.rated_current_a == null || sw.rated_current_a <= 0) return null;
+  return (loadA / sw.rated_current_a) * 100;
 }

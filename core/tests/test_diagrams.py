@@ -300,7 +300,9 @@ def test_moved_busbars_place_breakers_between_bus_and_branch():
 
 
 def test_sld_pdf_bounds_far_away_nodes_and_empty():
-    import fitz
+    import io
+
+    from pypdf import PdfReader
 
     from voltengine.reporting.sld_pdf import _collect_nodes, _compute_bounds, render_sld_pdf
 
@@ -320,9 +322,9 @@ def test_sld_pdf_bounds_far_away_nodes_and_empty():
     assert (max_x - min_x) < 1200.0 and (max_y - min_y) < 800.0
 
     pdf_bytes = render_sld_pdf(far)
-    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = PdfReader(io.BytesIO(pdf_bytes)).pages[0]
     # Small far-away diagram must stay on A4 landscape (842x595), not shrink to A3 (<0.25 scale).
-    assert doc[0].rect.width < 900.0
+    assert float(page.mediabox.width) < 900.0
     assert _compute_bounds({})
     with pytest.raises(ValueError, match="no elements"):
         render_sld_pdf(VoltGrid(id="empty"))
@@ -332,7 +334,7 @@ def test_pdf_and_dxf_include_motors_trafo3w_storages_shunts_generators():
     import io
 
     import ezdxf
-    import fitz
+    from pypdf import PdfReader
 
     from voltengine.reporting.dxf_export import grid_to_dxf_text
     from voltengine.reporting.sld_pdf import render_sld_pdf
@@ -377,7 +379,7 @@ def test_pdf_and_dxf_include_motors_trafo3w_storages_shunts_generators():
     )
 
     pdf_bytes = render_sld_pdf(grid)
-    pdf_text = fitz.open(stream=pdf_bytes, filetype="pdf")[0].get_text()
+    pdf_text = PdfReader(io.BytesIO(pdf_bytes)).pages[0].extract_text()
     for expected in ("Pump Motor", "M", "Main 3W", "BESS", "GEN1", "SH1"):
         assert expected in pdf_text
 

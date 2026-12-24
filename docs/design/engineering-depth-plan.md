@@ -36,7 +36,10 @@ Last updated 2026-12-24.
 | A4b, motor editor | Built and tested, pull request 14 open (with A4a) |
 | A4c, load editor | Built and tested, pull request 15 open (based on PR 14) |
 | A4b, motor editor and A4c, load editor | Not started |
-| A5 to A8, B, C, D, E, F8 to F12 | Not started |
+| A5, A6 | Built, untracked, needs commit |
+| A7 | Built |
+| A8 | Starting |
+| B, C, D, E, F8 to F12 | Not started |
 
 ## Build order
 
@@ -46,10 +49,10 @@ Last updated 2026-12-24.
 | 2 | A2 | Breaker and switch editor | A1 |
 | 3 | A3 | Generator editor | A1 |
 | 4 | A4 | External grid (A4a, PR 14 open), motor (A4b) and load (A4c) editors | A1 |
-| 5 | A5 | Solar PV, storage, shunt and bus editors | A1 |
-| 6 | A6 | Three-winding transformer editor | A1 |
-| 7 | A7 | Data page: every setting, multi-edit | A2 to A6 |
-| 8 | A8 | Data page: paste from Excel | A7 |
+| 5 | A5 | Solar PV, storage, shunt and bus editors | A1 | Built, untracked |
+| 6 | A6 | Three-winding transformer editor | A1 | Built, untracked |
+| 7 | A7 | Data page: every setting, multi-edit | A2 to A6 | Built |
+| 8 | A8 | Data page: paste from Excel | A7 | Starting |
 | 9 | B1 | Industrial plant example | A2 to A6 |
 | 10 | C1 | Study options visible in the app | None |
 | 11 | C2 | Save study cases | C1 |

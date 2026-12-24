@@ -19,7 +19,7 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 
 
 def _parse_vector_group_clock(vector_group: str) -> int | None:
@@ -707,7 +707,7 @@ class CoordinationPair(_Base):
 
 
 class VoltGrid(_Base):
-    schema_version: Literal["1.0", "1.1"] = SCHEMA_VERSION
+    schema_version: Literal["1.0", "1.1", "1.2"] = SCHEMA_VERSION
     id: Id
     name: str = ""
     description: str = ""
@@ -742,6 +742,11 @@ class VoltGrid(_Base):
     coordination_pairs: list[CoordinationPair] = Field(
         default_factory=list, description="Upstream/downstream relay pairs checked for CTI margin"
     )
+
+    substations: list[dict] = Field(default_factory=list, description="Substation containers (schema 1.2)")
+    voltage_levels: list[dict] = Field(default_factory=list, description="Voltage level groups (schema 1.2)")
+    bays: list[dict] = Field(default_factory=list, description="Bay containers (schema 1.2)")
+    diagrams: list[dict] = Field(default_factory=list, description="Diagram definitions (schema 1.2)")
 
     results: dict[str, StudyResults] = Field(
         default_factory=dict, description="Last results per study name"

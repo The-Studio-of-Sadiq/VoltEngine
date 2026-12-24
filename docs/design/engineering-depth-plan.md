@@ -28,9 +28,13 @@ Last updated 2026-12-24.
 |---|---|
 | Engine fixes that made the editors safe | Done, pull requests 6 and 7 merged |
 | Transformer editor | Done, pull request 8 merged |
-| Cable and line editor | Built by the owner, pull request 9 merged, known problems F1 to F7 |
-| A1, shared editor window | Built and tested, pull request open |
-| Everything from A2 on | Not started |
+| Cable and line editor | Built by the owner, pull request 9 merged, F1 to F7 fixed in pull request 13 open |
+| A1, shared editor window | Built and tested, pull request 10 merged |
+| A2, breaker and switch editor | Built and tested, pull request 11 open, F13 to F18 fixed in that pull request |
+| A3, generator editor | Built and tested, pull request 12 open |
+| A4a, external grid editor | Built and tested, pull request 14 open |
+| A4b, motor editor and A4c, load editor | Not started |
+| A5 to A8, B, C, D, E, F8 to F12 | Not started |
 
 ## Build order
 
@@ -39,7 +43,7 @@ Last updated 2026-12-24.
 | 1 | A1 | One shared editor window | Pull requests 8 and 9 (merged) |
 | 2 | A2 | Breaker and switch editor | A1 |
 | 3 | A3 | Generator editor | A1 |
-| 4 | A4 | External grid, motor and load editors | A1 |
+| 4 | A4 | External grid (A4a, PR 14 open), motor (A4b) and load (A4c) editors | A1 |
 | 5 | A5 | Solar PV, storage, shunt and bus editors | A1 |
 | 6 | A6 | Three-winding transformer editor | A1 |
 | 7 | A7 | Data page: every setting, multi-edit | A2 to A6 |
@@ -53,9 +57,9 @@ Last updated 2026-12-24.
 | 15 | B2 | Ready-made cases for the example | B1, C2 |
 | 16 | D1 to D4 | Denser workspace | None |
 | 17 | E1 to E5 | Substations and several diagrams | E1 approved by the owner |
-| 18 | F1 to F12 | Fix stage | All the above |
+| 18 | F1 to F12 | Fix stage; F1 to F7 fixed in PR 13 open, F8 to F12 remain | All the above |
 
-Each task is one pull request into `main`.
+Each task is one pull request into `main`. A4 is split into A4a/A4b/A4c for review; the others stay one task per pull request.
 
 ## Rules for every task
 

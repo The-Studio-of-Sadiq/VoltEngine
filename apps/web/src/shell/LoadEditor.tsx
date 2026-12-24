@@ -42,7 +42,7 @@ export function LoadEditor({ item }: { item: Load }) {
     const load = draftItem as unknown as Load;
     const calc = loadCalculated(load, grid.buses ?? []);
     const { errors, warnings } = checkLoad(load, grid.buses ?? []);
-    const motor = String(draftItem.kind ?? "load") === "motor";
+    const motor = String(draftItem.kind ?? "general") === "motor";
     return (
       <>
         <p className="tr-note">Power and current</p>

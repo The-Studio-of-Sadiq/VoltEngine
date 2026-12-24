@@ -54,6 +54,7 @@ export function checkShunt(
 }
 
 export type ShuntCalculated = {
+  busVnKv: number | null;
   vnKv: number | null;
   qMvar: number | null;
   pMw: number | null;
@@ -61,18 +62,19 @@ export type ShuntCalculated = {
   reactiveCurrentA: number | null;
 };
 
-/** Reactive direction and the corresponding three-phase current at the busbar voltage. */
+/** Reactive direction and the corresponding three-phase current at the rated or busbar voltage. */
 export function shuntCalculated(
   item: Partial<Shunt> | Record<string, unknown>,
   buses: Bus[],
 ): ShuntCalculated {
   const busId = readShuntField(item, FIELD_BY_KEY.get("bus")!);
   const bus = buses.find((candidate) => candidate.id === busId);
-  const vnKv = readNumber(item, "vn_kv") ?? bus?.vn_kv ?? null;
+  const busVnKv = bus?.vn_kv ?? null;
+  const vnKv = readNumber(item, "vn_kv") ?? busVnKv;
   const qMvar = readNumber(item, "q_mvar");
   const pMw = readNumber(item, "p_mw") ?? 0;
   const direction = qMvar == null ? "none" : qMvar > 0 ? "absorbs" : qMvar < 0 ? "supplies" : "none";
   const reactiveCurrentA =
     qMvar != null && vnKv != null && vnKv > 0 ? (Math.abs(qMvar) * 1000) / (Math.sqrt(3) * vnKv) : null;
-  return { vnKv, qMvar, pMw, direction, reactiveCurrentA };
+  return { busVnKv, vnKv, qMvar, pMw, direction, reactiveCurrentA };
 }

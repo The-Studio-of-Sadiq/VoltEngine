@@ -1,0 +1,326 @@
+/* Data sheet overrides — uses existing theme tokens from style.css. */
+
+.sheet-tabs {
+  flex-wrap: wrap;
+}
+
+.sheet-col-anchor {
+  position: relative;
+}
+
+.sheet-container {
+  max-height: min(64vh, 620px);
+  overflow: auto;
+  position: relative;
+}
+
+.sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  color: var(--ink2);
+  font-weight: 600;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sheet-table thead th:hover {
+  background: var(--soft);
+}
+
+.sheet-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.sheet-table th.r .sheet-sort-btn {
+  justify-content: flex-end;
+}
+
+.sheet-table tr.sheet-row {
+  height: 34px;
+  cursor: pointer;
+}
+
+.sheet-table tr.sheet-row.even:not(.on) {
+  background: var(--zebra);
+}
+
+.sheet-table tr.sheet-row:hover:not(.on) {
+  background: var(--hover);
+}
+
+.sheet-table tr.sheet-row.on {
+  background: var(--sel);
+}
+
+.sheet-table tr.sheet-spacer,
+.sheet-table tr.sheet-spacer:hover {
+  background: transparent;
+  cursor: default;
+}
+
+.sheet-table td {
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line2);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.sheet-table td.r {
+  text-align: right;
+  font-family: var(--din);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-table td.c {
+  text-align: center;
+}
+
+.sheet-table td.dim {
+  color: var(--mute);
+  font-size: 11px;
+}
+
+.sheet-table input.sheet-input {
+  width: 100%;
+  min-width: 72px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: right;
+  font-family: var(--din);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-table input.sheet-input.text {
+  min-width: 120px;
+  text-align: left;
+  font-family: var(--ui);
+}
+
+.sheet-table tr.sheet-row:hover input.sheet-input:not(:focus),
+.sheet-table input.sheet-input:focus {
+  border-color: var(--line);
+  background: var(--field);
+}
+
+.sheet-table input.sheet-input:focus {
+  border-color: var(--act);
+}
+
+.sheet-table select.sheet-select {
+  width: 100%;
+  min-width: 100px;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.sheet-table tr.sheet-row:hover select.sheet-select:not(:focus),
+.sheet-table select.sheet-select:focus {
+  border-color: var(--line);
+  background: var(--field);
+}
+
+.sheet-table select.sheet-select:focus {
+  border-color: var(--act);
+}
+
+.sheet-table input.sheet-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--act);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+/* Non-modal bulk edit bar above the table */
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  font-size: 12px;
+}
+
+.bulk-bar-count {
+  font-weight: 600;
+  color: var(--sel-ink);
+}
+
+.bulk-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink2);
+}
+
+.bulk-bar select,
+.bulk-bar input[type="text"] {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.bulk-bar-flag input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--act);
+}
+
+.bulk-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.bulk-bar-btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bulk-bar-btn.primary {
+  background: var(--act);
+  color: var(--act-on);
+}
+
+.bulk-bar-btn.primary:hover:not(:disabled) {
+  background: var(--act-h);
+}
+
+.bulk-bar-btn.secondary {
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink2);
+}
+
+.bulk-bar-btn.secondary:hover {
+  border-color: var(--ink2);
+  color: var(--ink);
+}
+
+.bulk-bar-error {
+  flex-basis: 100%;
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Column chooser popover */
+.col-popover {
+  position: fixed;
+  z-index: 40;
+  width: min(360px, 92vw);
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--pop);
+}
+
+.col-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.col-popover-head h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.col-popover-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 10px;
+  overflow: auto;
+  max-height: 260px;
+}
+
+.col-popover-list .column-choice {
+  font-size: 12px;
+}
+
+.col-popover-list .column-choice.disabled {
+  color: var(--mute);
+  cursor: default;
+}
+
+/* Paste preview dialog extensions */
+.paste-preview > .paste-card {
+  width: min(760px, 94vw);
+}
+
+.paste-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.paste-skip-bad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.paste-skip-bad input {
+  accent-color: var(--act);
+}
+
+.paste-reason-bad {
+  color: var(--bad);
+  font-weight: 500;
+}
+
+.paste-reason-dim {
+  color: var(--mute);
+}

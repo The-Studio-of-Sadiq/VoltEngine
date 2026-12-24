@@ -92,8 +92,11 @@ export function pvCalculated(
   const vn = buses.find((candidate) => candidate.id === busId)?.vn_kv ?? null;
   const snMva = readNumber(item, "sn_mva");
   const kSc = readNumber(item, "k_sc") ?? 1.2;
-  const pMw = readNumber(item, "p_mw");
-  const qMvar = readNumber(item, "q_mvar") ?? 0;
+  const scaling = readNumber(item, "scaling") ?? 1;
+  const rawP = readNumber(item, "p_mw");
+  const rawQ = readNumber(item, "q_mvar") ?? 0;
+  const pMw = rawP != null ? rawP * scaling : null;
+  const qMvar = rawQ * scaling;
   const sMva = pMw != null ? Math.hypot(pMw, qMvar) : null;
   const baseIkA =
     vn != null && snMva != null && vn > 0 && snMva > 0 ? (snMva / (Math.sqrt(3) * vn)) * 1000 : null;

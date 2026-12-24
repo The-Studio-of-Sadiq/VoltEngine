@@ -41,7 +41,7 @@ export function ShuntEditor({ item }: { item: Shunt }) {
       <>
         <p className="tr-note">Calculated values</p>
         <div className="tr-facts">
-          <Fact label="Busbar voltage" value={calc.vnKv != null ? `${fixed(calc.vnKv, 3)} kV` : "Not calculated"} />
+          <Fact label="Busbar voltage" value={calc.busVnKv != null ? `${fixed(calc.busVnKv, 3)} kV` : "Not calculated"} />
           <Fact label="Reactive power" value={reactiveWord} />
           <Fact label="Active power" value={calc.pMw != null ? `${fixed(calc.pMw, 6)} MW` : "Not calculated"} />
           <Fact label="Reactive direction" value={calc.direction === "absorbs" ? "Absorbs (reactor)" : calc.direction === "supplies" ? "Supplies (capacitor)" : "None"} />

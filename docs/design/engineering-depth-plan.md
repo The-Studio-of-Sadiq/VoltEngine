@@ -1,6 +1,6 @@
 # VoltEngine engineering depth plan
 
-Last updated 2026-12-24.
+Last updated 2026-12-25.
 
 **Goal:** make VoltEngine feel like a professional power-system tool. First show the engineering data and control the engine already has, then add what is missing. The visual style stays as it is in the Figma design.
 
@@ -16,7 +16,7 @@ Last updated 2026-12-24.
 6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
 7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
 8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
-9. [Fix stage](#fix-stage) (F1 to F18)
+9. [Fix stage](#fix-stage) (F1 to F27)
 10. [Who does what](#who-does-what)
 11. [Not in this plan](#not-in-this-plan)
 12. [Risks](#risks)
@@ -24,50 +24,31 @@ Last updated 2026-12-24.
 
 ## Status
 
-**3 of 24 build tasks are built. 21 are left, and the next is A4.**
+**21 of 24 build tasks are built. 3 are left: E3, E4 and E5.** All finished work is together on the branch `integration/everything`, which is not merged into `main` yet.
 
 ### Built
 
-| Task | Result | Pull request |
+| Task | Result | Notes |
 |---|---|---|
-| Before A1 | Engine fixes that made the editors safe | 6 and 7, merged |
-| Before A1 | Transformer editor | 8, merged |
-| Before A1 | Cable and line editor | 9, merged. Known problems F1 to F7 |
-| A1 | Shared editor window | 10, merged |
-| A2 | Breaker and switch editor | 11, open, checks passing. F13 to F18 fixed in this pull request |
-| A3 | Generator editor | 12, open (based on PR 11) |
+| Before A1 | Engine fixes, transformer editor, cable editor | Merged in pull requests 6 to 9 |
+| A1 | Shared editor window | Merged in pull request 10 |
+| A2 to A6 | Breaker, generator, external grid, motor, load, solar PV, storage, shunt, bus and three-winding editors | Reviewed and corrected on 25 December, see [below](#problems-found-when-everything-was-merged) |
+| A7, A8 | Data page with every setting, multi-edit and paste from Excel | Rewritten on 25 December. Extra pasted rows are counted but cannot create new equipment yet (F23) |
+| B1, B2 | Industrial plant: 54 buses, three scenarios, six cases | Rebuilt on 25 December. Opens from Benchmarks; the small network is still the one shown at start |
+| C1, C2, C5 | Study options, saved cases, cases in the HTML report | PDF and Word reports do not name the case yet (F24) |
+| C3, C4 | Results kept per case, run all, compare | The Study cases page was added on 25 December. Results last while the app is open |
+| D1, D3, D4 | Flexible panels, colouring, results tables | Colour limits match the results tables; they are not read from the standards pack yet (F22) |
+| D2 | Choose what the drawing shows | One value type at a time. Saving your own label sets has no control in the app yet (F22) |
+| E1, E2 | Design document, file format 1.2 | The new parts are stored but not checked, and nothing in the app uses them yet |
 
 ### Left to build
 
-Each task is one pull request into `main`. Mark a task here when its pull request opens.
-
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | A3 | Generator editor | A1 | **Done, PR 12 open (based on PR 11)** |
-| 2 | A4 | External grid, motor and load editors | A1 | Ready to start |
-| 3 | A5 | Solar PV, storage, shunt and bus editors | A1 | Ready to start |
-| 4 | A6 | Three-winding transformer editor | A1 | Ready to start |
-| 5 | A7 | Data page: every setting, multi-edit | A2 to A6 | Waiting |
-| 6 | A8 | Data page: paste from Excel | A7 | Waiting |
-| 7 | B1 | Industrial plant example | A2 to A6 | Waiting |
-| 8 | C1 | Study options visible in the app | None | Ready to start |
-| 9 | C2 | Save study cases | C1 | Waiting |
-| 10 | C3 | Results kept per case | C2 | Waiting |
-| 11 | C4 | Run all and compare | C3 | Waiting |
-| 12 | C5 | Cases in reports | C3 | Waiting |
-| 13 | B2 | Ready-made cases for the example | B1, C2 | Waiting |
-| 14 | D1 | Flexible panels | None | Ready to start |
-| 15 | D2 | Choose what the drawing shows | None | Ready to start |
-| 16 | D3 | Colour the drawing | None | Ready to start |
-| 17 | D4 | Results tables | None | Ready to start |
-| 18 | E1 | Substations design document | Owner approves the result | Waiting |
-| 19 | E2 | File format and conversion | E1 approved | Waiting |
-| 20 | E3 | Several diagrams | E2 | Waiting |
-| 21 | E4 | Overview and navigation | E3 | Waiting |
-| 22 | E5 | Busbar templates | E2 | Waiting |
-| Last | F1 to F18 | Fix stage | All the above | Waiting |
-
-A3 to A6 all edit `model/fields.ts`, `shell/editor/kinds.ts` and `EquipmentEditor.tsx`. If two are built at the same time, expect small merge conflicts in those files.
+| 1 | E3 | Several diagrams | E2 | Ready to start |
+| 2 | E4 | Overview and navigation | E3 | Waiting |
+| 3 | E5 | Busbar templates | E2 | Ready to start |
+| Last | F9 to F12, F19 to F27 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -394,7 +375,7 @@ Starts after the last build task. **No release goes out before F1 to F7 and F13 
 
 F1 to F3 affect only the figures shown in the editor. Study results are not affected.
 
-F1 to F7 are fixed in pull request 13: three-phase charging and parallel totals, at-or-above cable voltage fitting, empty zero-sequence capacitance, coupler wire selection, and corrected Used in labels. F8 to F12 remain.
+F1 to F7 are fixed: three-phase charging and parallel totals, at-or-above cable voltage fitting, empty zero-sequence capacitance, coupler wire selection, and corrected Used in labels.
 
 ### Breaker editor problems found in pull request 11 (fixed in pull request 11)
 
@@ -413,15 +394,41 @@ F13 and F14 affect only the editor's Results tab. The overload check in the load
 
 All six are fixed in this pull request: the Results uses amperes and the breaker's own transformer side, every editor shares the equipment-dialog class, applying a type keeps the user's name, and the catalogue names are corrected. The table is kept as the record.
 
+### Problems found when everything was merged
+
+Found and fixed on 25 December 2026, on `integration/everything`.
+
+| Area | What was wrong |
+|---|---|
+| Start-up | The app showed a blank page |
+| Loads | Editing the power of an ordinary load set it to 0 kW; saving a load from its editor could store a type the engine refuses |
+| Editors | Solar PV reactive power was described with the wrong sign; single-phase load current was too low by a factor of 1.73; the assumed generator resistance and the external grid defaults did not match the engine; several cleared fields made every study fail |
+| Data page | Rounded values were written back when leaving a cell; yes/no cells did not work; numbers were sorted as text; paste skipped the first row |
+| Study cases | Saving could overwrite a scenario; failed cases counted as solved; running a case changed the user's options and the drawing |
+| Exports | PDF drawing, Word report and RAW file lost the solved results |
+| Short circuit | The thermal time setting was ignored with IEC packs |
+| Panels | Resizing and collapsing did not work, and the project panel cut off its footer |
+| Three-winding transformers | Results were missing from the drawing and the loading table |
+| Example plant | 24 buses had no supply, and there were no cables, motors or relays |
+
 ### Checks and clean-up left for the end
 
 | No. | Work |
 |---|---|
-| F8 | Warn when the two ends of a cable or line are at different voltages |
+| F8 | Done: warn when the two ends of a cable or line are at different voltages |
 | F9 | Measure every "Used in" label by changing the field and comparing results |
 | F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
 | F11 | Have a Bengali speaker check the new explanations |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
+| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Decide which is right |
+| F20 | The OpenDSS load-flow check ignores motors, switches, out-of-service branches and a second infeed, so it can only check part of the example plant |
+| F21 | Model check: it asks for a catalogue type on generators, motors and shunts, which have no catalogue, and calls a bus with only a motor unused |
+| F22 | Drawing: choose several values at once, save label sets, take colour limits from the standards pack |
+| F23 | Paste from Excel: offer to create equipment from extra rows |
+| F24 | Name the study case in the PDF and Word reports |
+| F25 | The overloaded-feeder benchmark has no cable end temperature, so its minimum fault study fails |
+| F26 | Project files are written with Windows line endings on Windows, which makes Git differences noisy |
+| F27 | Check substations, voltage levels, bays and diagrams when a file is opened; today any content is accepted |
 
 ---
 

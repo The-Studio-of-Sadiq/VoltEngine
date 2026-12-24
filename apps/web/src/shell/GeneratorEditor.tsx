@@ -56,7 +56,12 @@ export function GeneratorEditor({ item }: { item: Generator }) {
       );
     }
     if (tab === "Reactive limits") {
-      return <p className="tr-note">The limits are checked by the solver, but the load flow does not enforce them until C1.</p>;
+      return (
+        <p className="tr-note">
+          Reactive limits are checked by load flow; they are enforced when "Enforce limits" is on in the load-flow
+          options.
+        </p>
+      );
     }
     if (tab === "Stored data") {
       return <p className="tr-note">These stored values are not read by any solver yet.</p>;
@@ -85,7 +90,13 @@ export function GeneratorEditor({ item }: { item: Generator }) {
           <Fact label="X0" value={calc.x0Ohm != null ? `${fixed(calc.x0Ohm, 3)} Ω` : "Not calculated"} />
           <Fact
             label="R''d"
-            value={calc.rdssOhm != null ? `${fixed(calc.rdssOhm, 4)} Ω` : calc.assumedRdssOhm != null ? `assumed ${fixed(calc.assumedRdssOhm, 4)} Ω (X/R 20)` : "Not calculated"}
+            value={
+              calc.rdssOhm != null
+                ? `${fixed(calc.rdssOhm, 4)} Ω`
+                : calc.assumedRdssOhm != null
+                  ? `assumed ${fixed(calc.assumedRdssOhm, 4)} Ω (IEC; ANSI uses X/R 80)`
+                  : "Not calculated"
+            }
           />
         </div>
         {Object.entries(errors).map(([key, message]) => (
@@ -98,7 +109,10 @@ export function GeneratorEditor({ item }: { item: Generator }) {
             {message}
           </p>
         ))}
-        <p className="tr-note">Reactive limits are checked by the solver, but the load flow does not enforce them until C1.</p>
+        <p className="tr-note">
+          Reactive limits are checked by load flow; they are enforced when "Enforce limits" is on in the load-flow
+          options.
+        </p>
         <p className="tr-note">Stored zero/negative-sequence and earthing values are not read by any solver yet.</p>
         {gen.neutral_earthing != null && gen.neutral_earthing !== "isolated" && (
           <p className="tr-note">Neutral earthing is stored, but not used in studies yet.</p>

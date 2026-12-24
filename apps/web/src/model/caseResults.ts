@@ -147,8 +147,8 @@ export function compareCases(a: CaseResult, b: CaseResult): {
 
   const aLines = rec(rec(a.result).lines);
   const bLines = rec(rec(b.result).lines);
-  const aTrafos = rec(rec(a.result).transformers);
-  const bTrafos = rec(rec(b.result).transformers);
+  const aTrafos = { ...rec(rec(a.result).transformers), ...rec(rec(a.result).transformers3w) };
+  const bTrafos = { ...rec(rec(b.result).transformers), ...rec(rec(b.result).transformers3w) };
   const loadings: Record<string, ComparedValue> = {};
   for (const id of new Set([...Object.keys(aLines), ...Object.keys(bLines), ...Object.keys(aTrafos), ...Object.keys(bTrafos)])) {
     const av = numOrNull(rec(aLines[id] ?? aTrafos[id]).loading_percent);
@@ -165,8 +165,8 @@ export function compareCases(a: CaseResult, b: CaseResult): {
     faultCurrents[busId] = compareValue(av, bv);
   }
 
-  const aViolations = new Set((rec(a.result).violations as unknown[]).map((v) => violationKey(rec(v))));
-  const bViolations = new Set((rec(b.result).violations as unknown[]).map((v) => violationKey(rec(v))));
+  const aViolations = new Set(listOf(rec(a.result).violations).map((v) => violationKey(rec(v))));
+  const bViolations = new Set(listOf(rec(b.result).violations).map((v) => violationKey(rec(v))));
   const violationsAdded = [...bViolations].filter((k) => !aViolations.has(k)).sort();
   const violationsCleared = [...aViolations].filter((k) => !bViolations.has(k)).sort();
 
@@ -182,11 +182,13 @@ export function compareCases(a: CaseResult, b: CaseResult): {
 
 function compareValue(a: number | null, b: number | null): ComparedValue {
   if (a == null && b == null) return { a: null, b: null, difference: null, changed: false };
-  if (a == null) return { a: null, b, difference: b, changed: true };
+  if (a == null) return { a: null, b, difference: null, changed: true };
   if (b == null) return { a, b: null, difference: null, changed: true };
   const difference = b - a;
   return { a, b, difference, changed: Math.abs(difference) > 1e-9 };
 }
+
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 function violationKey(v: Record<string, unknown>): string {
   return `${String(v.rule)}|${String(v.element)}|${String(v.severity)}`;

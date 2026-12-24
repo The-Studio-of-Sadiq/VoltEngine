@@ -22,7 +22,7 @@ const numberValue = (value: unknown): number | null => (typeof value === "number
 
 const earthFaultMissing = (item: Transformer3W): boolean =>
   [item.vk0_hv_percent, item.vkr0_hv_percent, item.vk0_mv_percent, item.vkr0_mv_percent, item.vk0_lv_percent, item.vkr0_lv_percent]
-    .some((value) => value === undefined);
+    .some((value) => value == null);
 
 export function Transformer3WEditor({ transformer }: { transformer: Transformer3W }) {
   const { updateGrid } = useApp();

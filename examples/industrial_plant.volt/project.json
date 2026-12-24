@@ -2,18 +2,14 @@
   "format": "voltengine-project",
   "format_version": 1,
   "name": "Industrial plant",
-  "created_at": "2026-12-24T16:14:35+00:00",
-  "updated_at": "2026-12-24T17:25:58+00:00",
+  "created_at": "2026-12-25T00:00:00+00:00",
+  "updated_at": "2026-12-25T00:00:00+00:00",
   "pack": {
-    "id": "pack-iec-global"
+    "id": "pack-iec-global",
+    "version": "1.0.0"
   },
   "active_scenario": "normal",
   "scenarios": [
-    {
-      "id": "main",
-      "name": "Main scenario",
-      "file": "scenarios/main.volt.json"
-    },
     {
       "id": "normal",
       "name": "Industrial plant - normal operation",

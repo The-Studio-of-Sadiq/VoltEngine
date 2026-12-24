@@ -10,7 +10,7 @@
   "pack_id": "pack-iec-global",
   "pack_version": "1.0.0",
   "id": "minimum-fault",
-  "name": "Minimum Fault",
-  "created_at": "2026-12-24T17:25:58+00:00",
-  "updated_at": "2026-12-24T17:25:58+00:00"
+  "name": "Minimum fault",
+  "created_at": "2026-12-25T00:00:00+00:00",
+  "updated_at": "2026-12-25T00:00:00+00:00"
 }

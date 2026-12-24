@@ -47,6 +47,18 @@ export function checkExternalGrid(
   const minSc = readNumber(item, "s_sc_min_mva");
   const maxRx = readNumber(item, "rx_max");
   const minRx = readNumber(item, "rx_min");
+  if (maxSc == null) {
+    warnings.push("Maximum short-circuit power is missing: maximum short-circuit studies require it.");
+  }
+  if (minSc == null) {
+    warnings.push("Minimum short-circuit power is missing: minimum short-circuit studies require it (not defaulted from the maximum).");
+  }
+  if (maxRx == null) {
+    warnings.push("R/X at maximum is missing: IEC short-circuit studies require it (ANSI uses X/R = 80 if empty).");
+  }
+  if (minRx == null) {
+    warnings.push("R/X at minimum is missing: IEC minimum short-circuit studies require it (ANSI uses X/R = 80 if empty).");
+  }
   if (maxSc != null && minSc != null && minSc > maxSc) {
     warnings.push("Minimum short-circuit power is above the maximum short-circuit power.");
   }
@@ -80,7 +92,7 @@ export function externalGridFaultCurrents(
   const busId = readExternalGridField(item, FIELD_BY_KEY.get("bus")!);
   const vn = buses.find((candidate) => candidate.id === busId)?.vn_kv ?? null;
   const maxSc = readNumber(item, "s_sc_max_mva");
-  const minSc = readNumber(item, "s_sc_min_mva") ?? maxSc;
+  const minSc = readNumber(item, "s_sc_min_mva");
   const maxKa = vn != null && maxSc != null && vn > 0 && maxSc > 0 ? maxSc / (Math.sqrt(3) * vn) : null;
   const minKa = vn != null && minSc != null && vn > 0 && minSc > 0 ? minSc / (Math.sqrt(3) * vn) : null;
   return {

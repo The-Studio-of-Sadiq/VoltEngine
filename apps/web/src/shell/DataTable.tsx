@@ -11,6 +11,8 @@ export type Column<T> = {
   text: (row: T) => string;
   /** Sort key: numbers sort numerically, strings lexicographically. */
   value: (row: T) => number | string;
+  /** "warning" or "critical" colours the cell. */
+  tone?: (row: T) => string;
 };
 
 function copyText(text: string) {
@@ -26,13 +28,16 @@ function copyText(text: string) {
   }
 }
 
-export function DataTable<T>({ columns, rows, rowId, rowTone, empty, caption }: {
+export function DataTable<T>({ columns, rows, rowId, rowTone, empty, caption, className, selectId }: {
   columns: Column<T>[];
   rows: T[];
   rowId: (row: T) => string;
   rowTone?: (row: T) => string;
   empty?: ReactNode;
   caption?: string;
+  className?: string;
+  /** Equipment a row stands for, when it is not the row id itself. */
+  selectId?: (row: T) => string;
 }) {
   const [query, setQuery] = useState("");
   const [violationsOnly, setViolationsOnly] = useState(false);
@@ -89,7 +94,7 @@ export function DataTable<T>({ columns, rows, rowId, rowTone, empty, caption }: 
     <div className="data-table">
       <div className="data-toolbar">
         <label className="data-filter"><span>Filter</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="search rows…" aria-label="Filter results" /></label>
-        <label className="data-check"><input type="checkbox" checked={violationsOnly} onChange={(event) => setViolationsOnly(event.target.checked)} /> Violations only</label>
+        {rowTone && <label className="data-check"><input type="checkbox" checked={violationsOnly} onChange={(event) => setViolationsOnly(event.target.checked)} /> Violations only</label>}
         <div className="data-columns">
           <button type="button" onClick={() => setChoosing((current) => !current)} aria-expanded={choosing}>Columns</button>
           {choosing && (
@@ -103,11 +108,11 @@ export function DataTable<T>({ columns, rows, rowId, rowTone, empty, caption }: 
         <button type="button" onClick={() => copyText(`${visible.map((c) => c.label).join("\t")}\n${sorted.map((row) => visible.map((c) => c.text(row)).join("\t")).join("\n")}`)}>Copy to Excel</button>
         <span className="data-count">{sorted.length} of {rows.length}</span>
       </div>
-      {sorted.length ? <table>
+      {sorted.length ? <table className={className}>
         {caption ? <caption>{caption}</caption> : null}
         <thead><tr>{visible.map(headerFor)}</tr></thead>
-        <tbody>{sorted.map((row) => <Row key={rowId(row)} id={rowId(row)}>{visible.map((column) => <td key={column.key} className={column.numeric ? "r" : undefined}>{column.render(row)}</td>)}</Row>)}</tbody>
-      </table> : <p className="empty">{empty ?? "No rows match."}</p>}
+        <tbody>{sorted.map((row) => <Row key={rowId(row)} id={(selectId ?? rowId)(row)}>{visible.map((column) => <td key={column.key} className={`${column.numeric ? "r " : ""}${column.tone?.(row) ?? ""}`.trim() || undefined}>{column.render(row)}</td>)}</Row>)}</tbody>
+      </table> : <p className="empty">{rows.length ? "No rows match." : empty ?? "Nothing to show."}</p>}
     </div>
   );
 }

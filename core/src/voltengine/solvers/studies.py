@@ -336,6 +336,7 @@ def run_short_circuit(
                     lv_tol_percent=lv_tol_percent,
                     ip=True,
                     ith=True,
+                    tk_s=thermal_time_s,
                 )
                 results.converged = True
                 for bus in grid.buses:

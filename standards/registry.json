@@ -40,7 +40,7 @@
     "pack-iec-global": {
       "version": "1.0.0",
       "path": "packs/pack-iec-global",
-      "sha256": "63e81157bbc010f326673e3808e03d75ebe49402c09e41867bf6b7f4139d0054"
+      "sha256": "0a40bf81c3d05c7ea34eee713ec4f14db58a7ccc8c6e5a8e0d9ab4473532b97e"
     },
     "pack-in-cea": {
       "version": "1.0.0",

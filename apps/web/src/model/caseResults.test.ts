@@ -84,7 +84,8 @@ describe("caseResults", () => {
     expect(c.voltages.b1.changed).toBe(true);
     expect(c.voltages.b2.changed).toBe(true);
     expect(c.loadings.l1.difference).toBeCloseTo(30);
-    expect(c.faultCurrents.b1.difference).toBeCloseTo(10);
+    // Only the second case solved the fault: there is nothing to subtract from.
+    expect(c.faultCurrents.b1).toMatchObject({ a: null, b: 10, difference: null, changed: true });
     expect(c.violationsAdded).toContain("y|b2|critical");
     expect(c.violationsCleared).toContain("x|b1|warning");
   });

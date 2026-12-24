@@ -28,7 +28,8 @@ export function BusEditor({ item }: { item: Bus }) {
     if (tab === "Reliability") {
       return (
         <p className="tr-note">
-          Reliability data is used by reliability studies. Failure rate, repair time and switching time are optional.
+          Reliability data is stored on the busbar, but is not used in studies yet. Failure rate, repair time and
+          switching time are optional.
         </p>
       );
     }

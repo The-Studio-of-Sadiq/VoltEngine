@@ -100,7 +100,7 @@ export type GeneratorCalculated = {
   assumedRdssOhm: number | null;
 };
 
-/** Rated current, base impedance and machine reactances in ohms, plus the engine's assumed X/R = 20 resistance. */
+/** Rated current, base impedance and machine reactances in ohms, plus the IEC 60909 assumed subtransient resistance (0.15 X''d for vn <= 1 kV, 0.07 for Sn < 100 MVA, else 0.05). */
 export function generatorCalculated(
   item: Partial<Generator> | Record<string, unknown>,
   buses: Bus[],
@@ -116,6 +116,7 @@ export function generatorCalculated(
   const ohm = (pu: number | null) => (pu != null && baseOhm != null ? pu * baseOhm : null);
   const rdss = readNumber(item, "rdss_ohm");
   const xdss = readNumber(item, "xdss_pu");
+  const iecK = vn != null && vn <= 1 ? 0.15 : sn != null && sn < 100 ? 0.07 : 0.05;
   return {
     vnKv: vn,
     baseIkA,
@@ -126,7 +127,7 @@ export function generatorCalculated(
     x2Ohm: ohm(readNumber(item, "x2_pu")),
     x0Ohm: ohm(readNumber(item, "x0_pu")),
     rdssOhm: rdss,
-    assumedRdssOhm: rdss == null && xdss != null && baseOhm != null ? (xdss * baseOhm) / 20 : null,
+    assumedRdssOhm: rdss == null && xdss != null && baseOhm != null ? iecK * xdss * baseOhm : null,
   };
 }
 

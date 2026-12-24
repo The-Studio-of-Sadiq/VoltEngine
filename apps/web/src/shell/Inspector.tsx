@@ -18,7 +18,6 @@ import { Meter, VoltageBand } from "./Gauges";
 import { Fact } from "./editor/Fact";
 import { hasEditor } from "./editor/kinds";
 import { Icon } from "./icons";
-import { ResizeHandle } from "./ResizeHandle";
 import { useNotes } from "./useNotes";
 
 const KIND = Object.fromEntries(palette.map(({ kind, label }) => [kind, label])) as Record<ElementKind, string>;
@@ -70,7 +69,6 @@ const PHASE_KEYS = /^(phases|[pq]_[abc]_)/;
 export function Inspector() {
   const { grid, mode, relays, selected, selectedAnnotation, selectedId, showPage } = useApp();
   const workspace = useEditor((state) => state.workspace);
-  const setPanelSize = useEditor((state) => state.setPanelSize);
   const collapsePanel = useEditor((state) => state.collapsePanel);
   const relay = mode === "tcc" ? relays.find((item) => item.id === selectedId) : undefined;
   const collapsedRight = workspace.collapsed.right;
@@ -87,7 +85,6 @@ export function Inspector() {
         : selectedAnnotation ? <NoteSettings key={selectedAnnotation.id} />
         : selected ? <ElementSettings key={selected.element.id} />
         : <div className="empty">{mode === "tcc" ? "Select a curve or a device to change its settings." : (grid.buses?.length ? "Select equipment on the drawing, in the list or in the table." : "Place a busbar to start the drawing.")}</div>}
-      <ResizeHandle axis="x" size={workspace.panelRightWidth} onResize={(next) => setPanelSize("right", next)} onReset={() => setPanelSize("right", 300)} />
     </aside>
   );
 }

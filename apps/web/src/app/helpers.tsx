@@ -182,199 +182,105 @@ export function patchItem<T extends { id: string }>(items: T[] | undefined, id: 
   return (items ?? []).map((item) => item.id === id ? { ...item, ...patch } : item);
 }
 
+const FIELDS_BY_KIND: Record<ElementKind, FieldDef[]> = {
+  bus: BUS_FIELDS,
+  external_grid: EXTERNAL_GRID_FIELDS,
+  transformer: TRANSFORMER_FIELDS,
+  transformer3w: TRANSFORMER3W_FIELDS,
+  motor: MOTOR_FIELDS,
+  line: LINE_FIELDS,
+  load: LOAD_FIELDS,
+  pv: PV_FIELDS,
+  generator: GENERATOR_FIELDS,
+  storage: STORAGE_FIELDS,
+  shunt: SHUNT_FIELDS,
+  switch: SWITCH_FIELDS,
+};
+
+const COLLECTION_BY_KIND: Record<ElementKind, string> = {
+  bus: "buses",
+  external_grid: "external_grids",
+  transformer: "transformers",
+  transformer3w: "transformers3w",
+  motor: "motors",
+  line: "lines",
+  load: "loads",
+  pv: "static_generators",
+  generator: "generators",
+  storage: "storages",
+  shunt: "shunts",
+  switch: "switches",
+};
+
+/** Keep a load's total and its phase values in step. Loads without phase values keep only the total. */
+function loadPowerPatch(load: Record<string, unknown>, field: string, value: number | null): Record<string, unknown> {
+  const match = /^(p|q)(_[abc])?_(mw|mvar)$/.exec(field);
+  if (!match) return { [field]: value };
+  const [, base, phase, unit] = match;
+  const keys = ["a", "b", "c"].map((name) => `${base}_${name}_${unit}`);
+  const num = (item: unknown) => (typeof item === "number" ? item : 0);
+  if (phase) {
+    const next: Record<string, unknown> = { ...load, [field]: value };
+    // The first phase value given makes the load a per-phase one: the engine then sums both P and Q.
+    const patch: Record<string, unknown> = { [field]: value };
+    const all = ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"];
+    if (all.every((key) => next[key] == null)) return patch;
+    patch[`${base}_${unit}`] = keys.reduce((sum, key) => sum + num(next[key]), 0);
+    const [other, otherUnit] = base === "p" ? ["q", "mvar"] : ["p", "mw"];
+    const otherKeys = ["a", "b", "c"].map((name) => `${other}_${name}_${otherUnit}`);
+    const total = num(load[`${other}_${otherUnit}`]);
+    if (otherKeys.every((key) => next[key] == null) && total !== 0) for (const key of otherKeys) patch[key] = total / 3;
+    return patch;
+  }
+  const split = ["p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"].some((key) => load[key] != null);
+  if (!split || value == null) return { [field]: value };
+  const before = keys.reduce((sum, key) => sum + num(load[key]), 0);
+  return { [field]: value, ...Object.fromEntries(keys.map((key) => [key, before ? (num(load[key]) * value) / before : value / 3])) };
+}
+
+/** Set one field from its typed text. Returns the same grid when the value is refused. */
 export function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string, rawValue: string): Grid {
-  if (kind === "transformer") {
-    const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
-    const def = TRANSFORMER_FIELDS.find((item) => item.key === key);
-    if (!def) return grid;
-    let parsed: unknown;
-    if (def.kind === "number" || def.kind === "integer") {
-      if (rawValue.trim() === "") {
-        parsed = null;
-      } else {
-        if (fieldError(def, rawValue) !== null) return grid;
-        parsed = Number(rawValue.trim());
-      }
-    } else if (def.kind === "flag") {
-      parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue;
-    } else {
-      parsed = rawValue;
-    }
-    if (fieldError(def, parsed) !== null) return grid;
-    if (def.key.startsWith("reliability.")) {
-      const sub = def.key.slice("reliability.".length);
-      const existing = grid.transformers?.find((item) => item.id === id)?.reliability;
-      const reliability = existing && typeof existing === "object" ? existing : {};
-      return { ...grid, transformers: patchItem(grid.transformers, id, { reliability: { ...reliability, [sub]: parsed as number | null } }) };
-    }
-    const patch: Record<string, unknown> = { [def.key]: parsed };
-    if (def.key === "vector_group") {
-      const shift = clockShift(String(parsed));
-      if (shift !== null) patch.shift_degree = shift;
-    }
-    // Refuse an edit that breaks a rule between fields, such as a tap position outside its range.
-    const before = grid.transformers?.find((item) => item.id === id);
-    if (!before) return grid;
-    const known = checkTransformer(before, grid.buses ?? []).errors;
-    if (Object.keys(checkTransformer({ ...before, ...patch }, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
-    return { ...grid, transformers: patchItem(grid.transformers, id, patch as Partial<Transformer2W>) };
-  }
-  if (kind === "transformer3w") {
-    const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
-    const def = TRANSFORMER3W_FIELDS.find((item) => item.key === key);
-    if (!def) return grid;
-    let parsed: unknown;
-    if (def.kind === "number" || def.kind === "integer") {
-      if (rawValue.trim() === "") parsed = null;
-      else {
-        if (fieldError(def, rawValue) !== null) return grid;
-        parsed = Number(rawValue.trim());
-      }
-    } else if (def.kind === "flag") {
-      parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue;
-    } else {
-      parsed = rawValue;
-    }
-    if (fieldError(def, parsed) !== null) return grid;
-    if (key.startsWith("reliability.")) {
-      const sub = key.slice("reliability.".length);
-      const existing = grid.transformers3w?.find((item) => item.id === id)?.reliability;
-      const reliability = existing && typeof existing === "object" ? existing : {};
-      return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { reliability: { ...reliability, [sub]: parsed as number | null } }) };
-    }
-    const patch: Record<string, unknown> = { [def.key]: parsed };
-    if (def.key === "vector_group") {
-      const shifts = clockShift3W(String(parsed));
-      if (shifts) {
-        patch.shift_mv_degree = shifts.mv;
-        patch.shift_lv_degree = shifts.lv;
-      }
-    }
-    const before = grid.transformers3w?.find((item) => item.id === id);
-    if (!before) return grid;
-    const known = checkTransformer3W(before, grid.buses ?? []).errors;
-    if (Object.keys(checkTransformer3W({ ...before, ...patch }, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
-    return { ...grid, transformers3w: patchItem(grid.transformers3w, id, patch as Partial<Transformer3W>) };
-  }
-  const numberValue = rawValue === "" ? undefined : Number(rawValue);
-  if (field.startsWith("reliability_")) {
-    const collections: Record<ElementKind, string> = { bus: "buses", external_grid: "external_grids", transformer: "transformers", transformer3w: "transformers3w", motor: "motors", line: "lines", load: "loads", pv: "static_generators", generator: "generators", storage: "storages", shunt: "shunts", switch: "switches" };
-    const collection = collections[kind];
-    const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
-    const reliability = (rows.find((item) => item.id === id)?.reliability && typeof rows.find((item) => item.id === id)?.reliability === "object" ? rows.find((item) => item.id === id)?.reliability : {}) as Record<string, unknown>;
-    const key = field.slice("reliability_".length);
-    return { ...grid, [collection]: rows.map((item) => item.id === id ? { ...item, reliability: { ...reliability, [key]: numberValue } } : item) } as Grid;
-  }
-  const FIELDS_BY_KIND: Record<ElementKind, FieldDef[]> = {
-    bus: BUS_FIELDS,
-    external_grid: EXTERNAL_GRID_FIELDS,
-    transformer: TRANSFORMER_FIELDS,
-    transformer3w: TRANSFORMER3W_FIELDS,
-    motor: MOTOR_FIELDS,
-    line: LINE_FIELDS,
-    load: LOAD_FIELDS,
-    pv: PV_FIELDS,
-    generator: GENERATOR_FIELDS,
-    storage: STORAGE_FIELDS,
-    shunt: SHUNT_FIELDS,
-    switch: SWITCH_FIELDS,
-  };
-  const COLLECTION_BY_KIND: Record<ElementKind, string> = {
-    bus: "buses",
-    external_grid: "external_grids",
-    transformer: "transformers",
-    transformer3w: "transformers3w",
-    motor: "motors",
-    line: "lines",
-    load: "loads",
-    pv: "static_generators",
-    generator: "generators",
-    storage: "storages",
-    shunt: "shunts",
-    switch: "switches",
-  };
-  const defs = FIELDS_BY_KIND[kind];
-  const def = defs.find((d) => d.key === field || `reliability_${d.key.replace("reliability.", "")}` === field);
+  const key = field.startsWith("reliability_") ? `reliability.${field.slice("reliability_".length)}` : field;
+  const def = FIELDS_BY_KIND[kind].find((item) => item.key === key);
   if (!def) return grid;
-  if (def.key.startsWith("reliability.")) {
-    const sub = def.key.slice("reliability.".length);
-    const collection = COLLECTION_BY_KIND[kind];
-    const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
-    const item = rows.find((i) => i.id === id);
-    if (!item) return grid;
-    const rel = item.reliability && typeof item.reliability === "object" ? (item.reliability as Record<string, unknown>) : {};
-    return { ...grid, [collection]: rows.map((i) => i.id === id ? { ...i, reliability: { ...rel, [sub]: parseValue(def, rawValue) } } : i) } as Grid;
-  }
-  const parsed = parseValue(def, rawValue);
-  if (fieldError(def, parsed) !== null) return grid;
-  const k = kind as string;
   const collection = COLLECTION_BY_KIND[kind];
   const rows = ((grid as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>;
-  const item = rows.find((i) => i.id === id);
-  if (!item) return grid;
-  if (k === "transformer" && def.key === "vector_group") {
-    const shift = clockShift(String(parsed));
-    if (shift !== null) {
-      const before = grid.transformers?.find((i) => i.id === id);
-      if (!before) return grid;
-      const known = checkTransformer(before, grid.buses ?? []).errors;
-      const patch = { ...item, [def.key]: parsed, shift_degree: shift } as Partial<Transformer2W>;
-      const nextErrors = checkTransformer({ ...before, ...patch }, grid.buses ?? []).errors;
-      if (Object.keys(nextErrors).some((name) => !known[name])) return grid;
-      return { ...grid, transformers: patchItem(grid.transformers, id, patch) };
-    }
-    return { ...grid, transformers: patchItem(grid.transformers, id, { [def.key]: parsed } as Partial<Transformer2W>) };
+  const before = rows.find((item) => item.id === id);
+  if (!before) return grid;
+  let parsed: unknown;
+  if (def.kind === "flag") {
+    parsed = rawValue === "true" ? true : rawValue === "false" ? false : rawValue === "" && def.optional ? null : rawValue;
+  } else {
+    parsed = parseValue(def, rawValue);
+    if ((def.kind === "choice" || def.kind === "bus") && def.optional && parsed === "") parsed = null;
   }
-  if (k === "transformer3w" && def.key === "vector_group") {
-    const shifts = clockShift3W(String(parsed));
+  if (fieldError(def, parsed) !== null) return grid;
+  let patch: Record<string, unknown>;
+  if (key.startsWith("reliability.")) {
+    const existing = before.reliability && typeof before.reliability === "object" ? (before.reliability as Record<string, unknown>) : {};
+    patch = { reliability: { ...existing, [key.slice("reliability.".length)]: parsed } };
+  } else if (kind === "load") {
+    patch = loadPowerPatch(before, key, parsed as number | null);
+  } else {
+    patch = { [key]: parsed };
+  }
+  if (kind === "transformer") {
+    const shift = key === "vector_group" ? clockShift(String(parsed)) : null;
+    if (shift !== null) patch.shift_degree = shift;
+    // Refuse an edit that breaks a rule between fields, such as a tap position outside its range.
+    const known = checkTransformer(before as unknown as Transformer2W, grid.buses ?? []).errors;
+    if (Object.keys(checkTransformer({ ...before, ...patch } as unknown as Transformer2W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
+  }
+  if (kind === "transformer3w") {
+    const shifts = key === "vector_group" ? clockShift3W(String(parsed)) : null;
     if (shifts) {
-      const before = grid.transformers3w?.find((i) => i.id === id);
-      if (!before) return grid;
-      const known = checkTransformer3W(before, grid.buses ?? []).errors;
-      const patch = { ...item, [def.key]: parsed, shift_mv_degree: shifts.mv, shift_lv_degree: shifts.lv } as Partial<Transformer3W>;
-      const nextErrors = checkTransformer3W({ ...before, ...patch }, grid.buses ?? []).errors;
-      if (Object.keys(nextErrors).some((name) => !known[name])) return grid;
-      return { ...grid, transformers3w: patchItem(grid.transformers3w, id, patch) };
+      patch.shift_mv_degree = shifts.mv;
+      patch.shift_lv_degree = shifts.lv;
     }
-    return { ...grid, transformers3w: patchItem(grid.transformers3w, id, { [def.key]: parsed } as Partial<Transformer3W>) };
+    const known = checkTransformer3W(before as unknown as Transformer3W, grid.buses ?? []).errors;
+    if (Object.keys(checkTransformer3W({ ...before, ...patch } as unknown as Transformer3W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
   }
-  if (k === "load" && /^(p|q)(_[abc])?_(mw|mvar)$/.test(field)) {
-    const load = grid.loads?.find((i) => i.id === id) as unknown as Record<string, number | null | undefined> | undefined;
-    const p = typeof parsed === "number" ? parsed : null;
-    if (load && p != null && Number.isFinite(p)) {
-      const match = /^(p|q)(_[abc])?_(mw|mvar)$/.exec(field)!;
-      const base = match[1];
-      const phase = match[2];
-      const unit = match[3];
-      const keys = ["a", "b", "c"].map((name) => `${base}_${name}_${unit}`);
-      const num = (v: unknown) => typeof v === "number" ? v : 0;
-      const updated = { ...load, [field]: p } as Record<string, unknown>;
-      if (phase) {
-        const total = keys.reduce((sum, key) => sum + (key === field ? p : num(load[key])), 0);
-        updated[`${base}_${unit}`] = total;
-      } else {
-        const split = keys.some((key) => load[key] != null);
-        if (split) {
-          const before = keys.reduce((sum, key) => sum + num(load[key]), 0);
-          Object.assign(updated, Object.fromEntries(keys.map((key) => [key, before ? (num(load[key]) * p) / before : p / 3])));
-        }
-      }
-      updated.p_mw = num(updated.p_a_mw) + num(updated.p_b_mw) + num(updated.p_c_mw);
-      updated.q_mvar = num(updated.q_a_mvar) + num(updated.q_b_mvar) + num(updated.q_c_mvar);
-      return { ...grid, loads: patchItem(grid.loads, id, updated) };
-    }
-  }
-  if (k === "switch" && def.key === "kind") {
-    return { ...grid, switches: patchItem(grid.switches, id, { kind: (["CB", "LBS", "DS", "FUSE"].includes(rawValue) ? rawValue : "CB") as Switch["kind"] }) };
-  }
-  if (k === "switch" && def.key === "instrument") {
-    return { ...grid, switches: patchItem(grid.switches, id, { instrument: (rawValue === "CT" || rawValue === "PT" ? rawValue : null) as Switch["instrument"] }) };
-  }
-  if (k === "switch" && def.key === "closed") {
-    return { ...grid, switches: patchItem(grid.switches, id, { closed: rawValue === "true" }) };
-  }
-  return { ...grid, [collection]: rows.map((i) => i.id === id ? { ...i, [def.key]: parsed } : i) } as Grid;
-  return grid;
+  return { ...grid, [collection]: rows.map((item) => (item.id === id ? { ...item, ...patch } : item)) } as Grid;
 }
 
 export type AutofixSuggestion = {

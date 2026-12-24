@@ -57,6 +57,9 @@ export function parseValue(def: FieldDef, raw: string | boolean): unknown {
     const num = Number(text.trim());
     return Number.isFinite(num) ? num : text;
   }
+  if (def.optional && text.trim() === "") {
+    return null;
+  }
   return text;
 }
 

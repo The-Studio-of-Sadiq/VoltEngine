@@ -453,7 +453,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         <div className="canvas-legend">
           {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}
           <span className="chip">Normal</span><span className="chip amber">Warning</span><span className="chip red">Critical</span>
-          {colorMode !== "none" && <span className="chip">Colour: {colorMode === "voltage" ? "voltage level (high ≥220 kV, mid ≥33 kV, low <33 kV)" : colorMode === "loading" ? "loading (low ≤70%, mid 70–100%, high >100%)" : "voltage deviation (low ≤5%, mid 5–10%, high >10%)"}</span>}
+          {colorMode !== "none" && <span className="chip">Colour: {colorMode === "voltage" ? "voltage level (high ≥33 kV, mid 1–33 kV, low <1 kV)" : colorMode === "loading" ? "loading (low <80%, mid 80–100%, high ≥100%)" : "voltage deviation (low ≤5%, mid 5–7%, high >7%)"}</span>}
           {mode === "lf" && notes.solved && <span className="chip">Power flow</span>}
           {mode === "sc" && notes.solved && <span className="chip red">Fault current path</span>}
         </div>

@@ -66,6 +66,12 @@ describe("generator checks", () => {
     expect(warnings).toContain("Neutral earthing is stored, but not used in studies yet.");
   });
 
+  it("accepts zero active power and rejects negative active power or non-positive vm_pu", () => {
+    expect(checkGenerator(makeGenerator({ p_mw: 0 }), buses, grid).errors).toEqual({});
+    expect(checkGenerator(makeGenerator({ p_mw: -0.1 }), buses, grid).errors.p_mw).toBeDefined();
+    expect(checkGenerator(makeGenerator({ vm_pu: 0 }), buses, grid).errors.vm_pu).toBeDefined();
+  });
+
   it("reads nested reliability fields and fallbacks", () => {
     const failure = readGeneratorField(
       { reliability: { failure_rate_per_year: 0.1 } },
@@ -73,6 +79,7 @@ describe("generator checks", () => {
     );
     expect(failure).toBe(0.1);
     expect(readGeneratorField({ in_service: null }, GENERATOR_FIELDS.find((def) => def.key === "in_service")!)).toBe(true);
+    expect(readGeneratorField({ vm_pu: null }, GENERATOR_FIELDS.find((def) => def.key === "vm_pu")!)).toBe(1);
   });
 });
 
@@ -86,7 +93,14 @@ describe("generator calculated values", () => {
     expect(calc.xdpOhm).toBeCloseTo(0.25 * ((11 * 11) / 15), 6);
     expect(calc.xdPohm).toBeCloseTo(1.2 * ((11 * 11) / 15), 6);
     expect(calc.rdssOhm).toBeNull();
-    expect(calc.assumedRdssOhm).toBeCloseTo((0.15 * ((11 * 11) / 15)) / 20, 6);
+    expect(calc.assumedRdssOhm).toBeCloseTo(0.07 * 0.15 * ((11 * 11) / 15), 6);
+  });
+
+  it("uses IEC R''d ratios by voltage and rating (0.4 kV, 0.2 MVA, 0.15 pu = 0.018 ohm)", () => {
+    const lv = generatorCalculated(makeGenerator({ bus: "bus-04", vn_kv: 0.4, sn_mva: 0.2, xdss_pu: 0.15 }), buses);
+    expect(lv.assumedRdssOhm).toBeCloseTo(0.018, 9);
+    const large = generatorCalculated(makeGenerator({ vn_kv: 11, sn_mva: 120, xdss_pu: 0.15 }), buses);
+    expect(large.assumedRdssOhm).toBeCloseTo(0.05 * 0.15 * ((11 * 11) / 120), 9);
   });
 
   it("uses the connected busbar voltage when rated voltage is empty", () => {

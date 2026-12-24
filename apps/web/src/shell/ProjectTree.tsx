@@ -7,7 +7,7 @@ import { overlayState } from "../model/annotate";
 import type { ElementKind, Grid } from "../model/flow";
 import type { CaseEntry } from "../model/project";
 import { Icon } from "./icons";
-import { ResizeHandle } from "./ResizeHandle";
+import { studyName } from "../model/studyNames";
 import { useNotes } from "./useNotes";
 
 type GroupId = "sources" | "buses" | "transformers" | "branches" | "loads";
@@ -31,7 +31,6 @@ export function ProjectTree() {
   const { activePack, cases, casesBusy, copyCase, deleteCase, enterMode, faultCase, faultType, grid, mode, openCase, overlays, packId, page, renameCase, saveCurrentCase, select, selectedId, sessionOnly, setDrawer, showDiagram, showPage } = useApp();
   const { notes, stale } = useNotes();
   const workspace = useEditor((state) => state.workspace);
-  const setPanelSize = useEditor((state) => state.setPanelSize);
   const collapsePanel = useEditor((state) => state.collapsePanel);
   const [open, setOpen] = useState<Partial<Record<GroupId, boolean>>>({});
   const [all, setAll] = useState<Partial<Record<GroupId, boolean>>>({});
@@ -92,10 +91,10 @@ export function ProjectTree() {
   const caseRow = (item: CaseEntry) => {
     const missing = Boolean(item.scenario_missing);
     return (
-      <div key={item.id} className="tree-row" title={item.name || item.id}>
+      <div key={item.id} className="case-row" title={item.name || item.id}>
         <span className="n">{item.name || item.id}</span>
-        {(item.study_type || missing) && <span className={`v ${missing ? "warning" : "normal"}`}>{missing ? "scenario missing" : item.study_type}</span>}
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        {(item.study_type || missing) && <span className={`v ${missing ? "warning" : "normal"}`}>{missing ? "scenario missing" : studyName(item.study_type)}</span>}
+        <div className="case-tools">
           <button type="button" className="link-button" disabled={missing} onClick={() => { if (!missing) void openCase(item.id); }} aria-label={`Open case ${item.id}`}>Open</button>
           <button type="button" className="link-button" onClick={() => { const next = window.prompt(`Copy "${item.name || item.id}" as`, item.name || item.id); if (next) void copyCase(item.id, next); }} aria-label={`Copy case ${item.id}`}>Copy</button>
           <button type="button" className="link-button" onClick={() => { const next = window.prompt(`Rename "${item.name || item.id}" to`, item.name || item.id); if (next !== null) void renameCase(item.id, next); }} aria-label={`Rename case ${item.id}`}>Rename</button>
@@ -119,7 +118,7 @@ export function ProjectTree() {
     <aside className={`left-panel${stale ? " stale" : ""}`} aria-label="Project" ref={box}>
       <header className="project-head"><h2>Project</h2><p>{grid.name || grid.id}</p>
         <button type="button" className="icon-button" aria-label={collapsedLeft ? "Expand left panel" : "Collapse left panel"} title={collapsedLeft ? "Expand left panel" : "Collapse left panel"} onClick={() => collapsePanel("left", !collapsedLeft)}>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{collapsedLeft ? <polyline points="10 4 6 8 10 12" /> : <polyline points="4 4 8 8 4 12" />}</svg>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{collapsedLeft ? <polyline points="4 4 8 8 4 12" /> : <polyline points="10 4 6 8 10 12" />}</svg>
         </button>
       </header>
       {total > 30 && <input className="tree-filter" type="search" placeholder="Filter equipment" aria-label="Filter equipment" value={query} onChange={(event) => setQuery(event.target.value)} />}
@@ -141,39 +140,19 @@ export function ProjectTree() {
         {step("Short Circuit", scHint === "not run" ? `${faultCase === "min" ? "Min" : "Max"} ${faultType}` : scHint, () => showPage("sc"), { current: mode === "sc", dot: scDot })}
       </>)}
       {section("Study cases", () => <>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-          {sessionOnly ? (
-            <p className="step-empty" style={{ margin: 0 }}>Study cases last for this session only (no project folder open).</p>
-          ) : (
-            <>
-              <input
-                type="text"
-                placeholder="Case name"
-                value={caseName}
-                onChange={(event) => setCaseName(event.target.value)}
-                aria-label="Study case name"
-              />
-              <button
-                type="button"
-                className="toolbar-btn"
-                disabled={!caseName.trim() || casesBusy}
-                onClick={() => { setCaseName(""); void saveCurrentCase(caseName.trim() || undefined); }}
-              >
-                <Icon name="save" size={14} /> Save current study as case
-              </button>
-            </>
-          )}
-          {casesBusy && <span className="step-empty">loading…</span>}
-        </div>
-        {cases.length === 0 && <p className="step-empty">{sessionOnly ? "No session cases yet." : "No study cases."}</p>}
+        <form className="case-save" onSubmit={(event) => { event.preventDefault(); if (!caseName.trim() || casesBusy) return; setCaseName(""); void saveCurrentCase(caseName.trim()); }}>
+          <input type="text" placeholder="Case name" value={caseName} onChange={(event) => setCaseName(event.target.value)} aria-label="Study case name" />
+          <button type="submit" className="toolbar-btn" title="Save the current study as a case" disabled={!caseName.trim() || casesBusy}>Save</button>
+        </form>
+        {sessionOnly && <p className="step-empty">Kept for this session only: no project folder is open.</p>}
         {cases.map(caseRow)}
+        <button type="button" className="link-button case-all" onClick={() => showPage("cases")}>Run and compare cases</button>
       </>)}
       <footer>
         <button type="button" onClick={() => setDrawer("outputs")}><Icon name="download" size={14} />Outputs</button>
         <button type="button" onClick={() => setDrawer("project")}><Icon name="branch" size={14} />Project Git</button>
         <button type="button" onClick={() => setDrawer("mcp")}><Icon name="plug" size={14} />MCP Tools</button>
       </footer>
-      <ResizeHandle axis="x" size={workspace.panelLeftWidth} onResize={(next) => setPanelSize("left", next)} onReset={() => setPanelSize("left", 260)} />
     </aside>
   );
 }

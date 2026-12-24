@@ -56,6 +56,7 @@ import {
   storeCaseResult,
   type CaseResult,
 } from "../model/caseResults";
+import { withResults } from "../model/withResults";
 import { type McpToolAction } from "../model/tools";
 import {
   type TccReport,
@@ -105,7 +106,11 @@ import { useEditor, type ArcRow, type Mode } from "../store";
 /** Ribbon on screen. "home", "standards" and the like only change the ribbon, not the view. */
 export type NavId = "home" | "sld" | "studies" | "sc" | "standards" | "annotations" | "reports" | "benchmarks";
 /** Full-page views from the tabs over the drawing. */
-export type PageId = "overview" | "lf" | "sc" | "bom" | "data" | "log";
+export type PageId = "overview" | "lf" | "sc" | "bom" | "data" | "cases" | "log";
+/** Example network shipped with the app itself. */
+export const INDUSTRIAL_PLANT = "industrial plant";
+/** Studies a saved case can run by itself, by the name stored in the case. */
+const CASE_STUDIES: Record<string, "load-flow" | "short-circuit" | undefined> = { load_flow: "load-flow", short_circuit: "short-circuit" };
 const pageMode = (page: PageId): Mode => (page === "lf" || page === "sc" ? page : "build");
 export type DrawerId = "project" | "packs" | "outputs" | "ai" | "script" | "mcp";
 import {
@@ -360,6 +365,23 @@ export function useController() {
     setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, study, options, packId, packVersion, solvedGrid, result)));
   }, []);
 
+  /** Ask the engine for one study. Changes nothing on screen, and throws when the engine refuses. */
+  const solveStudy = useCallback(async (study: "load-flow" | "short-circuit", effective: StudyOptions, runGrid: Grid): Promise<StudyResults> => {
+    const base = await resolveApiBase();
+    const body: Record<string, unknown> = { grid: runGrid, pack_id: runGrid.standards_pack?.id ?? FALLBACK_PACKS[0].id };
+    if (study === "load-flow") body.options = lfOptionsBody(effective);
+    else Object.assign(body, { fault: effective.fault, case: effective.faultCase }, scOptionsBody(effective));
+    const response = await fetch(`${base}/studies/${study}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => null), `The solver answered HTTP ${response.status}`));
+    return await response.json() as StudyResults;
+  }, [resolveApiBase]);
+  /** The options behind each result on screen, so a case never stores an answer to other options. */
+  const solvedWith = useRef<Partial<Record<"load_flow" | "short_circuit", { data: StudyResults; options: StudyOptions }>>>({});
+
   const runStudy = useCallback(async (study: "load-flow" | "short-circuit", options?: Partial<StudyOptions>, gridOverride?: Grid, caseId?: string, caseName?: string | null) => {
     const run = beginRun();
     setBusy(true);
@@ -368,7 +390,6 @@ export function useController() {
     setActiveTab("Results");
     log("info", `${study === "load-flow" ? "Load flow" : "Short circuit"} started.`);
     try {
-      const base = await resolveApiBase();
       const runGrid = gridOverride ?? grid;
       const effective: StudyOptions = {
         fault: options?.fault ?? faultType,
@@ -378,24 +399,11 @@ export function useController() {
         contactPartingCycles: options?.contactPartingCycles ?? scContactPartingCycles,
         thermalTimeS: options?.thermalTimeS ?? scThermalTimeS,
       };
-      const body: Record<string, unknown> = { grid: runGrid, pack_id: runGrid.standards_pack?.id ?? FALLBACK_PACKS[0].id };
-      if (study === "load-flow") {
-        body.options = lfOptionsBody(effective);
-      } else {
-        body.fault = effective.fault;
-        body.case = effective.faultCase;
-        Object.assign(body, scOptionsBody(effective));
-      }
-      const response = await fetch(`${base}/studies/${study}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => null), `The solver answered HTTP ${response.status}`));
-      const result = await response.json() as StudyResults;
+      const result = await solveStudy(study, effective, runGrid);
       setSolverStatus("ready");
       if (!run.wanted()) return;
       setResult(result, runGrid);
+      solvedWith.current[study === "load-flow" ? "load_flow" : "short_circuit"] = { data: result, options: effective };
       if (caseId) {
         recordCaseResult(caseId, caseName ?? null, study === "load-flow" ? "load_flow" : "short_circuit", effective, runGrid, result);
       }
@@ -410,7 +418,7 @@ export function useController() {
     } finally {
       if (run.latest()) setBusy(false);
     }
-  }, [beginRun, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, recordCaseResult, resolveApiBase, scContactPartingCycles, scThermalTimeS, setMode, setResult]);
+  }, [beginRun, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, recordCaseResult, scContactPartingCycles, scThermalTimeS, setMode, setResult, solveStudy]);
 
   const refreshPacks = useCallback(async () => {
     try {
@@ -904,7 +912,7 @@ export function useController() {
 
   const downloadSld = useCallback(async (format: "svg" | "png") => {
     try {
-      const { svg, width, height } = buildSldSvg(grid, overlays.load_flow?.data);
+      const { svg, width, height } = buildSldSvg(grid, withResults(grid, overlays).results?.load_flow);
       if (format === "svg") {
         downloadTextFile("voltengine-sld.svg", svg, "image/svg+xml");
       } else {
@@ -924,7 +932,7 @@ export function useController() {
       const response = await fetch(`${base}/sld/export-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, theme, overlay, symbol_style: symbolStyle }),
+        body: JSON.stringify({ grid: withResults(grid, overlays), theme, overlay, symbol_style: symbolStyle }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadBlob(await response.blob(), "voltengine-sld.pdf");
@@ -941,18 +949,18 @@ export function useController() {
     try {
       const base = await resolveApiBase();
       const current = caseResults[currentCaseId ?? ""] ?? null;
-      const caseCtx = current ? {
+      // Name the case only while the network on screen is still the one it was solved for.
+      const caseCtx = current && current.networkKey === modelKey(grid) ? {
         case_id: current.caseId,
         case_name: current.caseName,
         study: current.study,
         options: current.options,
         run_time_ms: current.result.elapsed_ms ?? null,
-        stale_reason: current.staleReason,
       } : {};
       const response = await fetch(`${base}/report/compliance`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...caseCtx }),
+        body: JSON.stringify({ grid: withResults(grid, overlays), pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...caseCtx }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
@@ -965,7 +973,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase]);
+  }, [caseResults, currentCaseId, grid, log, overlays, resolveApiBase]);
 
   const exportReportPdf = useCallback(async () => {
     setBusy(true);
@@ -974,7 +982,7 @@ export function useController() {
       const response = await fetch(`${base}/report/compliance-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+        body: JSON.stringify({ grid: withResults(grid, overlays), pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
@@ -987,7 +995,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase]);
+  }, [grid, log, overlays, resolveApiBase]);
 
   const downloadDocx = useCallback(async () => {
     setBusy(true);
@@ -996,7 +1004,7 @@ export function useController() {
       const response = await fetch(`${base}/report/docx`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...(bomCurrency ? { currency: bomCurrency } : {}) }),
+        body: JSON.stringify({ grid: withResults(grid, overlays), pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...(bomCurrency ? { currency: bomCurrency } : {}) }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadBlob(await response.blob(), "voltengine-report.docx");
@@ -1006,7 +1014,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [bomCurrency, grid, log, resolveApiBase]);
+  }, [bomCurrency, grid, log, overlays, resolveApiBase]);
 
   const exportRaw = useCallback(async () => {
     setBusy(true);
@@ -1015,7 +1023,7 @@ export function useController() {
       const response = await fetch(`${base}/export/raw`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid }),
+        body: JSON.stringify({ grid: withResults(grid, overlays) }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadTextFile("voltengine.raw", await response.text(), "text/plain");
@@ -1025,7 +1033,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase]);
+  }, [grid, log, overlays, resolveApiBase]);
 
   const exportDxf = useCallback(async () => {
     setBusy(true);
@@ -1390,7 +1398,7 @@ export function useController() {
     }
     try {
       const base = await resolveApiBase();
-      const request = buildStudyRequest(action, grid, grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, {
+      const request = buildStudyRequest(action, withResults(grid, overlays), grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, {
         fault: faultType,
         faultCase: options?.faultCase ?? faultCase,
         targetBusId: resolvedTargetBusId(),
@@ -1927,6 +1935,13 @@ export function useController() {
 
   const loadBenchmark = async (name: string) => {
     try {
+      if (name === INDUSTRIAL_PLANT) {
+        const plant = (await import("../../../../examples/industrial_plant.volt.json")).default as unknown as Grid;
+        replaceGrid(await withLayout(plant), { filePath: null, fileName: "industrial_plant.volt.json" });
+        select(null);
+        log("success", "Industrial plant example loaded.");
+        return;
+      }
       const base = await resolveApiBase();
       const response = await fetch(`${base}/benchmarks/${name}`);
       if (!response.ok) throw new Error(`Benchmark request returned HTTP ${response.status}`);
@@ -1983,94 +1998,99 @@ export function useController() {
     void refreshCases();
   }, [refreshCases]);
 
+  /** Show a case: its network, its options, then its study. */
   const applyCase = useCallback(async (caseData: StudyCase, gridOverride?: Grid) => {
-    const options = (caseData.options ?? {}) as Record<string, unknown>;
-    if (caseData.study_type === "load_flow") {
-      setFaultType((options.fault as FaultType) ?? "3ph");
-      setFaultCase((options.faultCase as FaultCase) ?? "max");
-      setLfAlgorithm((options.algorithm as LoadFlowAlgorithm) ?? "nr");
-      setLfEnforceQlims(Boolean(options.enforceQlims));
-    } else if (caseData.study_type === "short_circuit") {
-      setFaultType((options.fault as FaultType) ?? "3ph");
-      setFaultCase((options.faultCase as FaultCase) ?? "max");
-      setScContactPartingCycles(Number(options.contactPartingCycles) || 3);
-      setScThermalTimeS(Number(options.thermalTimeS) || 1);
-    }
+    const options = (caseData.options ?? {}) as StudyOptions;
     let gridToLoad: Grid;
-    let filePath: string | null;
-    let fileName: string;
+    let filePath: string | null = null;
+    let fileName = caseData.name ?? caseData.id;
     if (caseData.scenario_id && voltProjectDir) {
       try {
-        const base = await resolveApiBase();
-        gridToLoad = await loadProjectScenario(base, voltProjectDir, caseData.scenario_id);
+        gridToLoad = await loadProjectScenario(await resolveApiBase(), voltProjectDir, caseData.scenario_id);
       } catch {
-        log("error", `Scenario ${caseData.scenario_id} missing — cannot open case.`);
+        log("error", `Scenario ${caseData.scenario_id} is missing, so the case cannot be opened.`);
         return;
       }
       filePath = `${voltProjectDir}/scenarios/${caseData.scenario_id}.volt.json`;
       fileName = `${caseData.scenario_id}.volt.json`;
     } else if (gridOverride) {
       gridToLoad = gridOverride;
-      filePath = null;
-      fileName = caseData.name ?? caseData.id;
     } else {
-      log("error", `Case ${caseData.id} has no grid to open.`);
+      log("error", `Case ${caseData.id} has no network to open.`);
       return;
     }
+    setFaultType(options.fault ?? "3ph");
+    setFaultCase(options.faultCase ?? "max");
+    setLfAlgorithm(options.algorithm ?? "nr");
+    setLfEnforceQlims(Boolean(options.enforceQlims));
+    setScContactPartingCycles(Number(options.contactPartingCycles) || 3);
+    setScThermalTimeS(Number(options.thermalTimeS) || 1);
+    if (options.targetBusId) setTargetBusId(options.targetBusId);
+    if (options.motorKva) setMotorKva(String(options.motorKva));
     replaceGrid(await withLayout(gridToLoad), { filePath, fileName });
     select(null);
     setCurrentCaseId(caseData.id);
-    const target = caseData.study_type === "short_circuit" ? "sc" : "lf";
-    setMode(target);
-    showPage(target);
-    void runStudy(target === "sc" ? "short-circuit" : "load-flow", caseData.options as unknown as StudyOptions, gridToLoad, caseData.id, caseData.name ?? null);
-    log("success", `Case ${caseData.name ?? caseData.id} opened.`);
-  }, [faultCase, faultType, lfAlgorithm, lfEnforceQlims, log, replaceGrid, resolveApiBase, runStudy, scContactPartingCycles, scThermalTimeS, select, setCurrentCaseId, setFaultCase, setFaultType, setLfAlgorithm, setLfEnforceQlims, setMode, setScContactPartingCycles, setScThermalTimeS, showPage, voltProjectDir, withLayout]);
+    const study = CASE_STUDIES[caseData.study_type ?? ""];
+    if (study) {
+      setMode(study === "short-circuit" ? "sc" : "lf");
+      showPage(study === "short-circuit" ? "sc" : "lf");
+      void runStudy(study, options, gridToLoad, caseData.id, caseData.name ?? null);
+    } else if (STUDY_ACTIONS.some((item) => item.id === caseData.study_type)) {
+      setStudyId(caseData.study_type as StudyActionId);
+      showDiagram();
+      setMode("all");
+    }
+    log("success", `Case ${caseData.name ?? caseData.id} opened.${study ? "" : " Press F5 to run its study."}`);
+  }, [log, replaceGrid, resolveApiBase, runStudy, select, setMode, showDiagram, showPage, voltProjectDir]);
 
   const saveCurrentCase = useCallback(async (name?: string) => {
     const caseName = (name || grid.name || grid.id || "case").trim();
-    const caseId = scenarioSlug(caseName) || String(Date.now());
-    const studyType = mode === "lf" ? "load_flow" : mode === "sc" ? "short_circuit" : String(studyId);
-    const options = studyType === "load_flow"
+    const studyType = mode === "all" ? String(studyId) : mode === "sc" ? "short_circuit" : "load_flow";
+    const taken = new Set([...cases.map((item) => item.id), ...(projectSummary?.scenarios ?? []).map((item) => item.id)]);
+    const slug = scenarioSlug(caseName);
+    let caseId = slug;
+    for (let n = 2; taken.has(caseId); n += 1) caseId = `${slug}-${n}`;
+    const options: StudyOptions = studyType === "load_flow"
       ? { fault: faultType, faultCase, algorithm: lfAlgorithm, enforceQlims: lfEnforceQlims }
       : studyType === "short_circuit"
         ? { fault: faultType, faultCase, contactPartingCycles: scContactPartingCycles, thermalTimeS: scThermalTimeS }
-        : {};
+        : { fault: faultType, faultCase, targetBusId: resolvedTargetBusId(), motorKva: Number(motorKva) || 100 };
+    // An unchanged scenario is shared; anything else is stored as a scenario of its own.
+    const openScenario = (projectSummary?.scenarios ?? []).find((item) => !dirty && currentFileName === `${item.id}.volt.json`)?.id;
     const caseData: StudyCase = {
       id: caseId,
       name: caseName,
-      scenario_id: caseId,
+      scenario_id: voltProjectDir ? openScenario ?? caseId : null,
       study_type: studyType,
-      options,
+      options: options as unknown as Record<string, unknown>,
       pack_id: grid.standards_pack?.id ?? undefined,
-      pack_version: "1.0.0",
+      pack_version: grid.standards_pack?.version ?? undefined,
     };
     try {
-      const base = await resolveApiBase();
       if (voltProjectDir) {
-        // Snapshot the current grid into its own scenario so the case never
-        // overwrites the active scenario.
-        await saveProjectScenario(base, voltProjectDir, caseId, grid, caseName);
-        await saveProjectCase(base, voltProjectDir, caseId, caseData, name);
+        const base = await resolveApiBase();
+        if (!openScenario) await saveProjectScenario(base, voltProjectDir, caseId, grid, caseName);
+        await saveProjectCase(base, voltProjectDir, caseId, caseData, caseName);
         await refreshCases();
-        // Keep the latest result with the case, keyed on network+study+options+pack.
-        if (results) {
-          setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, studyType, options as unknown as StudyOptions, grid.standards_pack?.id ?? null, grid.standards_pack?.version ?? "1.0.0", grid, results)));
-        }
-        log("success", `Study case "${caseName}" saved.`);
+        await refreshProjectSummary();
       } else {
         setSessionOnly(true);
         setSessionCaseGrids((prev) => ({ ...prev, [caseId]: grid }));
-        setCases((prev) => [...prev.filter((item) => item.id !== caseId), { ...caseData, scenario_missing: false }]);
-        if (results) {
-          setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, studyType, options as unknown as StudyOptions, grid.standards_pack?.id ?? null, grid.standards_pack?.version ?? "1.0.0", grid, results)));
-        }
-        log("info", `Study case "${caseName}" saved for this session.`);
+        setCases((prev) => [...prev, { ...caseData, scenario_missing: false }]);
       }
+      setCurrentCaseId(caseId);
+      // Keep the result on screen only when it answers exactly this network and these options.
+      const shown = studyType === "load_flow" || studyType === "short_circuit" ? overlays[studyType] : undefined;
+      const solved = studyType === "load_flow" || studyType === "short_circuit" ? solvedWith.current[studyType] : undefined;
+      if (shown && solved?.data === shown.data && shown.key === modelKey(grid)
+        && Object.entries(options).every(([key, value]) => (solved.options as Record<string, unknown>)[key] === value)) {
+        recordCaseResult(caseId, caseName, studyType, options, grid, shown.data);
+      }
+      log(voltProjectDir ? "success" : "info", `Study case "${caseName}" saved${voltProjectDir ? "" : " for this session"}.`);
     } catch (error) {
       log("error", `Could not save study case: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [cases, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, results, mode, projectSummary?.active_scenario, refreshCases, resolveApiBase, scenarioSlug, scContactPartingCycles, scThermalTimeS, setCaseResults, setCases, setSessionCaseGrids, setSessionOnly, studyId, voltProjectDir]);
+  }, [cases, currentFileName, dirty, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, mode, motorKva, overlays, projectSummary?.scenarios, recordCaseResult, refreshCases, refreshProjectSummary, resolveApiBase, resolvedTargetBusId, scContactPartingCycles, scThermalTimeS, studyId, voltProjectDir]);
 
   const openCase = useCallback(async (caseId: string) => {
     try {
@@ -2104,8 +2124,11 @@ export function useController() {
     if (!voltProjectDir) {
       const source = cases.find((item) => item.id === caseId);
       if (!source) { log("error", `Study case ${caseId} not found.`); return; }
-      const id = scenarioSlug(newName || `copy of ${source.name}`);
+      const slug = scenarioSlug(newName || `copy of ${source.name}`);
+      let id = slug;
+      for (let n = 2; cases.some((item) => item.id === id); n += 1) id = `${slug}-${n}`;
       setSessionOnly(true);
+      setSessionCaseGrids((prev) => ({ ...prev, [id]: prev[caseId] }));
       setCases((prev) => [...prev, { ...source, id, name: newName || source.name }]);
       log("info", `Study case "${source.name}" copied for this session.`);
       return;
@@ -2113,7 +2136,9 @@ export function useController() {
     setCasesBusy(true);
     try {
       const base = await resolveApiBase();
-      const id = scenarioSlug(newName || `copy-of-${caseId}`);
+      const slug = scenarioSlug(newName || `copy-of-${caseId}`);
+      let id = slug;
+      for (let n = 2; cases.some((item) => item.id === id); n += 1) id = `${slug}-${n}`;
       await copyProjectCase(base, voltProjectDir, caseId, id, newName);
       await refreshCases();
       log("success", `Study case "${caseId}" copied.`);
@@ -2163,70 +2188,63 @@ export function useController() {
     }
   }, [log, refreshCases, resolveApiBase, setCases, setCasesBusy, setSessionCaseGrids, voltProjectDir]);
 
-  /** Look up the stored result for a case, and whether it is fresh for the current model. */
+  /** The stored result for a case, and whether it still answers the case's network. */
   const caseResultFor = useCallback((caseId: string): { result: CaseResult | null; fresh: boolean; reason: string | null } => {
     const stored = caseResults[caseId] ?? null;
-    if (!stored) return { result: null, fresh: false, reason: "no result for this case yet" };
-    const study = stored.study === "short_circuit" ? "short-circuit" : "load-flow";
-    const packVersion = stored.packVersion ?? "1.0.0";
-    const freshness = caseResultFreshness(stored, grid, study, stored.options, stored.packId, packVersion);
-    return { result: stored, fresh: freshness.fresh, reason: freshness.reason ?? null };
-  }, [caseResults, grid]);
+    if (!stored) return { result: null, fresh: false, reason: "not run yet" };
+    const scenario = cases.find((item) => item.id === caseId)?.scenario_id;
+    const onScreen = caseId === currentCaseId || (!!scenario && currentFileName === `${scenario}.volt.json`);
+    if (!onScreen) return { result: stored, fresh: true, reason: null };
+    return { result: stored, ...caseResultFreshness(stored, grid, stored.study, stored.options, grid.standards_pack?.id ?? null, grid.standards_pack?.version ?? "1.0.0") };
+  }, [caseResults, cases, currentCaseId, currentFileName, grid]);
 
-  /** Run one saved case in the background (on-screen grid is unchanged) and record its result. */
+  /** Run one saved case without touching the drawing, its results or the user's options. */
   const runCase = useCallback(async (caseId: string): Promise<boolean> => {
-    setRunAllProgress((p) => ({ ...p, current: caseId, error: null }));
+    const entry = cases.find((item) => item.id === caseId);
+    setRunAllProgress((p) => ({ ...p, current: entry?.name ?? caseId }));
     try {
-      let caseData: StudyCase;
-      let gridToRun: Grid;
+      if (!entry) throw new Error("the case was not found.");
+      let caseData = entry as unknown as StudyCase;
+      let gridToRun: Grid | undefined = sessionCaseGrids[caseId];
       if (voltProjectDir) {
         const base = await resolveApiBase();
         caseData = await loadProjectCase(base, voltProjectDir, caseId);
-        if (!caseData.scenario_id) throw new Error(`Case ${caseId} has no scenario to run.`);
+        if (!caseData.scenario_id) throw new Error("the case has no scenario.");
         gridToRun = await loadProjectScenario(base, voltProjectDir, caseData.scenario_id);
-      } else {
-        const entry = cases.find((item) => item.id === caseId);
-        if (!entry) throw new Error(`Study case ${caseId} not found.`);
-        caseData = entry as unknown as StudyCase;
-        gridToRun = sessionCaseGrids[caseId];
-        if (!gridToRun) throw new Error(`Case ${caseId} has no grid to run.`);
       }
-      const study = caseData.study_type === "short_circuit" ? "short-circuit" : "load-flow";
+      if (!gridToRun) throw new Error("the case has no network.");
+      const study = CASE_STUDIES[caseData.study_type ?? ""];
+      if (!study) throw new Error("only load flow and short circuit run from here. Open the case to run its study.");
       const options = (caseData.options ?? {}) as StudyOptions;
-      setFaultType((options.fault as FaultType) ?? "3ph");
-      setFaultCase((options.faultCase as FaultCase) ?? "max");
-      if (study === "load-flow") {
-        setLfAlgorithm((options.algorithm as LoadFlowAlgorithm) ?? "nr");
-        setLfEnforceQlims(Boolean(options.enforceQlims));
-      } else {
-        setScContactPartingCycles(Number(options.contactPartingCycles) || 3);
-        setScThermalTimeS(Number(options.thermalTimeS) || 1);
-      }
-      await runStudy(study, options, gridToRun, caseId, caseData.name ?? null);
-      setRunAllProgress((p) => ({ ...p, error: null }));
+      const result = await solveStudy(study, { ...options, fault: options.fault ?? "3ph", faultCase: options.faultCase ?? "max" }, gridToRun);
+      recordCaseResult(caseId, caseData.name ?? null, caseData.study_type ?? "", options, gridToRun, result);
+      if (!result.converged) throw new Error(result.messages?.join(" ") || "the study did not converge.");
       return true;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      setRunAllProgress((p) => ({ ...p, error: reason }));
-      log("error", `Case ${caseId} failed: ${reason}`);
+      setRunAllProgress((p) => ({ ...p, error: `${entry?.name ?? caseId}: ${reason}` }));
+      log("error", `Case ${entry?.name ?? caseId} failed: ${reason}`);
       return false;
     }
-  }, [cases, faultCase, faultType, lfAlgorithm, lfEnforceQlims, log, resolveApiBase, runStudy, scContactPartingCycles, scThermalTimeS, sessionCaseGrids, setFaultCase, setFaultType, setLfAlgorithm, setLfEnforceQlims, setScContactPartingCycles, setScThermalTimeS, voltProjectDir]);
+  }, [cases, log, recordCaseResult, resolveApiBase, sessionCaseGrids, solveStudy, voltProjectDir]);
 
-  /** Run the selected cases in turn, with progress. One failure does not stop the rest. */
+  const stopCases = useRef(false);
+  const cancelCases = useCallback(() => { stopCases.current = true; }, []);
+  /** Run the cases in turn, with progress. One failure does not stop the rest. */
   const runAllCases = useCallback(async (caseIds: string[]): Promise<{ ok: string[]; failed: string[] }> => {
     const ok: string[] = [];
     const failed: string[] = [];
+    stopCases.current = false;
     setRunAllProgress({ done: 0, total: caseIds.length, current: null, error: null });
     for (const caseId of caseIds) {
-      const succeeded = await runCase(caseId);
+      if (stopCases.current) break;
+      (await runCase(caseId) ? ok : failed).push(caseId);
       setRunAllProgress((p) => ({ ...p, done: p.done + 1 }));
-      if (succeeded) ok.push(caseId);
-      else failed.push(caseId);
     }
-    setRunAllProgress((p) => ({ ...p, current: null }));
+    setRunAllProgress((p) => ({ ...p, total: 0, current: null }));
+    log(failed.length ? "error" : "success", `${ok.length} of ${caseIds.length} cases solved${stopCases.current ? ", then stopped" : ""}.`);
     return { ok, failed };
-  }, [runCase]);
+  }, [log, runCase]);
 
   /** Compare two case results: voltages, loadings, fault currents, plus new/cleared violations. */
   const compareCaseResults = useCallback((caseIdA: string, caseIdB: string): { result: ReturnType<typeof compareCases> | null; error: string | null } => {
@@ -2507,6 +2525,7 @@ export function useController() {
     runAllProgress,
     runCase,
     runAllCases,
+    cancelCases,
     compareCaseResults,
     caseResultFor,
     currentCaseResult,

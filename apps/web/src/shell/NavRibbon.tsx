@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useApp, type NavId } from "../app/controller";
+import { INDUSTRIAL_PLANT, useApp, type NavId } from "../app/controller";
 import { benchmarks } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import type { ElementKind } from "../model/flow";
@@ -122,7 +122,7 @@ function Ribbon() {
       <Group label="Costing"><Tool icon="sheet" label="BOM" onClick={() => showPage("bom")} /><Tool icon="folder" label="All Outputs" onClick={() => setDrawer("outputs")} /></Group>
       {help}
     </>;
-    case "benchmarks": return <><Group label="Example networks">{benchmarks.map((name) => <Tool key={name} icon="tidy" label={name.replace("ieee", "IEEE ")} onClick={() => void app.loadBenchmark(name)} />)}</Group>{help}</>;
+    case "benchmarks": return <><Group label="Example networks"><Tool icon="tidy" label="Industrial plant" onClick={() => void app.loadBenchmark(INDUSTRIAL_PLANT)} />{benchmarks.map((name) => <Tool key={name} icon="tidy" label={name.replace("ieee", "IEEE ")} onClick={() => void app.loadBenchmark(name)} />)}</Group>{help}</>;
   }
 }
 
@@ -154,18 +154,18 @@ function FaultSettings({ type = true }: { type?: boolean }) {
     <Group label="Fault level"><Segments label="Fault level" value={faultCase} options={LEVELS} onPick={pickLevel} /></Group>
   </>;
 }
-function ShortCircuitOptionsSettings() {
+function ShortCircuitOptionsSettings({ ansi }: { ansi: boolean }) {
   const app = useApp();
   const { scContactPartingCycles, setScContactPartingCycles, scThermalTimeS, setScThermalTimeS } = app;
   const diffs: string[] = [];
   if (scContactPartingCycles !== 3) diffs.push("contact parting");
   if (scThermalTimeS !== 1) diffs.push("thermal time");
   return <>
-    <Group label="Contact parting time (cycles)">
-      <input type="number" value={scContactPartingCycles} onChange={(e) => setScContactPartingCycles(Number(e.target.value) || 3)} />
-    </Group>
+    {ansi && <Group label="Contact parting time (cycles)">
+      <input type="number" key={`c${scContactPartingCycles}`} min="0" step="any" defaultValue={scContactPartingCycles} onBlur={(e) => { const next = Number(e.target.value); if (e.target.value !== "" && next > 0) setScContactPartingCycles(next); else e.target.value = String(scContactPartingCycles); }} />
+    </Group>}
     <Group label="Thermal time (s)">
-      <input type="number" value={scThermalTimeS} onChange={(e) => setScThermalTimeS(Number(e.target.value) || 1)} />
+      <input type="number" key={`t${scThermalTimeS}`} min="0" step="any" defaultValue={scThermalTimeS} onBlur={(e) => { const next = Number(e.target.value); if (e.target.value !== "" && next > 0) setScThermalTimeS(next); else e.target.value = String(scThermalTimeS); }} />
     </Group>
     {diffs.length > 0 && <Group label="Differ from default"><small>{diffs.join(", ")}</small></Group>}
   </>;
@@ -201,7 +201,7 @@ function StudySettings() {
     const ansi = isAnsiPack(activePack?.id ?? app.packId);
     return <>
       <FaultSettings />
-      {ansi && <ShortCircuitOptionsSettings />}
+      <ShortCircuitOptionsSettings ansi={ansi} />
     </>;
   }
   if (mode === "tcc" && coordinationPairs.length > 0) return <Group label="Coordination"><Tool icon="tidy" label="Find Settings" disabled={busy || tccBusy || !Object.keys(tccCurrents.amps).length} title="Raise upstream time dials until every pair keeps its margin" onClick={findSettings} /></Group>;

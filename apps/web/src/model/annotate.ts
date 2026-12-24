@@ -102,8 +102,12 @@ export function annotate(grid: Grid, overlays: Overlays, mode: Mode, faultBus: s
   }
   for (const item of grid.transformers3w ?? []) {
     const rating = power(item.sn_hv_mva, "VA");
+    const wound = lf?.transformers3w?.[item.id];
     if (!live(item)) { put(item.id, "Out of service"); continue; }
-    branch(item.id, `${rating.value} ${rating.unit}, ${+item.vn_hv_kv.toFixed(2)}/${+item.vn_mv_kv.toFixed(2)}/${+item.vn_lv_kv.toFixed(2)} kV`, `${rating.value} ${rating.unit}`, lf?.transformers?.[item.id]);
+    branch(item.id, `${rating.value} ${rating.unit}, ${+item.vn_hv_kv.toFixed(2)}/${+item.vn_mv_kv.toFixed(2)}/${+item.vn_lv_kv.toFixed(2)} kV`, `${rating.value} ${rating.unit}`, wound && { loading_percent: wound.loading_percent, p_from_mw: wound.p_hv_mw });
+    if (wound) for (const [side, p] of [["hv", wound.p_hv_mw], ["mv", -wound.p_mv_mw], ["lv", -wound.p_lv_mw]] as const) {
+      if (Math.abs(p) > 1e-6) flow.set(`connection-${item.id}-${side}`, side === "hv" ? (p > 0 ? "ahead" : "back") : p > 0 ? "back" : "ahead");
+    }
   }
   for (const item of grid.lines ?? []) {
     if (!live(item)) { put(item.id, "Out of service"); continue; }

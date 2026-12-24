@@ -41,13 +41,15 @@ describe("colour buckets", () => {
   it("buckets voltage deviation", () => {
     expect(deviationLevel(1.02)).toBe("low");
     expect(deviationLevel(1.07)).toBe("mid");
+    expect(deviationLevel(0.92)).toBe("high");
     expect(deviationLevel(0.85)).toBe("high");
     expect(deviationLevel(undefined)).toBeNull();
   });
 
   it("buckets voltage level", () => {
     expect(voltageLevel(220)).toBe("high");
-    expect(voltageLevel(11)).toBe("low");
+    expect(voltageLevel(11)).toBe("mid");
+    expect(voltageLevel(0.4)).toBe("low");
     expect(voltageLevel(undefined)).toBeNull();
   });
 });
@@ -60,7 +62,7 @@ describe("element colours", () => {
   it("colours by voltage level", () => {
     const colours = elementColours("voltage", grid, results);
     expect(colours.get("b1")).toBe("high");
-    expect(colours.get("b2")).toBe("low");
+    expect(colours.get("b2")).toBe("mid");
     expect(colours.get("l1")).toBe("high");
   });
 

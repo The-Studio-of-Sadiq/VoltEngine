@@ -396,9 +396,24 @@ def compliance_report(payload: dict) -> Response:
         raise HTTPException(status_code=400, detail={"errors": errors})
 
     pack = _resolve_pack_for_bom(payload, grid)
+    # Compliance is judged on the maximum three-phase fault; other solved cases
+    # are printed only when the report is for a named study case.
+    fault = grid.results.get("short_circuit")
+    if fault is not None and not payload.get("case_id") and (fault.case != "max" or fault.fault != "3ph"):
+        fault = None
 
     try:
-        html = render_compliance_report(grid, pack)
+        html = render_compliance_report(
+            grid,
+            pack,
+            load_flow_result=grid.results.get("load_flow"),
+            short_circuit_result=fault,
+            case_id=payload.get("case_id"),
+            case_name=payload.get("case_name"),
+            study=payload.get("study"),
+            options=payload.get("options"),
+            run_time_ms=payload.get("run_time_ms"),
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:

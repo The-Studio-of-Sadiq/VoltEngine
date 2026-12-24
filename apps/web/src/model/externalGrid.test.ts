@@ -51,8 +51,20 @@ describe("external grid checks", () => {
     expect(checkExternalGrid(makeGrid({ bus: "missing" }), buses).errors.bus).toBe("Bus does not exist.");
   });
 
+  it("warns when short-circuit power or R/X is missing", () => {
+    const { warnings } = checkExternalGrid(
+      makeGrid({ s_sc_max_mva: null, s_sc_min_mva: null, rx_max: null, rx_min: null }),
+      buses,
+    );
+    expect(warnings.some((w) => w.includes("Maximum short-circuit power is missing"))).toBe(true);
+    expect(warnings.some((w) => w.includes("Minimum short-circuit power is missing"))).toBe(true);
+    expect(warnings.some((w) => w.includes("R/X at maximum is missing"))).toBe(true);
+    expect(warnings.some((w) => w.includes("R/X at minimum is missing"))).toBe(true);
+  });
+
   it("reads fallbacks", () => {
     expect(readExternalGridField({ vm_pu: null }, EXTERNAL_GRID_FIELDS.find((d) => d.key === "vm_pu")!)).toBe(1);
+    expect(readExternalGridField({ va_degree: null }, EXTERNAL_GRID_FIELDS.find((d) => d.key === "va_degree")!)).toBe(0);
     expect(readExternalGridField({ in_service: null }, EXTERNAL_GRID_FIELDS.find((d) => d.key === "in_service")!)).toBe(true);
   });
 });
@@ -67,10 +79,10 @@ describe("external grid fault currents", () => {
     expect(currents.minBaseOhm).toBeCloseTo((11 * 11) / 150, 6);
   });
 
-  it("uses the maximum when the minimum is empty", () => {
+  it("leaves minimum current and base impedance null when the minimum fault level is empty", () => {
     const currents = externalGridFaultCurrents(makeGrid({ s_sc_min_mva: null }), buses);
-    expect(currents.minKa).not.toBeNull();
     expect(currents.maxKa).not.toBeNull();
-    expect(currents.minKa!).toBeCloseTo(currents.maxKa!, 10);
+    expect(currents.minKa).toBeNull();
+    expect(currents.minBaseOhm).toBeNull();
   });
 });

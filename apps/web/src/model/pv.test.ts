@@ -33,8 +33,10 @@ describe("PV checks", () => {
     expect(checkPv(makePv({ bus: "missing" }), buses).errors.bus).toBe("Bus does not exist.");
   });
 
-  it("rejects zero active power", () => {
-    expect(checkPv(makePv({ p_mw: 0 }), buses).errors.p_mw).toBeDefined();
+  it("accepts zero active power and optional sn_mva, and rejects negative active power", () => {
+    expect(checkPv(makePv({ p_mw: 0 }), buses).errors).toEqual({});
+    expect(checkPv(makePv({ sn_mva: null }), buses).errors).toEqual({});
+    expect(checkPv(makePv({ p_mw: -0.01 }), buses).errors.p_mw).toBeDefined();
   });
 
   it("warns when active power is above the rating", () => {
@@ -66,9 +68,20 @@ describe("PV calculations", () => {
     expect(high).toBeGreaterThan(low);
   });
 
+  it("applies scaling to P, Q, S but not to the fault contribution", () => {
+    const unscaled = pvCalculated(makePv({ p_mw: 0.12, q_mvar: 0.05, scaling: 1 }), buses);
+    const scaled = pvCalculated(makePv({ p_mw: 0.12, q_mvar: 0.05, scaling: 0.5 }), buses);
+    expect(scaled.pMw).toBeCloseTo(0.06, 12);
+    expect(scaled.qMvar).toBeCloseTo(0.025, 12);
+    expect(scaled.sMva).toBeCloseTo(Math.hypot(0.06, 0.025), 12);
+    expect(scaled.baseIkA).toBeCloseTo(unscaled.baseIkA!, 12);
+    expect(scaled.faultIkA).toBeCloseTo(unscaled.faultIkA!, 12);
+  });
+
   it("reads fallbacks", () => {
     expect(readPvField({ k_sc: null }, PV_FIELDS.find((def) => def.key === "k_sc")!)).toBe(1.2);
     expect(readPvField({ scaling: null }, PV_FIELDS.find((def) => def.key === "scaling")!)).toBe(1);
+    expect(readPvField({ q_mvar: null }, PV_FIELDS.find((def) => def.key === "q_mvar")!)).toBe(0);
   });
 });
 

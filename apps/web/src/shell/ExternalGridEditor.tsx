@@ -52,14 +52,17 @@ export function ExternalGridEditor({ item }: { item: ExternalGrid }) {
           </p>
         ))}
         <p className="tr-note">
-          The maximum case uses the maximum short-circuit power and R/X; the minimum case uses the minimum
-          values. If the minimum is empty, it uses the maximum.
+          The maximum case uses the maximum short-circuit power and R/X; the minimum case requires the minimum
+          short-circuit power and R/X (they are not defaulted from the maximum).
         </p>
         <p className="tr-note">
           X0/X1 and R0/X0 are used for single-phase-to-earth faults; they do not change the three-phase fault
           current shown here.
         </p>
-        <p className="tr-note">If R/X is empty, the engine uses 0.1 for the source impedance.</p>
+        <p className="tr-note">
+          IEC short-circuit studies require R/X (it is not defaulted); ANSI short-circuit studies use X/R = 80 if R/X
+          is empty.
+        </p>
       </>
     );
   };

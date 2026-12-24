@@ -9,7 +9,7 @@ import {
   parseValue,
   previewRows,
 } from "./draft";
-import { LINE_FIELDS, TRANSFORMER_FIELDS, type FieldDef } from "./fields";
+import { BUS_FIELDS, LINE_FIELDS, LOAD_FIELDS, SWITCH_FIELDS, TRANSFORMER_FIELDS, type FieldDef } from "./fields";
 import { readTransformerField } from "./transformer";
 import type { Line, Transformer2W } from "./voltgrid";
 
@@ -41,6 +41,19 @@ describe("parseValue", () => {
     expect(parseValue(numDef, "abc")).toBe("abc");
     expect(parseValue(flagDef, true)).toBe(true);
     expect(parseValue(flagDef, false)).toBe(false);
+  });
+
+  it("returns null for empty optional choice/text fields and preserves empty string for non-optional text", () => {
+    const instrumentDef = SWITCH_FIELDS.find((d) => d.key === "instrument")!;
+    const zoneDef = BUS_FIELDS.find((d) => d.key === "zone")!;
+    const nameDef = LOAD_FIELDS.find((d) => d.key === "name")!;
+
+    expect(parseValue(instrumentDef, "")).toBeNull();
+    expect(parseValue(instrumentDef, "CT")).toBe("CT");
+    expect(parseValue(zoneDef, "")).toBeNull();
+    expect(parseValue(zoneDef, "   ")).toBeNull();
+    expect(parseValue(zoneDef, "Zone A")).toBe("Zone A");
+    expect(parseValue(nameDef, "")).toBe("");
   });
 });
 

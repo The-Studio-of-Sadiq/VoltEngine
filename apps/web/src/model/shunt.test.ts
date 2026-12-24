@@ -45,11 +45,16 @@ describe("shunt calculations", () => {
     expect(shuntCalculated(makeShunt({ q_mvar: 0 }), buses).direction).toBe("none");
   });
 
-  it("calculates reactive current at the busbar voltage", () => {
+  it("calculates reactive current at the busbar voltage and keeps busVnKv distinct from shunt vn_kv", () => {
     const calc = shuntCalculated(makeShunt({ q_mvar: -0.5, vn_kv: null }), buses);
+    expect(calc.busVnKv).toBe(0.4);
     expect(calc.vnKv).toBe(0.4);
     expect(calc.reactiveCurrentA).toBeCloseTo((0.5 * 1000) / (Math.sqrt(3) * 0.4), 6);
     expect(calc.pMw).toBe(0);
+
+    const mismatched = shuntCalculated(makeShunt({ q_mvar: -0.5, vn_kv: 0.415 }), buses);
+    expect(mismatched.busVnKv).toBe(0.4);
+    expect(mismatched.vnKv).toBe(0.415);
   });
 
   it("reads fallbacks", () => {

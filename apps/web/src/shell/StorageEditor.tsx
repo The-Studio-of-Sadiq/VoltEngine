@@ -60,8 +60,8 @@ export function StorageEditor({ item }: { item: Storage }) {
           are the energy capacity divided by the absolute present power.
         </p>
         <p className="tr-note">
-          The state of charge is used for the energy at state of charge; the solver studies use the present power and
-          rating.
+          Load flow uses the present power; DER/BESS dispatch uses energy capacity and state of charge; short-circuit
+          studies use the rating.
         </p>
       </>
     );

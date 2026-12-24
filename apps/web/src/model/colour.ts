@@ -7,24 +7,24 @@ export type ColourLevel = "low" | "mid" | "high" | null;
 
 export function loadLevel(loading: number | null | undefined): ColourLevel {
   if (loading == null || !Number.isFinite(loading)) return null;
-  if (loading > 100) return "high";
-  if (loading > 70) return "mid";
+  if (loading >= 100) return "high";
+  if (loading >= 80) return "mid";
   return "low";
 }
 
 export function deviationLevel(vm_pu: number | null | undefined): ColourLevel {
   if (vm_pu == null || !Number.isFinite(vm_pu)) return null;
   const deviation = Math.abs(vm_pu - 1);
-  if (deviation > 0.1) return "high";
-  if (deviation > 0.05) return "mid";
+  if (deviation > 0.07 + 1e-9) return "high";
+  if (deviation > 0.05 + 1e-9) return "mid";
   return "low";
 }
 
-/** Voltage level bucket: >= 220 kV high, >= 33 kV mid, else low. */
+/** Voltage level bucket: 33 kV and above high, 1 kV and above mid, else low. */
 export function voltageLevel(vn_kv: number | null | undefined): ColourLevel {
   if (vn_kv == null || !Number.isFinite(vn_kv)) return null;
-  if (vn_kv >= 220) return "high";
-  if (vn_kv >= 33) return "mid";
+  if (vn_kv >= 33) return "high";
+  if (vn_kv >= 1) return "mid";
   return "low";
 }
 

@@ -135,27 +135,32 @@ function initialWorkspace(): WorkspaceUI {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<WorkspaceUI>;
       return {
-        panelLeftWidth: clamped(parsed.panelLeftWidth, 180, 520, 260),
-        panelRightWidth: clamped(parsed.panelRightWidth, 200, 520, 300),
-        dockHeight: clamped(parsed.dockHeight, 120, 500, 204),
+        panelLeftWidth: panelSize("left", parsed.panelLeftWidth),
+        panelRightWidth: panelSize("right", parsed.panelRightWidth),
+        dockHeight: panelSize("dock", parsed.dockHeight),
         ribbonCompact: parsed.ribbonCompact ?? false,
         collapsed: { left: !!parsed.collapsed?.left, right: !!parsed.collapsed?.right, dock: !!parsed.collapsed?.dock },
         labelMode: (parsed.labelMode ?? "auto") as LabelMode,
         colorMode: (parsed.colorMode ?? "none") as ColorMode,
-        labelSets: parsed.labelSets ? [...DEFAULT_LABEL_SETS, ...parsed.labelSets] : [...DEFAULT_LABEL_SETS],
+        // Saved lists hold the built-in sets too: keep one of each.
+        labelSets: [...DEFAULT_LABEL_SETS, ...(parsed.labelSets ?? []).filter((item) => !DEFAULT_LABEL_SETS.some((known) => known.id === item.id))],
       };
     }
   } catch {
     // storage unavailable: workspace applies for this session only
   }
   return {
-    panelLeftWidth: 260, panelRightWidth: 300, dockHeight: 204,
+    panelLeftWidth: PANEL_LIMITS.left[2], panelRightWidth: PANEL_LIMITS.right[2], dockHeight: PANEL_LIMITS.dock[2],
     ribbonCompact: false, collapsed: { left: false, right: false, dock: false },
     labelMode: "auto", colorMode: "none", labelSets: [...DEFAULT_LABEL_SETS],
   };
 }
 
-function clamped(value: unknown, min: number, max: number, fallback: number): number {
+/** Smallest, largest and default size of each panel, in pixels. */
+export const PANEL_LIMITS: Record<PanelId, [number, number, number]> = { left: [180, 520, 260], right: [200, 520, 300], dock: [120, 500, 204] };
+
+export function panelSize(panel: PanelId, value: unknown): number {
+  const [min, max, fallback] = PANEL_LIMITS[panel];
   const n = typeof value === "number" && Number.isFinite(value) ? value : fallback;
   return Math.min(Math.max(n, min), max);
 }
@@ -248,7 +253,7 @@ export const useEditor = create<EditorState>((set) => ({
   workspace: initialWorkspace(),
   setPanelSize: (panel, size) =>
     set((state) => {
-      const next = { ...state.workspace, [panel === "left" ? "panelLeftWidth" : panel === "right" ? "panelRightWidth" : "dockHeight"]: size };
+      const next = { ...state.workspace, [panel === "left" ? "panelLeftWidth" : panel === "right" ? "panelRightWidth" : "dockHeight"]: panelSize(panel, size) };
       try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
       return { workspace: next };
     }),
@@ -258,11 +263,15 @@ export const useEditor = create<EditorState>((set) => ({
       try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
       return { workspace: next };
     }),
-  resetPanelSizes: () => {
-    const fresh = initialWorkspace();
-    try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(fresh)); } catch { /* session only */ }
-    set({ workspace: fresh });
-  },
+  resetPanelSizes: () =>
+    set((state) => {
+      const next = {
+        ...state.workspace, panelLeftWidth: PANEL_LIMITS.left[2], panelRightWidth: PANEL_LIMITS.right[2], dockHeight: PANEL_LIMITS.dock[2],
+        collapsed: { left: false, right: false, dock: false },
+      };
+      try { window.localStorage.setItem(WORKSPACE_KEY, JSON.stringify(next)); } catch { /* session only */ }
+      return { workspace: next };
+    }),
   setRibbonCompact: (compact) =>
     set((state) => {
       const next = { ...state.workspace, ribbonCompact: compact };

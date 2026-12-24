@@ -78,11 +78,13 @@ export function checkLoad(
     PHASE_KEYS.p.some((key) => readNumber(item, key) != null) ||
     PHASE_KEYS.q.some((key) => readNumber(item, key) != null);
   if (hasPhases) {
-    if (totalP != null && phaseP != null && !tolerance(totalP, phaseP)) {
-      errors.p_mw ??= `Phase active powers sum to ${formatPower(phaseP)} MW, but the total is ${formatPower(totalP)} MW.`;
+    const pSum = phaseP ?? 0;
+    const qSum = phaseQ ?? 0;
+    if (totalP != null && !tolerance(totalP, pSum)) {
+      errors.p_mw ??= `Phase active powers sum to ${formatPower(pSum)} MW, but the total is ${formatPower(totalP)} MW.`;
     }
-    if (totalQ != null && phaseQ != null && !tolerance(totalQ, phaseQ)) {
-      errors.q_mvar ??= `Phase reactive powers sum to ${formatPower(phaseQ)} Mvar, but the total is ${formatPower(totalQ)} Mvar.`;
+    if (totalQ != null && !tolerance(totalQ, qSum)) {
+      errors.q_mvar ??= `Phase reactive powers sum to ${formatPower(qSum)} Mvar, but the total is ${formatPower(totalQ)} Mvar.`;
     }
   }
 
@@ -110,28 +112,88 @@ export function loadCalculated(
   const busId = readLoadField(item, FIELD_BY_KEY.get("bus")!);
   const vn = buses.find((candidate) => candidate.id === busId)?.vn_kv ?? null;
   const scaling = readNumber(item, "scaling") ?? 1;
-  const totalP = readNumber(item, "p_mw") ?? sumPhases(item, "p");
-  const totalQ = readNumber(item, "q_mvar") ?? sumPhases(item, "q");
+  const phaseP = sumPhases(item, "p");
+  const phaseQ = sumPhases(item, "q");
+  const phasePValues = PHASE_KEYS.p.map((key) => readNumber(item, key));
+  const phaseQValues = PHASE_KEYS.q.map((key) => readNumber(item, key));
+  const hasPhases =
+    phasePValues.some((value) => value != null) ||
+    phaseQValues.some((value) => value != null);
+  const totalP = readNumber(item, "p_mw") ?? (hasPhases ? (phaseP ?? 0) : null);
+  const totalQ = readNumber(item, "q_mvar") ?? (hasPhases ? (phaseQ ?? 0) : null);
   const pMw = totalP != null ? totalP * scaling : null;
   const qMvar = totalQ != null ? totalQ * scaling : null;
   const sMva = pMw != null && qMvar != null ? Math.hypot(pMw, qMvar) : null;
   const pf = sMva != null && sMva > 0 ? pMw! / sMva : null;
   const phases = readText(item, "phases") ?? "abc";
-  const divisor = phases === "abc" ? Math.sqrt(3) : phases === "a" || phases === "b" || phases === "c" ? 1 : Math.sqrt(2);
-  const currentA = sMva != null && vn != null && vn > 0 ? (sMva * 1000) / (divisor * vn) : null;
-  const phaseP = sumPhases(item, "p");
-  const phaseQ = sumPhases(item, "q");
-  const hasPhases =
-    PHASE_KEYS.p.some((key) => readNumber(item, key) != null) ||
-    PHASE_KEYS.q.some((key) => readNumber(item, key) != null);
-  const phasePValues = PHASE_KEYS.p.map((key) => readNumber(item, key));
-  const phaseQValues = PHASE_KEYS.q.map((key) => readNumber(item, key));
+  const connection = readText(item, "connection") ?? "wye";
+  const phaseList = (["a", "b", "c"] as const).filter((phase) => phases.includes(phase));
+
+  let currentA: number | null = null;
+  if (vn != null && vn > 0) {
+    let ps: [number, number, number] | null = null;
+    let qs: [number, number, number] | null = null;
+    if (hasPhases) {
+      ps = [
+        (phasePValues[0] ?? 0) * scaling,
+        (phasePValues[1] ?? 0) * scaling,
+        (phasePValues[2] ?? 0) * scaling,
+      ];
+      qs = [
+        (phaseQValues[0] ?? 0) * scaling,
+        (phaseQValues[1] ?? 0) * scaling,
+        (phaseQValues[2] ?? 0) * scaling,
+      ];
+    } else if (pMw != null && qMvar != null && phaseList.length > 0) {
+      const count = phaseList.length;
+      ps = [
+        phaseList.includes("a") ? pMw / count : 0,
+        phaseList.includes("b") ? pMw / count : 0,
+        phaseList.includes("c") ? pMw / count : 0,
+      ];
+      qs = [
+        phaseList.includes("a") ? qMvar / count : 0,
+        phaseList.includes("b") ? qMvar / count : 0,
+        phaseList.includes("c") ? qMvar / count : 0,
+      ];
+    }
+    if (ps && qs) {
+      if (connection === "delta") {
+        // Matches solvers/unbalanced_lf.py: pandapower delta a/b/c are ab/bc/ca branches across line-to-line vn.
+        const angles = [Math.PI / 6, -Math.PI / 2, (5 * Math.PI) / 6];
+        const brRe = [0, 0, 0];
+        const brIm = [0, 0, 0];
+        for (let i = 0; i < 3; i += 1) {
+          const ux = Math.cos(angles[i]);
+          const uy = Math.sin(angles[i]);
+          const p = ps[i];
+          const q = qs[i];
+          brRe[i] = ((p * ux + q * uy) * 1000) / vn;
+          brIm[i] = ((p * uy - q * ux) * 1000) / vn;
+        }
+        const iA = Math.hypot(brRe[0] - brRe[2], brIm[0] - brIm[2]);
+        const iB = Math.hypot(brRe[1] - brRe[0], brIm[1] - brIm[0]);
+        const iC = Math.hypot(brRe[2] - brRe[1], brIm[2] - brIm[1]);
+        currentA = Math.max(iA, iB, iC);
+      } else {
+        const vLn = vn / Math.sqrt(3);
+        currentA = Math.max(
+          (Math.hypot(ps[0], qs[0]) * 1000) / vLn,
+          (Math.hypot(ps[1], qs[1]) * 1000) / vLn,
+          (Math.hypot(ps[2], qs[2]) * 1000) / vLn,
+        );
+      }
+    }
+  }
+
+  const pSum = hasPhases ? (phaseP ?? 0) : null;
+  const qSum = hasPhases ? (phaseQ ?? 0) : null;
   const balanced = (values: Array<number | null>) =>
     values.every((value) => value != null) && new Set(values).size === 1;
   const unbalanced =
     hasPhases &&
-    ((phaseP != null && totalP != null && !tolerance(phaseP * scaling, pMw ?? phaseP * scaling)) ||
-      (phaseQ != null && totalQ != null && !tolerance(phaseQ * scaling, qMvar ?? phaseQ * scaling)) ||
+    ((pSum != null && totalP != null && !tolerance(pSum * scaling, pMw ?? pSum * scaling)) ||
+      (qSum != null && totalQ != null && !tolerance(qSum * scaling, qMvar ?? qSum * scaling)) ||
       (phases === "abc" && (!balanced(phasePValues) || !balanced(phaseQValues))));
   return {
     vnKv: vn,
@@ -140,8 +202,8 @@ export function loadCalculated(
     sMva,
     pf,
     currentA,
-    phaseSumPMw: phaseP != null ? phaseP * scaling : null,
-    phaseSumQMvar: phaseQ != null ? phaseQ * scaling : null,
+    phaseSumPMw: pSum != null ? pSum * scaling : null,
+    phaseSumQMvar: qSum != null ? qSum * scaling : null,
     unbalanced,
   };
 }

@@ -1864,8 +1864,84 @@ def project_scenario_delete(payload: dict) -> dict:
         raise _project_error(exc) from exc
 
 
-@app.post("/project/pack/pin")
-def project_pack_pin(payload: dict) -> dict:
+@app.post("/project/case/save")
+def project_case_save(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, save_case
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    case_data = payload.get("case")
+    if not folder or not case_id or case_data is None:
+        raise HTTPException(status_code=400, detail="folder, case_id and case are required")
+    try:
+        return save_case(folder, case_id, case_data, name=payload.get("name"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/cases")
+def project_cases_list(folder: str) -> list[dict]:
+    from voltengine.project.project import ProjectError, list_cases
+
+    try:
+        return list_cases(folder)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/case")
+def project_case_get(folder: str, case_id: str) -> dict:
+    from voltengine.project.project import ProjectError, load_case
+
+    try:
+        return load_case(folder, case_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/copy")
+def project_case_copy(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, copy_case
+
+    folder = payload.get("folder")
+    source_id = payload.get("source_id")
+    new_id = payload.get("new_id")
+    if not folder or not source_id or not new_id:
+        raise HTTPException(status_code=400, detail="folder, source_id and new_id are required")
+    try:
+        return copy_case(folder, source_id, new_id, name=payload.get("name"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/rename")
+def project_case_rename(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, rename_case
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    new_name = payload.get("name")
+    if not folder or not case_id or not new_name:
+        raise HTTPException(status_code=400, detail="folder, case_id and name are required")
+    try:
+        return rename_case(folder, case_id, new_name)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/case/delete")
+def project_case_delete(payload: dict) -> dict:
+    from voltengine.project.project import ProjectError, delete_case, project_summary
+
+    folder = payload.get("folder")
+    case_id = payload.get("case_id")
+    if not folder or not case_id:
+        raise HTTPException(status_code=400, detail="folder and case_id are required")
+    try:
+        delete_case(folder, case_id)
+        return project_summary(folder)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
     from voltengine.project.project import ProjectError, pin_pack
 
     folder = payload.get("folder")

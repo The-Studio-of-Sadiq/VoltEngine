@@ -158,6 +158,8 @@ export function buildLineConstantsPayload(form: LineConstantsForm): Record<strin
   };
 }
 
+export type LoadFlowAlgorithm = "nr" | "bfsw" | "fdxr";
+
 export type StudyOptions = {
   fault: FaultType;
   faultCase: FaultCase;
@@ -166,7 +168,72 @@ export type StudyOptions = {
   loadFactor?: number;
   lineConstants?: LineConstantsForm;
   dynamicsEvents?: DynamicsEvent[];
+  /** Load flow: pandapower runpp algorithm. "nr" matches today's behaviour. */
+  algorithm?: LoadFlowAlgorithm;
+  /** Load flow: enforce generator reactive limits. Off matches today's behaviour. */
+  enforceQlims?: boolean;
+  /** Short circuit (ANSI): breaker contact parting time in cycles. 3 matches today's behaviour. */
+  contactPartingCycles?: number;
+  /** Short circuit (ANSI): thermal equivalent time in seconds. 1 matches today's behaviour. */
+  thermalTimeS?: number;
 };
+
+export const LF_OPTIONS_DEFAULTS: Required<Pick<StudyOptions, "algorithm" | "enforceQlims">> = {
+  algorithm: "nr",
+  enforceQlims: false,
+};
+
+export const SC_OPTIONS_DEFAULTS: Required<Pick<StudyOptions, "contactPartingCycles" | "thermalTimeS">> = {
+  contactPartingCycles: 3,
+  thermalTimeS: 1,
+};
+
+/** Load-flow options body sent to POST /studies/load-flow. */
+export function lfOptionsBody(options: StudyOptions): { algorithm: LoadFlowAlgorithm; enforce_q_lims: boolean } {
+  return {
+    algorithm: options.algorithm ?? LF_OPTIONS_DEFAULTS.algorithm,
+    enforce_q_lims: options.enforceQlims ?? LF_OPTIONS_DEFAULTS.enforceQlims,
+  };
+}
+
+/** Short-circuit options sent to POST /studies/short-circuit (top level). */
+export function scOptionsBody(options: StudyOptions): { contact_parting_cycles: number; thermal_time_s: number } {
+  return {
+    contact_parting_cycles: options.contactPartingCycles ?? SC_OPTIONS_DEFAULTS.contactPartingCycles,
+    thermal_time_s: options.thermalTimeS ?? SC_OPTIONS_DEFAULTS.thermalTimeS,
+  };
+}
+
+/** True when the pinned pack uses the ANSI C37.010 short-circuit standard. */
+export function isAnsiPack(packId?: string | null): boolean {
+  return typeof packId === "string" && /ansi/i.test(packId);
+}
+
+/** Options that differ from today's defaults, keyed by study kind. */
+export function studyOptionsDiffs(options: StudyOptions): Record<string, { label: string; current: unknown; default: unknown }> {
+  const diffs: Record<string, { label: string; current: unknown; default: unknown }> = {};
+  if (options.algorithm != null && options.algorithm !== LF_OPTIONS_DEFAULTS.algorithm) {
+    diffs.algorithm = { label: "Solution method", current: options.algorithm, default: LF_OPTIONS_DEFAULTS.algorithm };
+  }
+  if (options.enforceQlims != null && options.enforceQlims !== LF_OPTIONS_DEFAULTS.enforceQlims) {
+    diffs.enforceQlims = { label: "Generator reactive limits", current: options.enforceQlims, default: LF_OPTIONS_DEFAULTS.enforceQlims };
+  }
+  if (options.contactPartingCycles != null && options.contactPartingCycles !== SC_OPTIONS_DEFAULTS.contactPartingCycles) {
+    diffs.contactPartingCycles = {
+      label: "Contact parting time (cycles)",
+      current: options.contactPartingCycles,
+      default: SC_OPTIONS_DEFAULTS.contactPartingCycles,
+    };
+  }
+  if (options.thermalTimeS != null && options.thermalTimeS !== SC_OPTIONS_DEFAULTS.thermalTimeS) {
+    diffs.thermalTimeS = {
+      label: "Thermal time (s)",
+      current: options.thermalTimeS,
+      default: SC_OPTIONS_DEFAULTS.thermalTimeS,
+    };
+  }
+  return diffs;
+}
 
 export type DynamicsEvent = { type: "fault"; bus: string; t_on: number; t_off: number; z: number };
 

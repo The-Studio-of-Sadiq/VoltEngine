@@ -1201,6 +1201,7 @@ export interface StudyResults {
   buses?: Buses1;
   lines?: Lines1;
   transformers?: Transformers1;
+  transformers3w?: Transformers3W1;
   short_circuit?: ShortCircuit;
   violations?: Violations;
   messages?: Messages;
@@ -1233,6 +1234,23 @@ export interface BranchResult {
 }
 export interface Transformers1 {
   [k: string]: BranchResult;
+}
+export interface Transformer3WBranchResult {
+  loading_percent: LoadingPercent1;
+  i_hv_ka: IKa;
+  i_mv_ka: IKa;
+  i_lv_ka: IKa;
+  p_hv_mw: PFromMw;
+  p_mv_mw: PFromMw;
+  p_lv_mw: PFromMw;
+  q_hv_mvar: QFromMvar;
+  q_mv_mvar: QFromMvar;
+  q_lv_mvar: QFromMvar;
+  pl_mw?: PlMw;
+  ql_mvar?: QlMvar;
+}
+export interface Transformers3W1 {
+  [k: string]: Transformer3WBranchResult;
 }
 export interface ShortCircuit {
   [k: string]: ShortCircuitBusResult;

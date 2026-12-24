@@ -52,6 +52,8 @@ import {
   buildStudyRequest,
   extractTable,
   isAnsiScResults,
+  lfOptionsBody,
+  scOptionsBody,
   LINE_CONSTANT_PRESETS,
   loadDynScenarios,
   parseAndesRuntimeStatus,
@@ -63,7 +65,9 @@ import {
   type FaultCase,
   type FaultType,
   type LineConstantsForm,
+  type LoadFlowAlgorithm,
   type StudyActionId,
+  type StudyOptions,
 } from "../model/studies";
 import { useLang } from "../model/i18n";
 import {
@@ -156,6 +160,11 @@ export function useController() {
   const [packForce, setPackForce] = useState(false);
   const [faultType, setFaultType] = useState<FaultType>("3ph");
   const [faultCase, setFaultCase] = useState<FaultCase>("max");
+  /** Study options: load-flow algorithm/enforce Q limits, SC contact parting/thermal time. */
+  const [lfAlgorithm, setLfAlgorithm] = useState<LoadFlowAlgorithm>("nr");
+  const [lfEnforceQlims, setLfEnforceQlims] = useState(false);
+  const [scContactPartingCycles, setScContactPartingCycles] = useState(3);
+  const [scThermalTimeS, setScThermalTimeS] = useState(1);
   /** Fault level the arc flash result on screen was solved with. */
   const [arcCase, setArcCase] = useState<FaultCase>("max");
   const [targetBusId, setTargetBusId] = useState("");
@@ -331,10 +340,21 @@ export function useController() {
     log("info", `${study === "load-flow" ? "Load flow" : "Short circuit"} started.`);
     try {
       const base = await resolveApiBase();
+      const effective: StudyOptions = {
+        fault: options?.fault ?? faultType,
+        faultCase: options?.faultCase ?? faultCase,
+        algorithm: lfAlgorithm,
+        enforceQlims: lfEnforceQlims,
+        contactPartingCycles: scContactPartingCycles,
+        thermalTimeS: scThermalTimeS,
+      };
       const body: Record<string, unknown> = { grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id };
-      if (study === "short-circuit") {
-        body.fault = options?.fault ?? faultType;
-        body.case = options?.faultCase ?? faultCase;
+      if (study === "load-flow") {
+        body.options = lfOptionsBody(effective);
+      } else {
+        body.fault = effective.fault;
+        body.case = effective.faultCase;
+        Object.assign(body, scOptionsBody(effective));
       }
       const response = await fetch(`${base}/studies/${study}`, {
         method: "POST",
@@ -357,7 +377,7 @@ export function useController() {
     } finally {
       if (run.latest()) setBusy(false);
     }
-  }, [beginRun, faultCase, faultType, grid, log, resolveApiBase, setMode, setResult]);
+  }, [beginRun, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, resolveApiBase, scContactPartingCycles, scThermalTimeS, setMode, setResult]);
 
   const refreshPacks = useCallback(async () => {
     try {
@@ -1962,6 +1982,14 @@ export function useController() {
     setFaultType,
     faultCase,
     setFaultCase,
+    lfAlgorithm,
+    setLfAlgorithm,
+    lfEnforceQlims,
+    setLfEnforceQlims,
+    scContactPartingCycles,
+    setScContactPartingCycles,
+    scThermalTimeS,
+    setScThermalTimeS,
     targetBusId,
     setTargetBusId,
     motorKva,

@@ -1,0 +1,14 @@
+{
+  "scenario_id": "normal",
+  "study_type": "motor_starting",
+  "options": {
+    "fault": "3ph",
+    "faultCase": "max"
+  },
+  "pack_id": "pack-iec-global",
+  "pack_version": "1.0.0",
+  "id": "largest-motor-starting",
+  "name": "Largest Motor Starting",
+  "created_at": "2026-12-24T16:14:35+00:00",
+  "updated_at": "2026-12-24T16:14:35+00:00"
+}

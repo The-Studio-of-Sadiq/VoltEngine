@@ -32,6 +32,7 @@ PROJECT_FORMAT_VERSION = 1
 SCENARIOS_DIR = "scenarios"
 REPORTS_DIR = "reports"
 PACKS_DIR = "packs"
+CASES_DIR = "cases"
 
 _SCENARIO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _MAX_ID_LEN = 80
@@ -154,6 +155,7 @@ def project_summary(folder: str | Path) -> dict[str, Any]:
         for folder_ in sorted(packs_dir.iterdir(), key=lambda p: p.name.lower()):
             if folder_.is_dir() and (folder_ / "pack.volt.json").is_file():
                 installed.append({"id": folder_.name, "path": str(folder_)})
+    cases = list_cases(root)
     return {
         "is_project": True,
         "path": str(root),
@@ -165,6 +167,7 @@ def project_summary(folder: str | Path) -> dict[str, Any]:
         "scenarios": [_scenario_entry(root, e) for e in manifest.get("scenarios", [])],
         "reports": reports,
         "installed_packs": installed,
+        "cases": cases,
     }
 
 
@@ -176,7 +179,7 @@ def init_project(
     """Create a ``.volt`` project directory (idempotent)."""
     root = project_root(folder)
     root.mkdir(parents=True, exist_ok=True)
-    for sub in (SCENARIOS_DIR, REPORTS_DIR, PACKS_DIR):
+    for sub in (SCENARIOS_DIR, REPORTS_DIR, PACKS_DIR, CASES_DIR):
         (root / sub).mkdir(parents=True, exist_ok=True)
     if _manifest_path(root).is_file():
         return project_summary(root)
@@ -260,6 +263,105 @@ def delete_scenario(folder: str | Path, scenario_id: str) -> dict[str, Any]:
     manifest["updated_at"] = _now()
     _write_manifest(root, manifest)
     return project_summary(root)
+
+
+def check_case_id(case_id: str) -> str:
+    return check_scenario_id(case_id)
+
+
+def _case_path(root: Path, case_id: str) -> Path:
+    cid = check_case_id(case_id)
+    path = (root / CASES_DIR / f"{cid}.json").resolve()
+    if root.resolve() not in path.parents:
+        raise ProjectError(f"Case path escapes project folder: {case_id!r}")
+    return path
+
+
+def _case_entry(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
+    """Enrich a case entry with on-disk stats (never raises)."""
+    out = dict(entry)
+    path = root / entry.get("file", "")
+    try:
+        stat = path.stat()
+        out["modified_at"] = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(timespec="seconds")
+        out["size_bytes"] = stat.st_size
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        out["scenario_id"] = data.get("scenario_id")
+        out["study_type"] = data.get("study_type")
+        out["scenario_missing"] = False
+    except Exception as exc:
+        out["error"] = str(exc)
+    return out
+
+
+def list_cases(folder: str | Path) -> list[dict[str, Any]]:
+    root = project_root(folder)
+    cases_dir = root / CASES_DIR
+    if not cases_dir.is_dir():
+        return []
+    out = []
+    for path in sorted(cases_dir.glob("*.json"), key=lambda p: p.name.lower()):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            entry = {"id": data.get("id", path.stem), "name": data.get("name", path.stem), "file": f"{CASES_DIR}/{path.name}"}
+            out.append(_case_entry(root, entry))
+        except Exception as exc:
+            out.append({"id": path.stem, "name": path.stem, "file": f"{CASES_DIR}/{path.name}", "error": str(exc)})
+    return out
+
+
+def save_case(
+    folder: str | Path,
+    case_id: str,
+    case_data: dict[str, Any],
+    name: str | None = None,
+) -> dict[str, Any]:
+    root = project_root(folder)
+    (root / CASES_DIR).mkdir(parents=True, exist_ok=True)
+    cid = check_case_id(case_id)
+    path = _case_path(root, cid)
+    now = _now()
+    data = dict(case_data or {})
+    data["id"] = cid
+    data["name"] = name or data.get("name") or cid
+    data.setdefault("created_at", now)
+    data["updated_at"] = now
+    _write_json_atomic(path, data)
+    return {"id": cid, "name": data["name"], "file": f"{CASES_DIR}/{cid}.json"}
+
+
+def load_case(folder: str | Path, case_id: str) -> dict[str, Any]:
+    root = project_root(folder)
+    path = _case_path(root, case_id)
+    if not path.is_file():
+        raise ProjectError(f"Unknown case: {case_id!r}")
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def copy_case(
+    folder: str | Path,
+    source_id: str,
+    new_id: str,
+    name: str | None = None,
+) -> dict[str, Any]:
+    data = load_case(folder, source_id)
+    new_cid = check_case_id(new_id)
+    data.pop("id", None)
+    data.pop("created_at", None)
+    data.pop("updated_at", None)
+    return save_case(folder, new_cid, data, name=name or data.get("name"))
+
+
+def rename_case(folder: str | Path, case_id: str, new_name: str) -> dict[str, Any]:
+    data = load_case(folder, case_id)
+    data["name"] = new_name
+    return save_case(folder, case_id, data, name=new_name)
+
+
+def delete_case(folder: str | Path, case_id: str) -> None:
+    root = project_root(folder)
+    path = _case_path(root, case_id)
+    path.unlink(missing_ok=True)
 
 
 def pin_pack(

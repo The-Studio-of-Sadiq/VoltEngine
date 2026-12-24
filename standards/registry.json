@@ -10,7 +10,7 @@
     "pack-bd-bnbc": {
       "version": "1.0.0",
       "path": "packs/pack-bd-bnbc",
-      "sha256": "aa72fa3b9da16e7483a71fbc04275e6beaecbd529cc9098d1df9e9bd88f96e91"
+      "sha256": "ae38ff530d988b15a4d26c1d8edfef5cb96ec1f614118262d66a6cc77a6e11dc"
     },
     "pack-bd-desco": {
       "version": "1.0.0",
@@ -40,7 +40,7 @@
     "pack-iec-global": {
       "version": "1.0.0",
       "path": "packs/pack-iec-global",
-      "sha256": "54ae3c0e891061c4cf9fcc7b5e078baf74993ee1d03f3ccd4e62b1f31f4d974c"
+      "sha256": "63e81157bbc010f326673e3808e03d75ebe49402c09e41867bf6b7f4139d0054"
     },
     "pack-in-cea": {
       "version": "1.0.0",

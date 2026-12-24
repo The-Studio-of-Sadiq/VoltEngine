@@ -49,6 +49,13 @@ import {
   type ProjectSummary,
   type StudyCase,
 } from "../model/project";
+import {
+  caseResultFreshness,
+  compareCases,
+  makeCaseResult,
+  storeCaseResult,
+  type CaseResult,
+} from "../model/caseResults";
 import { type McpToolAction } from "../model/tools";
 import {
   type TccReport,
@@ -167,6 +174,9 @@ export function useController() {
   const [casesBusy, setCasesBusy] = useState(false);
   const [sessionOnly, setSessionOnly] = useState(false);
   const [sessionCaseGrids, setSessionCaseGrids] = useState<Record<string, Grid>>({});
+  const [caseResults, setCaseResults] = useState<Record<string, CaseResult>>({});
+  const [currentCaseId, setCurrentCaseId] = useState<string | null>(null);
+  const [runAllProgress, setRunAllProgress] = useState<{ done: number; total: number; current: string | null; error: string | null }>({ done: 0, total: 0, current: null, error: null });
   const [newScenarioName, setNewScenarioName] = useState("");
   const [packSource, setPackSource] = useState("");
   const [packForce, setPackForce] = useState(false);
@@ -343,7 +353,14 @@ export function useController() {
     }
   }, [log, markSaved]);
 
-  const runStudy = useCallback(async (study: "load-flow" | "short-circuit", options?: { fault?: FaultType; faultCase?: FaultCase }, gridOverride?: Grid) => {
+  /** Keep a solved result in the per-case registry, keyed on network+study+options+pack. */
+  const recordCaseResult = useCallback((caseId: string, caseName: string | null, study: string, options: StudyOptions, solvedGrid: Grid, result: StudyResults) => {
+    const packId = solvedGrid.standards_pack?.id ?? null;
+    const packVersion = solvedGrid.standards_pack?.version ?? "1.0.0";
+    setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, study, options, packId, packVersion, solvedGrid, result)));
+  }, []);
+
+  const runStudy = useCallback(async (study: "load-flow" | "short-circuit", options?: Partial<StudyOptions>, gridOverride?: Grid, caseId?: string, caseName?: string | null) => {
     const run = beginRun();
     setBusy(true);
     setRunError(null);
@@ -356,10 +373,10 @@ export function useController() {
       const effective: StudyOptions = {
         fault: options?.fault ?? faultType,
         faultCase: options?.faultCase ?? faultCase,
-        algorithm: lfAlgorithm,
-        enforceQlims: lfEnforceQlims,
-        contactPartingCycles: scContactPartingCycles,
-        thermalTimeS: scThermalTimeS,
+        algorithm: options?.algorithm ?? lfAlgorithm,
+        enforceQlims: options?.enforceQlims ?? lfEnforceQlims,
+        contactPartingCycles: options?.contactPartingCycles ?? scContactPartingCycles,
+        thermalTimeS: options?.thermalTimeS ?? scThermalTimeS,
       };
       const body: Record<string, unknown> = { grid: runGrid, pack_id: runGrid.standards_pack?.id ?? FALLBACK_PACKS[0].id };
       if (study === "load-flow") {
@@ -379,6 +396,9 @@ export function useController() {
       setSolverStatus("ready");
       if (!run.wanted()) return;
       setResult(result, runGrid);
+      if (caseId) {
+        recordCaseResult(caseId, caseName ?? null, study === "load-flow" ? "load_flow" : "short_circuit", effective, runGrid, result);
+      }
       log(result.converged ? "success" : "error", result.messages?.join(" ") || `${study} finished${result.converged ? "" : " without convergence"}.`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -390,7 +410,7 @@ export function useController() {
     } finally {
       if (run.latest()) setBusy(false);
     }
-  }, [beginRun, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, resolveApiBase, scContactPartingCycles, scThermalTimeS, setMode, setResult]);
+  }, [beginRun, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, recordCaseResult, resolveApiBase, scContactPartingCycles, scThermalTimeS, setMode, setResult]);
 
   const refreshPacks = useCallback(async () => {
     try {
@@ -884,7 +904,7 @@ export function useController() {
 
   const downloadSld = useCallback(async (format: "svg" | "png") => {
     try {
-      const { svg, width, height } = buildSldSvg(grid);
+      const { svg, width, height } = buildSldSvg(grid, overlays.load_flow?.data);
       if (format === "svg") {
         downloadTextFile("voltengine-sld.svg", svg, "image/svg+xml");
       } else {
@@ -894,13 +914,13 @@ export function useController() {
     } catch (error) {
       log("error", `SLD ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [grid, log]);
+  }, [grid, log, overlays]);
 
   const downloadSldPdf = useCallback(async () => {
     setBusy(true);
     try {
       const base = await resolveApiBase();
-      const overlay = Boolean(grid.results?.load_flow);
+      const overlay = Boolean(overlays.load_flow?.data);
       const response = await fetch(`${base}/sld/export-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -914,16 +934,25 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase, symbolStyle, theme]);
+  }, [grid, log, resolveApiBase, symbolStyle, theme, overlays]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
     try {
       const base = await resolveApiBase();
+      const current = caseResults[currentCaseId ?? ""] ?? null;
+      const caseCtx = current ? {
+        case_id: current.caseId,
+        case_name: current.caseName,
+        study: current.study,
+        options: current.options,
+        run_time_ms: current.result.elapsed_ms ?? null,
+        stale_reason: current.staleReason,
+      } : {};
       const response = await fetch(`${base}/report/compliance`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...caseCtx }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
@@ -1990,12 +2019,13 @@ export function useController() {
     }
     replaceGrid(await withLayout(gridToLoad), { filePath, fileName });
     select(null);
+    setCurrentCaseId(caseData.id);
     const target = caseData.study_type === "short_circuit" ? "sc" : "lf";
     setMode(target);
     showPage(target);
-    void runStudy(target === "sc" ? "short-circuit" : "load-flow", undefined, gridToLoad);
+    void runStudy(target === "sc" ? "short-circuit" : "load-flow", caseData.options as unknown as StudyOptions, gridToLoad, caseData.id, caseData.name ?? null);
     log("success", `Case ${caseData.name ?? caseData.id} opened.`);
-  }, [faultCase, faultType, lfAlgorithm, lfEnforceQlims, log, replaceGrid, resolveApiBase, runStudy, scContactPartingCycles, scThermalTimeS, select, setFaultCase, setFaultType, setLfAlgorithm, setLfEnforceQlims, setMode, setScContactPartingCycles, setScThermalTimeS, showPage, voltProjectDir, withLayout]);
+  }, [faultCase, faultType, lfAlgorithm, lfEnforceQlims, log, replaceGrid, resolveApiBase, runStudy, scContactPartingCycles, scThermalTimeS, select, setCurrentCaseId, setFaultCase, setFaultType, setLfAlgorithm, setLfEnforceQlims, setMode, setScContactPartingCycles, setScThermalTimeS, showPage, voltProjectDir, withLayout]);
 
   const saveCurrentCase = useCallback(async (name?: string) => {
     const caseName = (name || grid.name || grid.id || "case").trim();
@@ -2023,17 +2053,24 @@ export function useController() {
         await saveProjectScenario(base, voltProjectDir, caseId, grid, caseName);
         await saveProjectCase(base, voltProjectDir, caseId, caseData, name);
         await refreshCases();
+        // Keep the latest result with the case, keyed on network+study+options+pack.
+        if (results) {
+          setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, studyType, options as unknown as StudyOptions, grid.standards_pack?.id ?? null, grid.standards_pack?.version ?? "1.0.0", grid, results)));
+        }
         log("success", `Study case "${caseName}" saved.`);
       } else {
         setSessionOnly(true);
         setSessionCaseGrids((prev) => ({ ...prev, [caseId]: grid }));
         setCases((prev) => [...prev.filter((item) => item.id !== caseId), { ...caseData, scenario_missing: false }]);
+        if (results) {
+          setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, studyType, options as unknown as StudyOptions, grid.standards_pack?.id ?? null, grid.standards_pack?.version ?? "1.0.0", grid, results)));
+        }
         log("info", `Study case "${caseName}" saved for this session.`);
       }
     } catch (error) {
       log("error", `Could not save study case: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [cases, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, mode, projectSummary?.active_scenario, refreshCases, resolveApiBase, scenarioSlug, scContactPartingCycles, scThermalTimeS, setCases, setSessionCaseGrids, setSessionOnly, studyId, voltProjectDir]);
+  }, [cases, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, results, mode, projectSummary?.active_scenario, refreshCases, resolveApiBase, scenarioSlug, scContactPartingCycles, scThermalTimeS, setCaseResults, setCases, setSessionCaseGrids, setSessionOnly, studyId, voltProjectDir]);
 
   const openCase = useCallback(async (caseId: string) => {
     try {
@@ -2126,6 +2163,81 @@ export function useController() {
     }
   }, [log, refreshCases, resolveApiBase, setCases, setCasesBusy, setSessionCaseGrids, voltProjectDir]);
 
+  /** Look up the stored result for a case, and whether it is fresh for the current model. */
+  const caseResultFor = useCallback((caseId: string): { result: CaseResult | null; fresh: boolean; reason: string | null } => {
+    const stored = caseResults[caseId] ?? null;
+    if (!stored) return { result: null, fresh: false, reason: "no result for this case yet" };
+    const study = stored.study === "short_circuit" ? "short-circuit" : "load-flow";
+    const packVersion = stored.packVersion ?? "1.0.0";
+    const freshness = caseResultFreshness(stored, grid, study, stored.options, stored.packId, packVersion);
+    return { result: stored, fresh: freshness.fresh, reason: freshness.reason ?? null };
+  }, [caseResults, grid]);
+
+  /** Run one saved case in the background (on-screen grid is unchanged) and record its result. */
+  const runCase = useCallback(async (caseId: string): Promise<boolean> => {
+    setRunAllProgress((p) => ({ ...p, current: caseId, error: null }));
+    try {
+      let caseData: StudyCase;
+      let gridToRun: Grid;
+      if (voltProjectDir) {
+        const base = await resolveApiBase();
+        caseData = await loadProjectCase(base, voltProjectDir, caseId);
+        if (!caseData.scenario_id) throw new Error(`Case ${caseId} has no scenario to run.`);
+        gridToRun = await loadProjectScenario(base, voltProjectDir, caseData.scenario_id);
+      } else {
+        const entry = cases.find((item) => item.id === caseId);
+        if (!entry) throw new Error(`Study case ${caseId} not found.`);
+        caseData = entry as unknown as StudyCase;
+        gridToRun = sessionCaseGrids[caseId];
+        if (!gridToRun) throw new Error(`Case ${caseId} has no grid to run.`);
+      }
+      const study = caseData.study_type === "short_circuit" ? "short-circuit" : "load-flow";
+      const options = (caseData.options ?? {}) as StudyOptions;
+      setFaultType((options.fault as FaultType) ?? "3ph");
+      setFaultCase((options.faultCase as FaultCase) ?? "max");
+      if (study === "load-flow") {
+        setLfAlgorithm((options.algorithm as LoadFlowAlgorithm) ?? "nr");
+        setLfEnforceQlims(Boolean(options.enforceQlims));
+      } else {
+        setScContactPartingCycles(Number(options.contactPartingCycles) || 3);
+        setScThermalTimeS(Number(options.thermalTimeS) || 1);
+      }
+      await runStudy(study, options, gridToRun, caseId, caseData.name ?? null);
+      setRunAllProgress((p) => ({ ...p, error: null }));
+      return true;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      setRunAllProgress((p) => ({ ...p, error: reason }));
+      log("error", `Case ${caseId} failed: ${reason}`);
+      return false;
+    }
+  }, [cases, faultCase, faultType, lfAlgorithm, lfEnforceQlims, log, resolveApiBase, runStudy, scContactPartingCycles, scThermalTimeS, sessionCaseGrids, setFaultCase, setFaultType, setLfAlgorithm, setLfEnforceQlims, setScContactPartingCycles, setScThermalTimeS, voltProjectDir]);
+
+  /** Run the selected cases in turn, with progress. One failure does not stop the rest. */
+  const runAllCases = useCallback(async (caseIds: string[]): Promise<{ ok: string[]; failed: string[] }> => {
+    const ok: string[] = [];
+    const failed: string[] = [];
+    setRunAllProgress({ done: 0, total: caseIds.length, current: null, error: null });
+    for (const caseId of caseIds) {
+      const succeeded = await runCase(caseId);
+      setRunAllProgress((p) => ({ ...p, done: p.done + 1 }));
+      if (succeeded) ok.push(caseId);
+      else failed.push(caseId);
+    }
+    setRunAllProgress((p) => ({ ...p, current: null }));
+    return { ok, failed };
+  }, [runCase]);
+
+  /** Compare two case results: voltages, loadings, fault currents, plus new/cleared violations. */
+  const compareCaseResults = useCallback((caseIdA: string, caseIdB: string): { result: ReturnType<typeof compareCases> | null; error: string | null } => {
+    const a = caseResults[caseIdA];
+    const b = caseResults[caseIdB];
+    if (!a || !b) return { result: null, error: "Both cases must have results to compare." };
+    return { result: compareCases(a, b), error: null };
+  }, [caseResults]);
+
+  const currentCaseResult = useCallback((): CaseResult | null => caseResults[currentCaseId ?? ""] ?? null, [caseResults, currentCaseId]);
+
   return {
     lang,
     t,
@@ -2183,6 +2295,9 @@ export function useController() {
     projectBusy,
     cases,
     casesBusy,
+    caseResults,
+    currentCaseId,
+    setCurrentCaseId,
     sessionOnly,
     newScenarioName,
     setNewScenarioName,
@@ -2263,7 +2378,6 @@ export function useController() {
     setMode,
     enterMode,
     runMode,
-    overlays,
     studyId,
     setStudyId,
     drawer,
@@ -2390,6 +2504,13 @@ export function useController() {
     arcCase,
     analysisTable,
     cableReport,
+    runAllProgress,
+    runCase,
+    runAllCases,
+    compareCaseResults,
+    caseResultFor,
+    currentCaseResult,
+    overlays,
     packId,
     activePack,
     packCurrencies,

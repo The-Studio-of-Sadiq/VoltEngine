@@ -262,11 +262,10 @@ export const useEditor = create<EditorState>((set) => ({
       ...(solvedGrid && modelKey(solvedGrid) !== modelKey(state.grid) ? {} : {
         results: result,
         resultKind: result.study,
-        grid: { ...state.grid, results: { ...state.grid.results, [result.study]: result } },
-        // Results are embedded into the in-memory grid, so the on-disk file no
-        // longer matches — the document must read as unsaved until the next save.
         dirty: true,
       }),
+      // Results live in the per-case registry, never inside the grid, so saved
+      // files stay small and Git differences stay readable.
       overlays: result.study === "load_flow" || result.study === "short_circuit"
         ? { ...state.overlays, [result.study]: { data: result, key: modelKey(solvedGrid ?? state.grid) } }
         : state.overlays,

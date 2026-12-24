@@ -753,6 +753,11 @@ def handle_update_element(args: dict[str, Any]) -> dict[str, Any]:
         if el["id"] == element_id:
             elements[i] = updated_element.model_dump(mode="json")
             break
+    if updated_element.id != element_id:
+        for diagram in grid_dict.get("diagrams") or []:
+            for item in diagram.get("items") or []:
+                if item.get("id") == element_id:
+                    item["id"] = updated_element.id
     
     validated_grid = _validate_updated_grid(grid_dict)
     return {"grid": validated_grid.model_dump(mode="json")}
@@ -773,6 +778,10 @@ def handle_remove_element(args: dict[str, Any]) -> dict[str, Any]:
     grid_dict = grid.model_dump(mode="json")
     elements = grid_dict[found_kind]
     elements[:] = [el for el in elements if el["id"] != element_id]
+    for diagram in grid_dict.get("diagrams") or []:
+        diagram["items"] = [
+            item for item in diagram.get("items") or [] if item.get("id") != element_id
+        ]
     
     validated_grid = _validate_updated_grid(grid_dict)
     return {"grid": validated_grid.model_dump(mode="json")}

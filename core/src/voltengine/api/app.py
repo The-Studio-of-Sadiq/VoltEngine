@@ -153,6 +153,12 @@ def _grid(data) -> VoltGrid:
     return VoltGrid.model_validate(payload)
 
 
+def _validation_errors(exc: Exception) -> list[dict[str, Any]]:
+    if isinstance(exc, ValidationError):
+        return exc.errors(include_context=False, include_input=False, include_url=False)
+    return [{"msg": str(exc)}]
+
+
 @lru_cache(maxsize=32)
 def _cached_pack(pack_id: str):
     """Load and retain resolved packs for repeated API studies."""
@@ -228,8 +234,7 @@ def validate(payload: dict) -> dict:
         _grid(payload)
         return {"valid": True, "errors": []}
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        return {"valid": False, "errors": errors}
+        return {"valid": False, "errors": _validation_errors(exc)}
 
 
 @app.post("/studies/load-flow")
@@ -240,8 +245,7 @@ def load_flow(payload: dict) -> dict:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        return {"study": "load_flow", "converged": False, "messages": [str(errors)]}
+        return {"study": "load_flow", "converged": False, "messages": [str(_validation_errors(exc))]}
     rules, pack_id, pack_version = _study_pack(payload, grid)
     options = payload.get("options", {})
     result = run_load_flow(
@@ -263,8 +267,7 @@ def short_circuit(payload: dict) -> dict:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        return {"study": "short_circuit", "converged": False, "messages": [str(errors)]}
+        return {"study": "short_circuit", "converged": False, "messages": [str(_validation_errors(exc))]}
     rules, pack_id, pack_version = _study_pack(payload, grid)
     result = run_short_circuit(
         grid,
@@ -332,8 +335,7 @@ def bom(payload: dict) -> dict:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        raise HTTPException(status_code=400, detail={"errors": errors})
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)})
 
     pack = _resolve_pack_for_bom(payload, grid)
 
@@ -356,8 +358,7 @@ def bom_export(payload: dict) -> Response:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        raise HTTPException(status_code=400, detail={"errors": errors})
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)})
 
     pack = _resolve_pack_for_bom(payload, grid)
     currency = payload.get("currency") or _default_currency(pack)
@@ -392,8 +393,7 @@ def compliance_report(payload: dict) -> Response:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        raise HTTPException(status_code=400, detail={"errors": errors})
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)})
 
     pack = _resolve_pack_for_bom(payload, grid)
     # Compliance is judged on the maximum three-phase fault; other solved cases
@@ -544,8 +544,7 @@ def compliance_report_pdf(payload: dict) -> Response:
     try:
         grid = _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        raise HTTPException(status_code=400, detail={"errors": errors})
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)})
 
     pack = _resolve_pack_for_bom(payload, grid)
 
@@ -570,8 +569,7 @@ def _parse_grid(payload: dict) -> VoltGrid:
     try:
         return _grid(payload)
     except (ValidationError, TypeError, ValueError) as exc:
-        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
-        raise HTTPException(status_code=400, detail={"errors": errors}) from exc
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)}) from exc
 
 
 @app.post("/checks/model")
@@ -1377,7 +1375,7 @@ def compare(payload: dict) -> dict:
     try:
         grid_b = VoltGrid.model_validate(other)
     except ValidationError as exc:
-        raise HTTPException(status_code=400, detail={"errors": exc.errors()}) from exc
+        raise HTTPException(status_code=400, detail={"errors": _validation_errors(exc)}) from exc
     return compare_grids(
         grid_a, grid_b,
         ignore_layout=bool(payload.get("ignore_layout", True)),

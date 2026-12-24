@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { HiddenInputs } from "./panels/HiddenInputs";
 import { CommandSearch } from "./shell/CommandSearch";
 import { CoordinationPlot } from "./shell/CoordinationPlot";
+import { DiagramStrip } from "./shell/DiagramStrip";
 import { Dock } from "./shell/Dock";
 import { Drawer } from "./shell/Drawer";
 import { Inspector } from "./shell/Inspector";
@@ -73,11 +74,12 @@ function App() {
         {collapsed.right && !page && <ExpandTab side="right" onExpand={() => useEditor.getState().collapsePanel("right", false)} />}
         <main className="center-panel">
           <ViewTabs />
+          {!page && mode !== "all" && mode !== "tcc" && <DiagramStrip />}
           {page ? <Page id={page} /> : <div className="stage">
             {mode === "all" ? <StudyCatalogue />
               : mode === "tcc" ? <CoordinationPlot />
               : <ReactFlowProvider><SldCanvas onPlace={addElement} toolLabel={palette.find((item) => item.kind === tool)?.label ?? ""}
-                  panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} /></ReactFlowProvider>}
+                  panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} onAddToDiagram={controller.addSelectedToActiveDiagram} /></ReactFlowProvider>}
             {notice && <div className="notice" role="alert">{notice}</div>}
           </div>}
           {!page && mode !== "build" && <Dock />}

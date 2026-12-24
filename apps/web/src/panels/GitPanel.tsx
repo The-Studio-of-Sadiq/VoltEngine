@@ -12,14 +12,34 @@ export function GitPanel() {
     gitDiff,
     gitInit,
     gitStatus,
+    grid,
     newBranchName,
     projectFolder,
     select,
+    setActiveDiagram,
     setNewBranchName,
     setSelectedGitBranch,
     showGitDiff,
     switchGitBranch,
   } = useApp();
+
+  const rowAction = (entry: { list: string; id: string }): (() => void) | null => {
+    if (entry.list === "diagrams") {
+      return (grid.diagrams ?? []).some((diagram) => diagram.id === entry.id) ? () => setActiveDiagram(entry.id) : null;
+    }
+    return () => select(entry.id);
+  };
+
+  const renderDiffRow = (key: string, label: string, onClick: (() => void) | null) =>
+    onClick ? (
+      <button type="button" className="git-diff-row" key={key} onClick={onClick}>
+        {label}
+      </button>
+    ) : (
+      <div className="git-diff-row" key={key}>
+        {label}
+      </div>
+    );
 
   return (
     <details className="git-section side-details" id="sec-git">
@@ -69,30 +89,37 @@ export function GitPanel() {
               {Object.entries(fileEntry.diff.grid_changes ?? {}).map(([field, change]) => (
                 <div className="git-diff-row" key={`grid-${field}`}>{field}: {formatDiffValue(change.old)} → {formatDiffValue(change.new)}</div>
               ))}
-              {(fileEntry.diff.added ?? []).map((entry, index) => (
-                <button type="button" className="git-diff-row" key={`added-${entry.list}-${entry.id}-${index}`} onClick={() => select(entry.id)}>
-                  {entry.id} ({entry.list}): added{entry.name ? ` — ${entry.name}` : ""}
-                </button>
-              ))}
+              {(fileEntry.diff.added ?? []).map((entry, index) =>
+                renderDiffRow(
+                  `added-${entry.list}-${entry.id}-${index}`,
+                  `${entry.id} (${entry.list}): added${entry.name ? ` — ${entry.name}` : ""}`,
+                  rowAction(entry),
+                ),
+              )}
               {(fileEntry.diff.removed ?? []).map((entry, index) => (
                 <div className="git-diff-row" key={`removed-${entry.list}-${entry.id}-${index}`}>
                   {entry.id} ({entry.list}): removed{entry.name ? ` — ${entry.name}` : ""}
                 </div>
               ))}
               {(fileEntry.diff.changed ?? []).flatMap((entry, entryIndex) => {
+                const action = rowAction(entry);
                 const changes = Object.entries(entry.changes ?? {});
                 if (changes.length === 0) {
                   return [
-                    <button type="button" className="git-diff-row" key={`changed-${entry.list}-${entry.id}-${entryIndex}`} onClick={() => select(entry.id)}>
-                      {entry.id} ({entry.list}): (moved)
-                    </button>,
+                    renderDiffRow(
+                      `changed-${entry.list}-${entry.id}-${entryIndex}`,
+                      `${entry.id} (${entry.list}): (moved)`,
+                      action,
+                    ),
                   ];
                 }
-                return changes.map(([param, change]) => (
-                  <button type="button" className="git-diff-row" key={`changed-${entry.list}-${entry.id}-${entryIndex}-${param}`} onClick={() => select(entry.id)}>
-                    {entry.id} ({entry.list}): {param} {formatDiffValue(change.old)} → {formatDiffValue(change.new)}{entry.moved ? " (moved)" : ""}
-                  </button>
-                ));
+                return changes.map(([param, change]) =>
+                  renderDiffRow(
+                    `changed-${entry.list}-${entry.id}-${entryIndex}-${param}`,
+                    `${entry.id} (${entry.list}): ${param} ${formatDiffValue(change.old)} → ${formatDiffValue(change.new)}${entry.moved ? " (moved)" : ""}`,
+                    action,
+                  ),
+                );
               })}
             </>}
           </div>

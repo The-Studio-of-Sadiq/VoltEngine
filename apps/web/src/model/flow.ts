@@ -356,25 +356,28 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
 }
 
 export function nextId(grid: Grid, prefix: string): string {
-  const ids = [
-    ...(grid.buses ?? []),
-    ...(grid.external_grids ?? []),
-    ...(grid.lines ?? []),
-    ...(grid.transformers ?? []),
-    ...(grid.transformers3w ?? []),
-    ...(grid.loads ?? []),
-    ...(grid.motors ?? []),
-    ...(grid.static_generators ?? []),
-    ...(grid.generators ?? []),
-    ...(grid.storages ?? []),
-    ...(grid.shunts ?? []),
-    ...(grid.switches ?? []),
-    ...(grid.annotations ?? []),
-    ...(grid.relays ?? []),
-    ...(grid.coordination_pairs ?? []),
-  ].map((item) => item.id);
+  const ids = new Set(
+    [
+      ...(grid.buses ?? []),
+      ...(grid.external_grids ?? []),
+      ...(grid.lines ?? []),
+      ...(grid.transformers ?? []),
+      ...(grid.transformers3w ?? []),
+      ...(grid.loads ?? []),
+      ...(grid.motors ?? []),
+      ...(grid.static_generators ?? []),
+      ...(grid.generators ?? []),
+      ...(grid.storages ?? []),
+      ...(grid.shunts ?? []),
+      ...(grid.switches ?? []),
+      ...(grid.annotations ?? []),
+      ...(grid.relays ?? []),
+      ...(grid.coordination_pairs ?? []),
+      ...(grid.diagrams ?? []).flatMap((diagram) => diagram.annotations ?? []),
+    ].map((item) => item.id),
+  );
   let index = 1;
-  while (ids.includes(`${prefix}-${index}`)) index += 1;
+  while (ids.has(`${prefix}-${index}`)) index += 1;
   return `${prefix}-${index}`;
 }
 

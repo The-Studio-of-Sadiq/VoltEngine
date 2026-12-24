@@ -2,6 +2,7 @@ import type { NodeChange } from "@xyflow/react";
 import { create } from "zustand";
 import sample from "../../../examples/factory_substation.volt.json";
 import { applyFlowNodeChanges, type ElementKind, type FlowNode, type Grid } from "./model/flow";
+import { applyDiagramNodeChanges, pruneDiagrams } from "./model/diagrams";
 import type { StudyResults } from "./model/voltgrid";
 import { modelKey } from "./model/modelKey";
 import type { SymbolStyle } from "./model/symbols";
@@ -64,7 +65,7 @@ export type WorkspaceTab = {
   /** Undo history and results, kept while another tab is on screen. */
   session?: Session;
 };
-type Session = Pick<EditorState, "doc" | "past" | "future" | "overlays" | "faultBus" | "results" | "resultKind">;
+type Session = Pick<EditorState, "doc" | "past" | "future" | "overlays" | "faultBus" | "results" | "resultKind" | "activeDiagram">;
 
 let tabCounter = 1;
 let docCounter = 1;
@@ -74,17 +75,98 @@ let docCounter = 1;
 const documentOf = new WeakMap<Grid, number>();
 const filesOf = new Map<number, { filePath: string | null; fileName: string | null }>();
 
-const freshSession = (): Session => ({ doc: (docCounter += 1), past: [], future: [], overlays: {}, faultBus: null, results: null, resultKind: null });
+const freshSession = (): Session => ({ doc: (docCounter += 1), past: [], future: [], overlays: {}, faultBus: null, results: null, resultKind: null, activeDiagram: null });
+
+function elementIdSet(g: Grid): Set<string> {
+  return new Set([
+    ...(g.buses ?? []).map((e) => e.id),
+    ...(g.external_grids ?? []).map((e) => e.id),
+    ...(g.lines ?? []).map((e) => e.id),
+    ...(g.transformers ?? []).map((e) => e.id),
+    ...(g.transformers3w ?? []).map((e) => e.id),
+    ...(g.loads ?? []).map((e) => e.id),
+    ...(g.motors ?? []).map((e) => e.id),
+    ...(g.static_generators ?? []).map((e) => e.id),
+    ...(g.generators ?? []).map((e) => e.id),
+    ...(g.storages ?? []).map((e) => e.id),
+    ...(g.shunts ?? []).map((e) => e.id),
+    ...(g.switches ?? []).map((e) => e.id),
+    ...(g.dc_buses ?? []).map((e) => e.id),
+    ...(g.batteries ?? []).map((e) => e.id),
+    ...(g.chargers ?? []).map((e) => e.id),
+    ...(g.dc_loads ?? []).map((e) => e.id),
+    ...(g.dc_lines ?? []).map((e) => e.id),
+    ...(g.earthing_grids ?? []).map((e) => e.id),
+    ...(g.relays ?? []).map((e) => e.id),
+    ...(g.coordination_pairs ?? []).map((e) => e.id),
+  ]);
+}
+
+function sameElementIds(a: Grid, b: Grid): boolean {
+  const setA = elementIdSet(a);
+  const setB = elementIdSet(b);
+  if (setA.size !== setB.size) return false;
+  for (const id of setA) {
+    if (!setB.has(id)) return false;
+  }
+  return true;
+}
+
+function mainLayoutsChanged(a: Grid, b: Grid): boolean {
+  const lists: Array<readonly [{ id: string; layout?: unknown }[] | undefined, { id: string; layout?: unknown }[] | undefined]> = [
+    [a.buses, b.buses],
+    [a.external_grids, b.external_grids],
+    [a.transformers, b.transformers],
+    [a.transformers3w, b.transformers3w],
+    [a.loads, b.loads],
+    [a.motors, b.motors],
+    [a.static_generators, b.static_generators],
+    [a.generators, b.generators],
+    [a.storages, b.storages],
+    [a.shunts, b.shunts],
+    [a.lines, b.lines],
+  ];
+  for (const [listA, listB] of lists) {
+    const mapB = new Map((listB ?? []).map((e) => [e.id, e.layout]));
+    for (const item of listA ?? []) {
+      if (!mapB.has(item.id)) continue;
+      if (JSON.stringify(item.layout ?? null) !== JSON.stringify(mapB.get(item.id) ?? null)) return true;
+    }
+  }
+  return JSON.stringify(a.annotations ?? []) !== JSON.stringify(b.annotations ?? []);
+}
+
+function diagramDiff(from: Grid, to: Grid): { added: string[]; removed: string[]; modified: string[] } {
+  const fromMap = new Map((from.diagrams ?? []).map((d) => [d.id, d]));
+  const toMap = new Map((to.diagrams ?? []).map((d) => [d.id, d]));
+  const added: string[] = [];
+  const removed: string[] = [];
+  const modified: string[] = [];
+  for (const id of toMap.keys()) {
+    const prev = fromMap.get(id);
+    if (!prev) added.push(id);
+    else if (JSON.stringify(prev) !== JSON.stringify(toMap.get(id))) modified.push(id);
+  }
+  for (const id of fromMap.keys()) {
+    if (!toMap.has(id)) removed.push(id);
+  }
+  return { added, removed, modified };
+}
 
 /** An ordinary edit. Results stay when nothing a solver reads has changed. */
 function edited(state: EditorState, next: Grid): Partial<EditorState> {
   documentOf.set(state.grid, state.doc);
-  const same = modelKey(next) === modelKey(state.grid);
+  const pruned = pruneDiagrams(next);
+  const same = modelKey(pruned) === modelKey(state.grid);
+  const activeValid = state.activeDiagram && (pruned.diagrams ?? []).some((d) => d.id === state.activeDiagram)
+    ? state.activeDiagram
+    : null;
   return {
-    grid: { ...next, results: same ? state.grid.results : {} },
+    grid: { ...pruned, results: same ? state.grid.results : {} },
     past: [...state.past.slice(-49), state.grid],
     future: [],
     ...(same ? {} : { results: null, resultKind: null }),
+    ...(activeValid !== state.activeDiagram ? { activeDiagram: activeValid, revision: state.revision + 1 } : {}),
     dirty: true,
   };
 }
@@ -93,11 +175,37 @@ function edited(state: EditorState, next: Grid): Partial<EditorState> {
 function travel(state: EditorState, target: Grid): Partial<EditorState> {
   documentOf.set(state.grid, state.doc);
   const doc = documentOf.get(target) ?? state.doc;
-  const base = { grid: target, results: null, resultKind: null, dirty: true };
-  if (doc === state.doc) return base;
+  const sameDoc = doc === state.doc;
+  const sameModel = sameDoc && modelKey(target) === modelKey(state.grid);
+  const base = {
+    grid: target,
+    results: sameModel ? state.results : null,
+    resultKind: sameModel ? state.resultKind : null,
+    dirty: true,
+  };
+  if (sameDoc) {
+    const targetHasActive = !!state.activeDiagram && (target.diagrams ?? []).some((d) => d.id === state.activeDiagram);
+    let nextActive: string | null = targetHasActive ? state.activeDiagram : null;
+    if (sameModel && sameElementIds(state.grid, target)) {
+      const { added, removed, modified } = diagramDiff(state.grid, target);
+      const mainChanged = mainLayoutsChanged(state.grid, target);
+      if (added.length === 0 && removed.length === 0 && modified.length === 1 && !mainChanged) {
+        nextActive = modified[0];
+      } else if (added.length === 0 && removed.length === 0 && modified.length === 0 && mainChanged) {
+        nextActive = null;
+      } else if (added.length === 1 && removed.length === 0 && modified.length === 0 && !mainChanged) {
+        nextActive = added[0];
+      }
+    }
+    return {
+      ...base,
+      activeDiagram: nextActive,
+      ...(nextActive !== state.activeDiagram ? { revision: state.revision + 1 } : {}),
+    };
+  }
   filesOf.set(state.doc, { filePath: state.currentFilePath, fileName: state.currentFileName });
   const file = filesOf.get(doc);
-  return { ...base, doc, overlays: {}, faultBus: null, revision: state.revision + 1, currentFilePath: file?.filePath ?? null, currentFileName: file?.fileName ?? null };
+  return { ...base, doc, overlays: {}, faultBus: null, activeDiagram: null, revision: state.revision + 1, currentFilePath: file?.filePath ?? null, currentFileName: file?.fileName ?? null };
 }
 
 const THEME_KEY = "voltengine-theme";
@@ -183,6 +291,9 @@ type EditorState = {
   overlays: Overlays;
   /** Busbar the fault is drawn at in the short-circuit view. */
   faultBus: string | null;
+  /** Which diagram is shown on the canvas (null = Whole network). */
+  activeDiagram: string | null;
+  setActiveDiagram: (id: string | null) => void;
   /** Goes up whenever a different drawing is loaded, so the canvas can fit it. */
   revision: number;
   /** Which document is on screen; an answer for another document must be dropped. */
@@ -225,7 +336,7 @@ function snapshot(state: EditorState): WorkspaceTab[] {
     tab.id === state.activeTabId
       ? {
           ...tab, grid: state.grid, filePath: state.currentFilePath, fileName: state.currentFileName, dirty: state.dirty,
-          session: { doc: state.doc, past: state.past, future: state.future, overlays: state.overlays, faultBus: state.faultBus, results: state.results, resultKind: state.resultKind },
+          session: { doc: state.doc, past: state.past, future: state.future, overlays: state.overlays, faultBus: state.faultBus, results: state.results, resultKind: state.resultKind, activeDiagram: state.activeDiagram },
         }
       : tab,
   );
@@ -302,6 +413,30 @@ export const useEditor = create<EditorState>((set) => ({
   setTool: (tool) => set({ tool }),
   overlays: {},
   faultBus: null,
+  activeDiagram: null,
+  setActiveDiagram: (id) =>
+    set((state) => {
+      const nextDiagram = id && (state.grid.diagrams ?? []).some((d) => d.id === id) ? id : null;
+      const targetNotes = nextDiagram
+        ? (state.grid.diagrams?.find((d) => d.id === nextDiagram)?.annotations ?? [])
+        : (state.grid.annotations ?? []);
+      const isAnyNote =
+        !!state.selectedId &&
+        ((state.grid.annotations ?? []).some((a) => a.id === state.selectedId) ||
+          (state.grid.diagrams ?? []).some((d) => (d.annotations ?? []).some((a) => a.id === state.selectedId)));
+      const clearSelected = isAnyNote && !targetNotes.some((a) => a.id === state.selectedId);
+      if (nextDiagram === state.activeDiagram) {
+        return clearSelected || state.tool !== null
+          ? { ...(clearSelected ? { selectedId: null } : {}), tool: null }
+          : state;
+      }
+      return {
+        activeDiagram: nextDiagram,
+        revision: state.revision + 1,
+        tool: null,
+        ...(clearSelected ? { selectedId: null } : {}),
+      };
+    }),
   revision: 0,
   doc: 1,
   setArcFlash: (rows, solvedGrid) =>
@@ -334,7 +469,9 @@ export const useEditor = create<EditorState>((set) => ({
     }),
   applyNodeChanges: (changes) =>
     set((state) => {
-      const next = applyFlowNodeChanges(state.grid, changes);
+      const next = state.activeDiagram
+        ? applyDiagramNodeChanges(state.grid, state.activeDiagram, changes)
+        : applyFlowNodeChanges(state.grid, changes);
       if (next === state.grid) return state;
       return edited(state, next);
     }),
@@ -353,6 +490,7 @@ export const useEditor = create<EditorState>((set) => ({
         doc: (docCounter += 1),
         overlays: {},
         faultBus: null,
+        activeDiagram: null,
         revision: state.revision + 1,
         tool: null,
         grid,

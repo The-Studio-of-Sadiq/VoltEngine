@@ -17,6 +17,7 @@ import { annotate, voltageClass, volts, type Annotations, type Note, type Voltag
 import { elementColours, type ColourLevel } from "../model/colour";
 import { filterReadings } from "../model/readings";
 import { addLine, gridToFlow, setAnnotationText, type ElementKind, type FlowNode, type Grid } from "../model/flow";
+import { addToDiagram, diagramView, isOnDiagram, missingFrom, setDiagramAnnotationText } from "../model/diagrams";
 import type { ColorMode, LabelMode } from "../store";
 import { SINGLE_BUS, TWO_BUS, spotOnBus, type Placement } from "../model/place";
 import { pathOf, sldGeometry, type BoxNode, type GeoWire } from "../model/sldGeometry";
@@ -110,12 +111,17 @@ const EquipmentNode = memo(function EquipmentNode({ data, selected, width = 116,
 });
 
 function AnnotationNode({ id, data, selected }: NodeProps<DrawNode>) {
+  const activeDiagram = useEditor((state) => state.activeDiagram);
   const updateGrid = useEditor((state) => state.updateGrid);
   const [editing, setEditing] = useState(false);
   const text = data.text ?? data.label ?? "";
   const commit = (value: string) => {
     setEditing(false);
-    if (value !== text) updateGrid((model) => setAnnotationText(model, id, value));
+    if (value !== text) {
+      updateGrid((model) =>
+        activeDiagram ? setDiagramAnnotationText(model, activeDiagram, id, value) : setAnnotationText(model, id, value),
+      );
+    }
   };
   return (
     <div className={`annotation-node${selected ? " selected" : ""}`} title="Double-click to edit, drag to move" onDoubleClick={(event) => { event.stopPropagation(); setEditing(true); }}>
@@ -231,8 +237,10 @@ const toolHint = (tool: ElementKind, from: string | null, label: string): string
   return `Click a busbar to connect the ${label.toLowerCase()}. Esc to cancel.`;
 };
 
-export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenEditor }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenEditor?: (kind: ElementKind, id: string) => void }) {
+export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenEditor, onAddToDiagram }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenEditor?: (kind: ElementKind, id: string) => void; onAddToDiagram?: (id: string) => void }) {
   const grid = useEditor((state) => state.grid);
+  const activeDiagram = useEditor((state) => state.activeDiagram);
+  const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
   const mode = useEditor((state) => state.mode);
   const overlays = useEditor((state) => state.overlays);
   const faultBus = useEditor((state) => state.faultBus);
@@ -257,29 +265,38 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const [moving, setMoving] = useState<Map<string, { x: number; y: number }>>(new Map());
   const [firstBus, setFirstBus] = useState<string | null>(null);
 
-  const { nodes: modelNodes } = useMemo(() => gridToFlow(grid), [grid]);
+  const shownGrid = useMemo(() => diagramView(grid, activeDiagram), [grid, activeDiagram]);
+  const diagramName = activeDiagram ? grid.diagrams?.find((item) => item.id === activeDiagram)?.name ?? null : null;
+  const { nodes: modelNodes } = useMemo(() => gridToFlow(shownGrid), [shownGrid]);
   const placed = useMemo(() => (moving.size ? modelNodes.map((node) => (moving.has(node.id) ? { ...node, position: moving.get(node.id)! } : node)) : modelNodes), [modelNodes, moving]);
-  const geometry = useMemo(() => sldGeometry(grid, placed.map((node): BoxNode => ({
+  const geometry = useMemo(() => sldGeometry(shownGrid, placed.map((node): BoxNode => ({
     id: node.id, kind: node.data.elementKind, x: node.position.x, y: node.position.y, w: node.width ?? 116, h: node.height ?? 86, dot: node.data.subtype === "node",
-  }))), [grid, placed]);
-  const shownFault = faultBus ?? grid.buses?.[0]?.id ?? null;
+  }))), [shownGrid, placed]);
+  const shownFault = (faultBus && (shownGrid.buses ?? []).some((bus) => bus.id === faultBus))
+    ? faultBus
+    : shownGrid.buses?.[0]?.id ?? null;
   const notes = useMemo(() => annotate(grid, overlays, mode, shownFault), [grid, mode, overlays, shownFault]);
-  const { volt, names, levels } = useMemo(() => describe(grid), [grid]);
+  const { volt, names, levels } = useMemo(() => describe(shownGrid), [shownGrid]);
   const colorMode = useEditor((state) => state.workspace.colorMode);
   const setColorMode = useEditor((state) => state.setColorMode);
   const labelMode = useEditor((state) => state.workspace.labelMode);
   const setLabelMode = useEditor((state) => state.setLabelMode);
   const results = useEditor((state) => state.results);
   const colours = useMemo(() => elementColours(colorMode, grid, results), [colorMode, grid, results]);
+  const missing = useMemo(() => (activeDiagram ? missingFrom(grid, activeDiagram) : null), [activeDiagram, grid]);
+  const missingName = useMemo(() => {
+    if (!activeDiagram || !selectedId || isOnDiagram(grid, activeDiagram, selectedId)) return null;
+    return findNetworkElementName(grid, selectedId);
+  }, [activeDiagram, grid, selectedId]);
 
   const counts = useMemo(() => ([
-    ["Buses", grid.buses?.length ?? 0, ""],
-    ["Transformers", (grid.transformers?.length ?? 0) + (grid.transformers3w?.length ?? 0), "blue"],
-    ["Sources", (grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.storages?.length ?? 0), "purple"],
-    ["Solar PV", grid.static_generators?.length ?? 0, ""],
-    ["Loads", (grid.loads?.length ?? 0) + (grid.motors?.length ?? 0), "teal"],
-    ["Breakers", grid.switches?.length ?? 0, "red"],
-  ] as Array<[string, number, string]>).filter(([, count]) => count > 0), [grid]);
+    ["Buses", shownGrid.buses?.length ?? 0, ""],
+    ["Transformers", (shownGrid.transformers?.length ?? 0) + (shownGrid.transformers3w?.length ?? 0), "blue"],
+    ["Sources", (shownGrid.external_grids?.length ?? 0) + (shownGrid.generators?.length ?? 0) + (shownGrid.storages?.length ?? 0), "purple"],
+    ["Solar PV", shownGrid.static_generators?.length ?? 0, ""],
+    ["Loads", (shownGrid.loads?.length ?? 0) + (shownGrid.motors?.length ?? 0), "teal"],
+    ["Breakers", shownGrid.switches?.length ?? 0, "red"],
+  ] as Array<[string, number, string]>).filter(([, count]) => count > 0), [shownGrid]);
 
   const nodes = useMemo(() => placed.map((node): DrawNode => {
     const kind = node.data.elementKind;
@@ -287,7 +304,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
     const bar = geometry.bars.get(node.id);
     const centre = geometry.centres.get(node.id);
     const home = centre && kind !== "transformer" && kind !== "transformer3w" && kind !== "external_grid" && kind !== "generator" && kind !== "motor" && kind !== "pv"
-      ? geometry.bars.get(busOf(grid, node.id) ?? "") : undefined;
+      ? geometry.bars.get(busOf(shownGrid, node.id) ?? "") : undefined;
     return {
       ...node,
       type: bar ? "bus" : "equipment",
@@ -304,7 +321,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         target: !!tool && !!bar && tool !== "bus" && tool !== "switch",
       },
     };
-  }), [geometry, grid, mode, notes, placed, selectedId, shownFault, tool, volt, colours]);
+  }), [geometry, shownGrid, mode, notes, placed, selectedId, shownFault, tool, volt, colours]);
 
   /** Selection highlight, drawn under everything so it never covers a wire or a label. */
   const halo = useMemo(() => {
@@ -344,7 +361,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
 
   const pickElement = useCallback((id: string, clientX?: number) => {
     if (!tool || tool === "bus") { select(id); return; }
-    const isBus = (grid.buses ?? []).some((bus) => bus.id === id);
+    const isBus = (shownGrid.buses ?? []).some((bus) => bus.id === id);
     if (tool === "switch") {
       if (!isBus) finish(tool, { element: id });
       return;
@@ -356,9 +373,9 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
       else if (firstBus !== id) finish(tool, { bus: firstBus, bus2: id });
     } else if (SINGLE_BUS.includes(tool)) {
       const x = clientX === undefined ? undefined : view.screenToFlowPosition({ x: clientX, y: 0 }).x;
-      finish(tool, { bus: id, position: spotOnBus(grid, id, x, tool === "external_grid") });
+      finish(tool, { bus: id, position: spotOnBus(shownGrid, id, x, tool === "external_grid") });
     }
-  }, [finish, firstBus, grid, select, tool, view]);
+  }, [finish, firstBus, select, shownGrid, tool, view]);
   const pickWire = useCallback((id: string) => pickElement(id), [pickElement]);
 
   const onNodesChange = useCallback((changes: NodeChange<DrawNode>[]) => {
@@ -374,12 +391,12 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   }, [applyNodeChanges]);
 
   const onConnect = useCallback(({ source, target, targetHandle, sourceHandle }: Connection) => {
-    const isBus = (id: string) => (grid.buses ?? []).some((bus) => bus.id === id);
+    const isBus = (id: string) => (shownGrid.buses ?? []).some((bus) => bus.id === id);
     if (isBus(source) && isBus(target)) { updateGrid((model) => addLine(model, source, target)); return; }
     const bus = isBus(source) ? source : isBus(target) ? target : null;
     const item = bus === source ? target : source;
     if (bus) updateGrid((model) => reconnect(model, item, bus, targetHandle === "hv" || sourceHandle === "hv"));
-  }, [grid, updateGrid]);
+  }, [shownGrid, updateGrid]);
 
   const onDrop = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -443,12 +460,44 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>
       <div className="canvas-tags">
-        <span className="canvas-title">SLD canvas / {grid.name || grid.id}</span>
+        <span className="canvas-title">SLD canvas / {grid.name || grid.id}{diagramName ? ` / ${diagramName}` : ""}</span>
         {tool ? <span className="canvas-tag tool" role="status">{toolHint(tool, firstBus, toolLabel)}</span>
           : mode !== "build" && <button type="button" className="canvas-tag" onClick={onEdit}>{{ lf: "Load flow", sc: "Short circuit", arc: "Arc flash" }[mode as "lf"]} results · Back to editing</button>}
         {!tool && notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
+        {!tool && activeDiagram && missingName && selectedId && (
+          <div className="canvas-tag diagram-tag" role="status">
+            <span>{missingName} is not on this diagram.</span>
+            {onAddToDiagram && <button type="button" className="mini-button" onClick={() => onAddToDiagram(selectedId)}>Add to diagram</button>}
+            <button type="button" className="mini-button" onClick={() => setActiveDiagram(null)}>Show in whole network</button>
+          </div>
+        )}
+        {!tool && activeDiagram && missing && (missing.items.length > 0 || missing.connections > 0) && (
+          <div className="canvas-tag quiet diagram-tag" role="status">
+            <span>Not shown here: {[
+              missing.items.length > 0 ? `${missing.items.length} ${missing.items.length === 1 ? "item" : "items"}` : "",
+              missing.connections > 0 ? `${missing.connections} ${missing.connections === 1 ? "connection" : "connections"} to other busbars` : "",
+            ].filter(Boolean).join(", ")}</span>
+            {missing.items.length > 0 && (
+              <button
+                type="button"
+                className="mini-button"
+                onClick={() => {
+                  let changed = false;
+                  updateGrid((model) => {
+                    const next = addToDiagram(model, activeDiagram, missing.items.map((item) => item.id), false);
+                    changed = next !== model;
+                    return next;
+                  });
+                  if (changed) useEditor.setState((state) => ({ revision: state.revision + 1 }));
+                }}
+              >
+                Add items
+              </button>
+            )}
+          </div>
+        )}
       </div>
-      {!nodes.length && !tool && <div className="canvas-empty"><b>Empty drawing</b><span>Pick Busbar in the ribbon, then click here to place it.</span></div>}
+      {!nodes.length && !tool && <div className="canvas-empty"><b>{activeDiagram ? "Empty diagram" : "Empty drawing"}</b><span>{activeDiagram ? "Use Add equipment in the diagram menu or place a busbar." : "Pick Busbar in the ribbon, then click here to place it."}</span></div>}
       <div className="canvas-foot">
         <div className="canvas-legend">
           {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}
@@ -529,6 +578,18 @@ function describe(grid: Grid) {
       return [kind, list.length > 3 ? `${volts(list[0])} to ${volts(list[list.length - 1])}` : list.map(volts).join(", ")];
     }),
   };
+}
+
+function findNetworkElementName(grid: Grid, id: string): string | null {
+  const lists = [
+    grid.buses, grid.external_grids, grid.lines, grid.transformers, grid.transformers3w,
+    grid.loads, grid.motors, grid.static_generators, grid.generators, grid.storages, grid.shunts, grid.switches,
+  ];
+  for (const list of lists) {
+    const found = list?.find((item) => item.id === id);
+    if (found) return found.name || found.id;
+  }
+  return null;
 }
 
 function reconnect(model: Grid, id: string, bus: string, hv: boolean): Grid {

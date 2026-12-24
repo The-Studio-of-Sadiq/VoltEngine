@@ -6,7 +6,7 @@ import { SymbolIcon } from "../canvas/SymbolIcon";
 import { modelKey } from "../model/modelKey";
 import { arcTone, breakerDuty, fixed, power, volts } from "../model/annotate";
 import { checkPair, relayPickup, relayTms } from "../model/coordination";
-import { setAnnotationText, type ElementKind, type Grid } from "../model/flow";
+import type { ElementKind, Grid } from "../model/flow";
 import { TYPICAL_GENERATOR } from "../model/place";
 import type { Generator } from "../model/voltgrid";
 import { studyLabel } from "../model/i18n";
@@ -90,11 +90,11 @@ export function Inspector() {
 }
 
 function NoteSettings() {
-  const { removeSelected, selectedAnnotation: note, updateGrid } = useApp();
+  const { removeSelected, selectedAnnotation: note, updateNoteText } = useApp();
   if (!note) return null;
   return <>
     <header className="selected-card"><h2>Note</h2><p>{note.id}</p></header>
-    <label className="property-block">Text<textarea defaultValue={note.text ?? ""} aria-label="Note text" onBlur={(event) => { const text = event.target.value; if (text !== (note.text ?? "")) updateGrid((model) => setAnnotationText(model, note.id, text)); }} /></label>
+    <label className="property-block">Text<textarea defaultValue={note.text ?? ""} aria-label="Note text" onBlur={(event) => { const text = event.target.value; if (text !== (note.text ?? "")) updateNoteText(note.id, text); }} /></label>
     <div className="property-actions"><button type="button" className="danger-button" onClick={removeSelected}>Delete</button></div>
   </>;
 }
@@ -123,9 +123,10 @@ function RelaySettings() {
 }
 
 function ElementSettings() {
-  const { busChoices, grid, mode, openEditor, properties, removeSelected, rotateSelected, selected, updateGrid } = useApp();
+  const { busChoices, deleteSelectedFromNetwork, diagramOnScreen, grid, mode, openEditor, properties, removeFromActiveDiagram, removeSelected, rotateSelected, selected, selectedOnDiagram, updateGrid } = useApp();
   if (!selected) return null;
   const { kind, element } = selected;
+  const canRotate = selectedOnDiagram && kind !== "line" && kind !== "switch";
   const save = (key: string) => (value: string) => updateGrid((model) => updateProperty(model, kind, element.id, key, value));
   const field = (spec: PropertySpec) => {
     const options = CHOICES[kind]?.[spec.key] ?? (BUS_KEYS.has(spec.key) ? busChoices.map((id) => [id, grid.buses?.find((bus) => bus.id === id)?.name || id]) : null);
@@ -148,10 +149,18 @@ function ElementSettings() {
     {phases.length > 0 && <details className="property-group"><summary>Per phase</summary>{phases.map(field)}</details>}
     {reliability.length > 0 && <details className="property-group"><summary>Reliability</summary>{reliability.map(field)}</details>}
     {kind === "bus" && <Connected bus={element.id} />}
-    {mode === "build" && <div className="property-actions">
-      <button type="button" className="toolbar-btn" onClick={rotateSelected}>Rotate</button>
-      <button type="button" className="danger-button" onClick={removeSelected}>Delete</button>
-    </div>}
+    {mode === "build" && (diagramOnScreen ? (
+      <div className="property-actions">
+        <button type="button" className="toolbar-btn" disabled={!canRotate} onClick={rotateSelected}>Rotate</button>
+        <button type="button" className="toolbar-btn" disabled={kind === "line" || kind === "switch" || !selectedOnDiagram} onClick={removeFromActiveDiagram}>Remove from diagram</button>
+        <button type="button" className="danger-button" onClick={deleteSelectedFromNetwork}>Delete from network</button>
+      </div>
+    ) : (
+      <div className="property-actions">
+        <button type="button" className="toolbar-btn" disabled={!canRotate} onClick={rotateSelected}>Rotate</button>
+        <button type="button" className="danger-button" onClick={removeSelected}>Delete</button>
+      </div>
+    ))}
   </>;
 }
 

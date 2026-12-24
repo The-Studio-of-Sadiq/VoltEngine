@@ -4,10 +4,22 @@ import {
   addAnnotation,
   deleteElement,
   nextId,
+  setAnnotationText,
   type ElementKind,
   type Grid,
 } from "../model/flow";
-import { applyElkLayout, elkLayoutPositions, withLayout } from "../model/elkLayout";
+import {
+  addDiagramAnnotation,
+  addToDiagram,
+  applyDiagramElkLayout,
+  diagramView,
+  isOnDiagram,
+  nextDiagramNoteId,
+  removeFromDiagram,
+  rotateOnDiagram,
+  setDiagramAnnotationText,
+} from "../model/diagrams";
+import { elkLayoutPositions, withLayout } from "../model/elkLayout";
 import type {
   CoordinationPair,
   Relay,
@@ -100,7 +112,7 @@ import {
 } from "../platform";
 import { gradeRelays, relaysFromBreakers } from "../model/coordination";
 import { modelKey } from "../model/modelKey";
-import { placeElement, type Placement } from "../model/place";
+import { placeElement, spotForBus, spotOnBus, type Placement } from "../model/place";
 import { useEditor, type ArcRow, type Mode } from "../store";
 
 /** Ribbon on screen. "home", "standards" and the like only change the ribbon, not the view. */
@@ -118,10 +130,10 @@ import {
   type AutofixSuggestion,
   downloadBlob,
   downloadTextFile,
+  elementName,
   errorDetail,
   type GitStatus,
   palette,
-  patchItem,
   records,
   specsFor,
 } from "./helpers";
@@ -152,6 +164,8 @@ export function useController() {
   const setSymbolStyle = useEditor((state) => state.setSymbolStyle);
   const tabs = useEditor((state) => state.tabs);
   const activeTabId = useEditor((state) => state.activeTabId);
+  const activeDiagram = useEditor((state) => state.activeDiagram);
+  const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
   const openTab = useEditor((state) => state.openTab);
   const switchTab = useEditor((state) => state.switchTab);
   const closeTab = useEditor((state) => state.closeTab);
@@ -279,9 +293,14 @@ export function useController() {
   }, [grid, selectedId]);
   const properties = selected ? specsFor(selected.kind, selected.element) : [];
   const busChoices = (grid.buses ?? []).map((bus) => bus.id);
+  const diagramOnScreen = !page && mode !== "all" && mode !== "tcc" ? activeDiagram : null;
+  const diagramOnScreenObj = diagramOnScreen ? (grid.diagrams ?? []).find((item) => item.id === diagramOnScreen) ?? null : null;
   const selectedAnnotation = selectedId
-    ? (grid.annotations ?? []).find((item) => item.id === selectedId) ?? null
+    ? ((diagramOnScreenObj ? diagramOnScreenObj.annotations : grid.annotations) ?? []).find((item) => item.id === selectedId) ?? null
     : null;
+  const selectedOnDiagram = Boolean(
+    selectedAnnotation || (selected && (!diagramOnScreen || isOnDiagram(grid, diagramOnScreen, selected.element.id))),
+  );
   const elapsed = overlays.load_flow?.data.elapsed_ms;
   const elapsedLabel = elapsed == null ? "—" : elapsed < 1000 ? `${Math.round(elapsed)} ms` : `${(elapsed / 1000).toFixed(2)} s`;
 
@@ -305,12 +324,20 @@ export function useController() {
   }, []);
 
   const addNote = useCallback(() => {
-    const id = nextId(grid, "note");
-    updateGrid((model) => addAnnotation(model, undefined, "New note", id));
+    const id = nextDiagramNoteId(grid);
+    updateGrid((model) =>
+      diagramOnScreen ? addDiagramAnnotation(model, diagramOnScreen, undefined, "New note", id) : addAnnotation(model, undefined, "New note", id),
+    );
     setMode("build");
     select(id);
     log("info", `Annotation ${id} added — double-click it on the drawing to edit.`);
-  }, [grid, log, select, updateGrid]);
+  }, [diagramOnScreen, grid, log, select, setMode, updateGrid]);
+
+  const updateNoteText = useCallback((noteId: string, text: string) => {
+    updateGrid((model) =>
+      diagramOnScreen ? setDiagramAnnotationText(model, diagramOnScreen, noteId, text) : setAnnotationText(model, noteId, text),
+    );
+  }, [diagramOnScreen, updateGrid]);
 
   const resolveApiBase = useCallback(async () => {
     if (apiBase) return apiBase;
@@ -781,18 +808,27 @@ export function useController() {
   const openSearchMatch = useCallback(
     async (match: ProjectSearchMatch) => {
       if (!match.scenario_id || !voltProjectDir || match.scenario_id === projectSummary?.active_scenario) {
-        select(match.id);
+        if (match.list === "diagrams") {
+          if ((grid.diagrams ?? []).some((diagram) => diagram.id === match.id)) setActiveDiagram(match.id);
+        } else {
+          select(match.id);
+        }
         return;
       }
       setProjectBusy(true);
       try {
         const base = await resolveApiBase();
         const loaded = await loadProjectScenario(base, voltProjectDir, match.scenario_id);
-        openTab(await withLayout(loaded), {
+        const laidOut = await withLayout(loaded);
+        openTab(laidOut, {
           filePath: `${voltProjectDir}/scenarios/${match.scenario_id}.volt.json`,
           fileName: `${match.scenario_id}.volt.json`,
         });
-        select(match.id);
+        if (match.list === "diagrams") {
+          if ((laidOut.diagrams ?? []).some((diagram) => diagram.id === match.id)) setActiveDiagram(match.id);
+        } else {
+          select(match.id);
+        }
         log("success", `Scenario ${match.scenario_id} opened in a new tab.`);
       } catch (error) {
         log(
@@ -803,7 +839,7 @@ export function useController() {
         setProjectBusy(false);
       }
     },
-    [log, openTab, projectSummary?.active_scenario, resolveApiBase, select, voltProjectDir],
+    [grid.diagrams, log, openTab, projectSummary?.active_scenario, resolveApiBase, select, setActiveDiagram, voltProjectDir],
   );
 
   const installPackFromSource = useCallback(async () => {
@@ -910,39 +946,73 @@ export function useController() {
     }
   }, [faultCase, grid, log, resolveApiBase]);
 
+  const diagramExportContext = useCallback(() => {
+    if (!activeDiagram) {
+      return { exportGrid: grid, suffix: "", empty: false, diagramName: null as string | null };
+    }
+    const diagram = grid.diagrams?.find((item) => item.id === activeDiagram);
+    const projected = diagramView(grid, activeDiagram);
+    const empty = !(projected.buses?.length) && !(projected.annotations?.length);
+    const diagramName = diagram?.name || activeDiagram;
+    const projectName = grid.name || grid.id;
+    const safe = diagramName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || activeDiagram;
+    return {
+      exportGrid: { ...projected, name: `${projectName} - ${diagramName}` },
+      suffix: `-${safe}`,
+      empty,
+      diagramName,
+    };
+  }, [activeDiagram, grid]);
+
   const downloadSld = useCallback(async (format: "svg" | "png") => {
     try {
-      const { svg, width, height } = buildSldSvg(grid, withResults(grid, overlays).results?.load_flow);
+      const { exportGrid, suffix, empty, diagramName } = diagramExportContext();
+      if (empty) {
+        const message = `Diagram "${diagramName}" is empty. Add equipment before exporting.`;
+        setNotice(message);
+        log("error", message);
+        return;
+      }
+      const { svg, width, height } = buildSldSvg(exportGrid, withResults(grid, overlays).results?.load_flow);
       if (format === "svg") {
-        downloadTextFile("voltengine-sld.svg", svg, "image/svg+xml");
+        downloadTextFile(`voltengine-sld${suffix}.svg`, svg, "image/svg+xml");
       } else {
-        downloadBlob(await svgToPngBlob(svg, width, height), "voltengine-sld.png");
+        downloadBlob(await svgToPngBlob(svg, width, height), `voltengine-sld${suffix}.png`);
       }
       log("success", `Single-line diagram downloaded (${format.toUpperCase()}).`);
     } catch (error) {
       log("error", `SLD ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [grid, log, overlays]);
+  }, [diagramExportContext, grid, log, overlays]);
 
   const downloadSldPdf = useCallback(async () => {
+    const { exportGrid, suffix, empty, diagramName } = diagramExportContext();
+    if (empty) {
+      const message = `Diagram "${diagramName}" is empty. Add equipment before exporting.`;
+      setNotice(message);
+      log("error", message);
+      return;
+    }
     setBusy(true);
     try {
       const base = await resolveApiBase();
       const overlay = Boolean(overlays.load_flow?.data);
+      const fullWithResults = withResults(grid, overlays);
+      const payloadGrid = activeDiagram ? { ...exportGrid, results: fullWithResults.results } : fullWithResults;
       const response = await fetch(`${base}/sld/export-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid: withResults(grid, overlays), theme, overlay, symbol_style: symbolStyle }),
+        body: JSON.stringify({ grid: payloadGrid, theme, overlay, symbol_style: symbolStyle }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
-      downloadBlob(await response.blob(), "voltengine-sld.pdf");
+      downloadBlob(await response.blob(), `voltengine-sld${suffix}.pdf`);
       log("success", `Single-line diagram downloaded (PDF${overlay ? ", load-flow overlay" : ""}).`);
     } catch (error) {
       log("error", `SLD PDF export failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase, symbolStyle, theme, overlays]);
+  }, [activeDiagram, diagramExportContext, grid, log, resolveApiBase, symbolStyle, theme, overlays]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1036,23 +1106,30 @@ export function useController() {
   }, [grid, log, overlays, resolveApiBase]);
 
   const exportDxf = useCallback(async () => {
+    const { exportGrid, suffix, empty, diagramName } = diagramExportContext();
+    if (empty) {
+      const message = `Diagram "${diagramName}" is empty. Add equipment before exporting.`;
+      setNotice(message);
+      log("error", message);
+      return;
+    }
     setBusy(true);
     try {
       const base = await resolveApiBase();
       const response = await fetch(`${base}/export/dxf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid }),
+        body: JSON.stringify({ grid: exportGrid }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
-      downloadTextFile("voltengine.dxf", await response.text(), "application/dxf");
-      log("success", "SLD layout downloaded (voltengine.dxf, export only).");
+      downloadTextFile(`voltengine${suffix}.dxf`, await response.text(), "application/dxf");
+      log("success", `SLD layout downloaded (voltengine${suffix}.dxf, export only).`);
     } catch (error) {
       log("error", `DXF export failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase]);
+  }, [diagramExportContext, log, resolveApiBase]);
 
   const updatePackRate = useCallback(async () => {
     const packDir = ratePackDir.trim();
@@ -1122,6 +1199,7 @@ export function useController() {
   }, [libraryKind, libraryPath, log, ratePackDir, resolveApiBase]);
 
   const runScript = useCallback(async () => {
+    const startDoc = useEditor.getState().doc;
     setBusy(true);
     try {
       const base = await resolveApiBase();
@@ -1137,6 +1215,9 @@ export function useController() {
       lines.push(`(${payload.steps ?? 0} script steps)`);
       setScriptOutput(lines.join("\n"));
       if (payload.ok && payload.grid) {
+        if (useEditor.getState().doc !== startDoc || useEditor.getState().grid !== grid) {
+          throw new Error("The model changed while the script was running. Run it again.");
+        }
         updateGrid(() => payload.grid as Grid);
         log("success", "Script ran; canvas updated with the script's grid copy.");
       } else {
@@ -1419,7 +1500,7 @@ export function useController() {
       if (!run.wanted()) return;
       if (action === "scale_loads") {
         // Edits made while it ran would be lost, so refuse instead.
-        if (modelKey(useEditor.getState().grid) !== modelKey(grid)) throw new Error("the model changed while the loads were being scaled. Run it again.");
+        if (useEditor.getState().grid !== grid) throw new Error("the model changed while the loads were being scaled. Run it again.");
         updateGrid(() => payload as Grid);
         log("success", "Loads scaled ×1.5 — use Undo (Ctrl Z) to revert.");
         return;
@@ -1614,9 +1695,10 @@ export function useController() {
   const autoLayout = useCallback(async () => {
     setBusy(true);
     try {
-      const positions = await elkLayoutPositions(grid);
+      const target = activeDiagram ? diagramView(grid, activeDiagram) : grid;
+      const positions = await elkLayoutPositions(target);
       // An ordinary edit: it can be undone, and the file and its results stay.
-      updateGrid((model) => applyElkLayout(model, positions));
+      updateGrid((model) => applyDiagramElkLayout(model, activeDiagram, positions));
       useEditor.setState((state) => ({ revision: state.revision + 1 }));
       log("success", "Layout tidied.");
     } catch (error) {
@@ -1624,7 +1706,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, updateGrid]);
+  }, [activeDiagram, grid, log, updateGrid]);
 
   const compareWithFile = useCallback(async (file: File) => {
     setBusy(true);
@@ -1767,16 +1849,97 @@ export function useController() {
   }, [log]);
 
   const addElement = useCallback((kind: ElementKind, at: Placement = {}) => {
-    const placed = placeElement(grid, kind, at);
+    if (!activeDiagram) {
+      const placed = placeElement(grid, kind, at);
+      if ("error" in placed) {
+        log("error", placed.error);
+        setNotice(placed.error);
+        return;
+      }
+      updateGrid(() => placed.grid);
+      select(placed.id);
+      log("info", `${palette.find((item) => item.kind === kind)?.label ?? kind} added.`);
+      return;
+    }
+
+    const view = diagramView(grid, activeDiagram);
+    const viewBuses = view.buses ?? [];
+    if (kind !== "bus" && !viewBuses.length) {
+      const message = "Add a busbar to this diagram first.";
+      log("error", message);
+      setNotice(message);
+      return;
+    }
+
+    const bus = at.bus ?? viewBuses[0]?.id;
+    const otherViewBuses = viewBuses.filter((item) => item.id !== bus).map((item) => item.id);
+    let bus2 = at.bus2;
+    let bus3 = at.bus3;
+    if ((kind === "transformer" || kind === "line") && !bus2) {
+      if (!otherViewBuses.length) {
+        const message = kind === "transformer" ? "A transformer needs two busbars on this diagram." : "A cable or line needs two different busbars on this diagram.";
+        log("error", message);
+        setNotice(message);
+        return;
+      }
+      bus2 = otherViewBuses[0];
+    }
+    if (kind === "transformer3w") {
+      if (otherViewBuses.length < 2) {
+        const message = "A three-winding transformer needs three busbars on this diagram.";
+        log("error", message);
+        setNotice(message);
+        return;
+      }
+      bus2 = bus2 ?? otherViewBuses[0];
+      bus3 = bus3 ?? otherViewBuses.find((id) => id !== bus2);
+    }
+    let switchElement = at.element;
+    if (kind === "switch" && !switchElement) {
+      const fitted = new Set((grid.switches ?? []).map((item) => `${item.bus}:${item.element}`));
+      const viewSpots = [
+        ...(view.lines ?? []).flatMap((item) => [item.from_bus, item.to_bus].map((end) => ({ bus: end, element: item.id }))),
+        ...(view.transformers ?? []).flatMap((item) => [item.lv_bus, item.hv_bus].map((end) => ({ bus: end, element: item.id }))),
+      ].filter((spot) => !fitted.has(`${spot.bus}:${spot.element}`));
+      if (!viewSpots.length) {
+        const message = "Add a cable or transformer to this diagram first. A breaker is fitted to one.";
+        log("error", message);
+        setNotice(message);
+        return;
+      }
+      switchElement = viewSpots[0].element;
+    }
+
+    const placed = placeElement(grid, kind, { ...at, bus, bus2, bus3, element: switchElement, position: undefined });
     if ("error" in placed) {
       log("error", placed.error);
       setNotice(placed.error);
       return;
     }
-    updateGrid(() => placed.grid);
+
+    let nextGrid = placed.grid;
+    if (kind !== "line" && kind !== "switch") {
+      let pos = at.position;
+      if (!pos) {
+        if (kind === "bus") {
+          pos = spotForBus(view);
+        } else if (kind === "transformer") {
+          const a = viewBuses.find((item) => item.id === bus);
+          const b = viewBuses.find((item) => item.id === bus2);
+          const mid = (item?: typeof a) => (item?.layout?.x ?? 100) + (item?.layout?.width ?? 180) / 2;
+          const narrow = (a?.layout?.width ?? 180) < (b?.layout?.width ?? 180) ? a : b;
+          pos = { x: Math.round(mid(narrow) - 58), y: Math.round(((a?.layout?.y ?? 100) + (b?.layout?.y ?? 300)) / 2 - 11) };
+        } else {
+          pos = spotOnBus(view, bus, undefined, kind === "external_grid");
+        }
+      }
+      nextGrid = addToDiagram(nextGrid, activeDiagram, [placed.id], false, new Map([[placed.id, pos]]));
+    }
+
+    updateGrid(() => nextGrid);
     select(placed.id);
     log("info", `${palette.find((item) => item.kind === kind)?.label ?? kind} added.`);
-  }, [grid, log, select, updateGrid]);
+  }, [activeDiagram, grid, log, select, updateGrid]);
 
   /** Create coordination devices from the breakers already on the drawing. */
   const relaysFromDrawing = useCallback(() => {
@@ -1861,37 +2024,85 @@ export function useController() {
   }, [notice]);
 
   const rotateSelected = useCallback(() => {
+    if (!selected || selected.kind === "line" || selected.kind === "switch") return;
+    if (diagramOnScreen && !isOnDiagram(grid, diagramOnScreen, selected.element.id)) return;
+    updateGrid((model) => rotateOnDiagram(model, diagramOnScreen, selected.element.id));
+  }, [diagramOnScreen, grid, selected, updateGrid]);
+
+  const removeFromActiveDiagram = useCallback(() => {
+    if (!diagramOnScreen || !selectedId) return;
+    const diagramName = grid.diagrams?.find((item) => item.id === diagramOnScreen)?.name ?? diagramOnScreen;
+    if (selectedAnnotation) {
+      updateGrid((model) => removeFromDiagram(model, diagramOnScreen, selectedAnnotation.id));
+      log("info", `Removed ${selectedAnnotation.id} from diagram ${diagramName}.`);
+      select(null);
+      return;
+    }
     if (!selected) return;
-    updateGrid((model) => {
-      const rotate = (layout: { rotation?: 0 | 90 | 180 | 270 } | undefined) => ({
-        ...layout,
-        rotation: (((layout?.rotation ?? 0) + 90) % 360) as 0 | 90 | 180 | 270,
-      });
-      switch (selected.kind) {
-        case "bus": return { ...model, buses: patchItem(model.buses, selected.element.id, { layout: rotate(model.buses?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "external_grid": return { ...model, external_grids: patchItem(model.external_grids, selected.element.id, { layout: rotate(model.external_grids?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "transformer": return { ...model, transformers: patchItem(model.transformers, selected.element.id, { layout: rotate(model.transformers?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "load": return { ...model, loads: patchItem(model.loads, selected.element.id, { layout: rotate(model.loads?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "pv": return { ...model, static_generators: patchItem(model.static_generators, selected.element.id, { layout: rotate(model.static_generators?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "generator": return { ...model, generators: patchItem(model.generators, selected.element.id, { layout: rotate(model.generators?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "storage": return { ...model, storages: patchItem(model.storages, selected.element.id, { layout: rotate(model.storages?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "shunt": return { ...model, shunts: patchItem(model.shunts, selected.element.id, { layout: rotate(model.shunts?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "transformer3w": return { ...model, transformers3w: patchItem(model.transformers3w, selected.element.id, { layout: rotate(model.transformers3w?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "motor": return { ...model, motors: patchItem(model.motors, selected.element.id, { layout: rotate(model.motors?.find((item) => item.id === selected.element.id)?.layout) }) };
-        case "line":
-        case "switch": return model;
-      }
-      return model;
-    });
-  }, [selected, updateGrid]);
+    if (!isOnDiagram(grid, diagramOnScreen, selected.element.id)) {
+      setNotice(`${elementName(selected.element)} is not on this diagram.`);
+      return;
+    }
+    if (selected.kind === "line" || selected.kind === "switch") {
+      setNotice("Cables, lines and breakers follow their busbars. Use Delete from network to delete this one.");
+      return;
+    }
+    updateGrid((model) => removeFromDiagram(model, diagramOnScreen, selected.element.id));
+    log("info", `Removed ${elementName(selected.element)} from diagram ${diagramName}. It is still in the network.`);
+    select(null);
+  }, [diagramOnScreen, grid, log, select, selected, selectedAnnotation, selectedId, updateGrid]);
+
+  const deleteSelectedFromNetwork = useCallback(() => {
+    if (!selected && !selectedAnnotation) return;
+    if (selectedAnnotation && diagramOnScreen) {
+      const diagramName = grid.diagrams?.find((item) => item.id === diagramOnScreen)?.name ?? diagramOnScreen;
+      updateGrid((model) => removeFromDiagram(model, diagramOnScreen, selectedAnnotation.id));
+      log("info", `Removed ${selectedAnnotation.id} from diagram ${diagramName}.`);
+      select(null);
+      return;
+    }
+    const targetId = selected?.element.id ?? selectedAnnotation?.id;
+    if (!targetId) return;
+    const otherCount = (grid.diagrams ?? []).filter((item) => item.id !== diagramOnScreen && isOnDiagram(grid, item.id, targetId)).length;
+    const label = selected ? elementName(selected.element) : (selectedAnnotation?.id ?? targetId);
+    updateGrid((model) => deleteElement(model, targetId));
+    if (otherCount > 0) {
+      log("info", `Deleted ${label} from the network. It was also on ${otherCount} ${otherCount === 1 ? "diagram" : "diagrams"}.`);
+    } else {
+      log("info", `Removed ${targetId}.`);
+    }
+    select(null);
+  }, [diagramOnScreen, grid, log, select, selected, selectedAnnotation, updateGrid]);
 
   const removeSelected = useCallback(() => {
-    if (selectedId) {
-      updateGrid((model) => deleteElement(model, selectedId));
-      log("info", `Removed ${selected?.element.id ?? selectedAnnotation?.id ?? selectedId}.`);
-      select(null);
-    }
-  }, [log, select, selected, selectedAnnotation, selectedId, updateGrid]);
+    if (diagramOnScreen) removeFromActiveDiagram();
+    else deleteSelectedFromNetwork();
+  }, [deleteSelectedFromNetwork, diagramOnScreen, removeFromActiveDiagram]);
+
+  const addSelectedToActiveDiagram = useCallback((id: string) => {
+    if (!activeDiagram) return;
+    const ln = (grid.lines ?? []).find((item) => item.id === id);
+    const sw = (grid.switches ?? []).find((item) => item.id === id);
+    const ids = ln
+      ? [ln.from_bus, ln.to_bus]
+      : sw
+        ? sw.element_type === "bus"
+          ? [sw.bus, sw.element]
+          : sw.element_type === "line"
+            ? (() => {
+                const target = (grid.lines ?? []).find((item) => item.id === sw.element);
+                return target ? [target.from_bus, target.to_bus] : [sw.bus];
+              })()
+            : [sw.element]
+        : [id];
+    let changed = false;
+    updateGrid((model) => {
+      const next = addToDiagram(model, activeDiagram, ids, false);
+      changed = next !== model;
+      return next;
+    });
+    if (changed) useEditor.setState((state) => ({ revision: state.revision + 1 }));
+  }, [activeDiagram, grid.lines, grid.switches, updateGrid]);
 
   /** Value of the focused field when it was entered or last saved with Enter. */
   const typedFrom = useRef("");
@@ -2282,6 +2493,9 @@ export function useController() {
     setSymbolStyle,
     tabs,
     activeTabId,
+    activeDiagram,
+    diagramOnScreen,
+    setActiveDiagram,
     openTab,
     switchTab,
     closeTab,
@@ -2429,11 +2643,13 @@ export function useController() {
     dxfInput,
     compareInput,
     selected,
+    selectedOnDiagram,
     properties,
     busChoices,
     selectedAnnotation,
     elapsedLabel,
     addNote,
+    updateNoteText,
     resolveApiBase,
     handleOpenedFile,
     triggerOpen,
@@ -2514,6 +2730,9 @@ export function useController() {
     addElement,
     rotateSelected,
     removeSelected,
+    removeFromActiveDiagram,
+    deleteSelectedFromNetwork,
+    addSelectedToActiveDiagram,
     loadBenchmark,
     ansiRows,
     violations,

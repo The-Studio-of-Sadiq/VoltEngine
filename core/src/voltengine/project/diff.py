@@ -52,6 +52,64 @@ def _element_changes(old: dict[str, Any], new: dict[str, Any]) -> tuple[dict[str
     return changes, moved
 
 
+def _item_geom(item: dict[str, Any]) -> tuple[Any, Any, Any, Any]:
+    return (
+        item.get("x"),
+        item.get("y"),
+        item.get("width"),
+        0 if item.get("rotation") is None else item.get("rotation", 0),
+    )
+
+
+def _note_pos(note: dict[str, Any]) -> tuple[Any, Any]:
+    return (note.get("x", 0.0), note.get("y", 0.0))
+
+
+def _note_label(note: dict[str, Any]) -> str:
+    nid = str(note.get("id", ""))
+    text = str(note.get("text") or "").strip()
+    if not text:
+        return nid
+    short = text if len(text) <= 40 else f"{text[:37]}..."
+    return f"{nid}: {short}"
+
+
+def _diff_diagram(old_d: dict[str, Any], new_d: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    changes: dict[str, Any] = {}
+    if old_d.get("name") != new_d.get("name"):
+        changes["name"] = {"old": old_d.get("name"), "new": new_d.get("name")}
+    old_items = _by_id(old_d.get("items") or [])
+    new_items = _by_id(new_d.get("items") or [])
+    added_items = sorted(new_items.keys() - old_items.keys())
+    removed_items = sorted(old_items.keys() - new_items.keys())
+    if added_items or removed_items:
+        changes["items"] = {"old": removed_items, "new": added_items}
+
+    old_notes = _by_id(old_d.get("annotations") or [])
+    new_notes = _by_id(new_d.get("annotations") or [])
+    added_notes = sorted(new_notes.keys() - old_notes.keys())
+    removed_notes = sorted(old_notes.keys() - new_notes.keys())
+    if added_notes or removed_notes:
+        changes["notes"] = {
+            "old": [_note_label(old_notes[nid]) for nid in removed_notes],
+            "new": [_note_label(new_notes[nid]) for nid in added_notes],
+        }
+    for nid in sorted(old_notes.keys() & new_notes.keys()):
+        old_text = old_notes[nid].get("text") or ""
+        new_text = new_notes[nid].get("text") or ""
+        if old_text != new_text:
+            changes[f"note.{nid}.text"] = {"old": old_text, "new": new_text}
+
+    moved = any(
+        _item_geom(old_items[iid]) != _item_geom(new_items[iid])
+        for iid in (old_items.keys() & new_items.keys())
+    ) or any(
+        _note_pos(old_notes[nid]) != _note_pos(new_notes[nid])
+        for nid in (old_notes.keys() & new_notes.keys())
+    )
+    return changes, moved
+
+
 def diff_grids(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     """Diff two VoltGrid-as-dict payloads. Returns added/removed/changed elements."""
     grid_changes: dict[str, Any] = {}
@@ -83,6 +141,28 @@ def diff_grids(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
                         "moved": moved,
                     }
                 )
+    old_diagrams = _by_id(old.get("diagrams") or [])
+    new_diagrams = _by_id(new.get("diagrams") or [])
+    for did in sorted(new_diagrams.keys() - old_diagrams.keys()):
+        el = new_diagrams[did]
+        added.append({"list": "diagrams", "id": did, "name": el.get("name", "")})
+    for did in sorted(old_diagrams.keys() - new_diagrams.keys()):
+        el = old_diagrams[did]
+        removed.append({"list": "diagrams", "id": did, "name": el.get("name", "")})
+    for did in sorted(old_diagrams.keys() & new_diagrams.keys()):
+        old_d = old_diagrams[did]
+        new_d = new_diagrams[did]
+        changes, moved = _diff_diagram(old_d, new_d)
+        if changes or moved:
+            changed.append(
+                {
+                    "list": "diagrams",
+                    "id": did,
+                    "name": new_d.get("name", old_d.get("name", "")),
+                    "changes": changes,
+                    "moved": moved,
+                }
+            )
     summary = f"{len(added)} added, {len(removed)} removed, {len(changed)} changed"
     if grid_changes:
         summary += f", grid settings changed ({', '.join(sorted(grid_changes))})"

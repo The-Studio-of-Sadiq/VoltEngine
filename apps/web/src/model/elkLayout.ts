@@ -3,7 +3,7 @@ import { gridToFlow } from "./flow";
 import ELK from "elkjs/lib/elk.bundled.js";
 
 /** Width of a busbar that has room for everything hanging from it. */
-function busWidths(grid: Grid): Map<string, number> {
+export function busWidths(grid: Grid): Map<string, number> {
   const taps = new Map<string, number>();
   for (const edge of gridToFlow(grid).edges) {
     for (const end of [edge.source, edge.target]) taps.set(end, (taps.get(end) ?? 0) + 1);
@@ -48,34 +48,67 @@ export async function elkLayoutPositions(grid: Grid): Promise<Map<string, { x: n
 }
 
 export function applyElkLayout(grid: Grid, positions: Map<string, { x: number; y: number }>): Grid {
+  if (!positions.size) return grid;
   const widths = busWidths(grid);
-  return {
-    ...grid,
-    buses: update(grid.buses, positions).map((bus) =>
-      positions.has(bus.id) ? { ...bus, layout: { ...bus.layout, width: widths.get(bus.id) } } : bus,
-    ),
-    external_grids: update(grid.external_grids, positions),
-    transformers: update(grid.transformers, positions),
-    transformers3w: update(grid.transformers3w, positions),
-    loads: update(grid.loads, positions),
-    motors: update(grid.motors, positions),
-    static_generators: update(grid.static_generators, positions),
-    generators: update(grid.generators, positions),
-    storages: update(grid.storages, positions),
-    shunts: update(grid.shunts, positions),
-    annotations: (grid.annotations ?? []).map((item) =>
-      positions.has(item.id) ? { ...item, ...positions.get(item.id) } : item,
-    ),
-  };
-}
+  let changed = false;
 
-function update<T extends { id: string; layout?: { x?: number; y?: number } }>(
-  items: T[] | undefined,
-  positions: Map<string, { x: number; y?: number }>,
-): T[] {
-  return (items ?? []).map((item) =>
-    positions.has(item.id) ? { ...item, layout: { ...item.layout, ...positions.get(item.id) } } : item,
-  );
+  const updateList = <T extends { id: string; layout?: { x?: number; y?: number; width?: number | null } }>(
+    items: T[] | undefined,
+    withWidth = false,
+  ): T[] | undefined => {
+    if (!items) return items;
+    let listChanged = false;
+    const next = items.map((item) => {
+      const pos = positions.get(item.id);
+      if (!pos) return item;
+      const nextWidth = withWidth ? widths.get(item.id) : item.layout?.width;
+      if (item.layout?.x === pos.x && item.layout?.y === pos.y && (!withWidth || item.layout?.width === nextWidth)) {
+        return item;
+      }
+      listChanged = true;
+      changed = true;
+      return {
+        ...item,
+        layout: {
+          ...item.layout,
+          x: pos.x,
+          y: pos.y,
+          ...(withWidth ? { width: nextWidth } : {}),
+        },
+      };
+    });
+    return listChanged ? next : items;
+  };
+
+  const nextAnnotations = grid.annotations
+    ? (() => {
+        let annChanged = false;
+        const mapped = grid.annotations.map((item) => {
+          const pos = positions.get(item.id);
+          if (!pos || (item.x === pos.x && item.y === pos.y)) return item;
+          annChanged = true;
+          changed = true;
+          return { ...item, ...pos };
+        });
+        return annChanged ? mapped : grid.annotations;
+      })()
+    : grid.annotations;
+
+  const next: Grid = {
+    ...grid,
+    buses: updateList(grid.buses, true),
+    external_grids: updateList(grid.external_grids),
+    transformers: updateList(grid.transformers),
+    transformers3w: updateList(grid.transformers3w),
+    loads: updateList(grid.loads),
+    motors: updateList(grid.motors),
+    static_generators: updateList(grid.static_generators),
+    generators: updateList(grid.generators),
+    storages: updateList(grid.storages),
+    shunts: updateList(grid.shunts),
+    annotations: nextAnnotations,
+  };
+  return changed ? next : grid;
 }
 
 /** True when most busbars have no position or crowd onto the same few spots, as in files from

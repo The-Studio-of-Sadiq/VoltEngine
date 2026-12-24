@@ -961,6 +961,96 @@
       "title": "DcResults",
       "type": "object"
     },
+    "Diagram": {
+      "additionalProperties": false,
+      "description": "Named extra drawing showing a subset of the network (schema 1.2).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DiagramItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "title": "Annotations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Diagram",
+      "type": "object"
+    },
+    "DiagramItem": {
+      "additionalProperties": false,
+      "description": "Placement of a node element on an extra diagram (schema 1.2).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        },
+        "rotation": {
+          "default": 0,
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "title": "Rotation",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y"
+      ],
+      "title": "DiagramItem",
+      "type": "object"
+    },
     "DutyStep": {
       "additionalProperties": false,
       "description": "Single step in a DC load duty cycle (v1.1).",
@@ -4406,8 +4496,7 @@
     "diagrams": {
       "description": "Diagram definitions (schema 1.2)",
       "items": {
-        "additionalProperties": true,
-        "type": "object"
+        "$ref": "#/$defs/Diagram"
       },
       "title": "Diagrams",
       "type": "array"

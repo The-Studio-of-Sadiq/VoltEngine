@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../app/controller";
+import { useEditor } from "../store";
 import { arcTone } from "../model/annotate";
 import type { Mode } from "../store";
 import { AnsiDuty } from "../panels/AnsiDuty";
@@ -7,20 +8,23 @@ import { StudyResultTab } from "../panels/StudyResultTab";
 import { CoordinationTable } from "./CoordinationTable";
 import { BranchLoading, BreakerDuties, BusVoltages, FaultCurrents, LogList, num, Problems, Row } from "./StudyTables";
 import { nameOf, useStudySummary } from "./useStudySummary";
+import { ResizeHandle } from "./ResizeHandle";
 
 const TITLES = { build: "", lf: "Load flow results", sc: "Fault currents", tcc: "Protection devices", arc: "Arc flash hazard", all: "Study result" } as const;
 
 /** Results under the drawing. Load flow and short circuit have a page of their own, so there they start folded. */
 export function Dock() {
   const { activeTab, busy, downloadArcLabels, mode, overlays, setActiveTab, violations } = useApp();
+  const { workspace, setPanelSize, collapsePanel } = useEditor((state) => ({ workspace: state.workspace, setPanelSize: state.setPanelSize, collapsePanel: state.collapsePanel }));
   const [shown, setShown] = useState<Partial<Record<Mode, boolean>>>({});
   const open = shown[mode] ?? (mode !== "lf" && mode !== "sc");
   const show = (tab: typeof activeTab) => { setActiveTab(tab); setShown({ ...shown, [mode]: true }); };
   const { stale, summary } = useStudySummary(() => show("Problems"));
   const arc = overlays.arc_flash?.data;
+  const collapsedDock = workspace.collapsed.dock;
 
   return (
-    <section className={`dock mode-${mode}${open ? "" : " min"}${stale ? " stale" : ""}`} aria-label="Results">
+    <section className={`dock mode-${mode}${open ? "" : " min"}${stale ? " stale" : ""}${collapsedDock ? " collapsed" : ""}`} aria-label="Results">
       <div className="dock-head">
         <div className="drawer-tabs" role="tablist">
           {([["Results", TITLES[mode]], ["Problems", violations.length ? `Problems ${violations.length}` : "Problems"], ["Log", "Log"]] as const).map(([id, label]) => (
@@ -32,8 +36,11 @@ export function Dock() {
         <button type="button" className="icon-button" aria-label={open ? "Collapse table" : "Expand table"} aria-expanded={open} onClick={() => setShown({ ...shown, [mode]: !open })}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d={open ? "M3 5l4 4 4-4" : "M3 9l4-4 4 4"} /></svg>
         </button>
+        <button type="button" className="icon-button" aria-label={collapsedDock ? "Expand results area" : "Collapse results area"} title={collapsedDock ? "Expand results area" : "Collapse results area"} onClick={() => collapsePanel("dock", !collapsedDock)}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{collapsedDock ? <polyline points="10 4 6 8 10 12" /> : <polyline points="4 4 8 8 4 12" />}</svg>
+        </button>
       </div>
-      {open && <div className="dock-body">
+      {open && !collapsedDock && <div className="dock-body">
         {activeTab === "Log" ? <LogList />
           : activeTab === "Problems" ? <Problems />
           : mode === "lf" ? (overlays.load_flow ? <><BusVoltages /><BranchLoading /></> : <p className="empty">Voltages, loadings and losses appear here and on the drawing after a run.</p>)
@@ -42,6 +49,7 @@ export function Dock() {
           : mode === "tcc" ? <CoordinationTable />
           : <StudyResultTab />}
       </div>}
+      <ResizeHandle axis="y" size={workspace.dockHeight} onResize={(next) => setPanelSize("dock", next)} onReset={() => setPanelSize("dock", 204)} />
     </section>
   );
 }

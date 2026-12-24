@@ -14,6 +14,8 @@
   --hover: rgba(32, 38, 45, .05);
   --pop: 0 1px 2px rgba(32, 38, 45, .08), 0 12px 32px rgba(32, 38, 45, .16);
   color-scheme: light;
+  /* Persisted chrome sizes, overridden from JavaScript. */
+  --workspace-left: 260px; --workspace-right: 300px; --workspace-dock: 204px; --workspace-ribbon: 98px;
   /* Names the study result panels draw with. */
   --hv: var(--k-tr);
   --text: var(--ink); --body: var(--ink2); --muted: var(--mute); --faint: var(--mute);
@@ -53,9 +55,30 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; backgro
 /* ---------- frame ---------- */
 .app-shell {
   height: 100%; min-width: 1180px; display: grid;
-  grid-template: 42px 44px 98px minmax(0, 1fr) 28px / clamp(242px, 19.375vw, 310px) minmax(0, 1fr) clamp(282px, 20.625vw, 330px);
+  grid-template: 42px 44px var(--workspace-ribbon, 98px) minmax(0, 1fr) 28px / var(--workspace-left, 260px) minmax(0, 1fr) var(--workspace-right, 300px);
   grid-template-areas: "top top top" "nav nav nav" "rib rib rib" "left mid right" "foot foot foot";
 }
+.app-shell.collapsed-left { --workspace-left: 0px; }
+.app-shell.collapsed-right { --workspace-right: 0px; }
+.app-shell.ribbon-compact { --workspace-ribbon: 36px; }
+
+/* ---------- resize handles ---------- */
+.left-panel, .right-panel, .center-panel { position: relative; }
+.resize-handle { position: absolute; z-index: 3; opacity: 0; }
+.resize-handle, .resize-handle:hover { background: var(--line); }
+.resize-handle.dragging { opacity: 1; background: var(--act); cursor: default; }
+.resize-handle.e { top: 0; bottom: 0; right: -3px; width: 6px; cursor: ew-resize; }
+.resize-handle.e::after { content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1px; height: 60%; background: #B9C4CE; }
+.resize-handle.s { left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; }
+.resize-handle.s::after { content: ""; position: absolute; top: 50%; left: 10%; right: 10%; transform: translatey(-50%); height: 1px; background: #B9C4CE; }
+
+/* Compact ribbon: one row, one click opens the full one. */
+.ribbon-compact .ribbon { padding: 2px 8px 0; }
+.ribbon-compact .ribbon-group { height: 30px; padding: 0 6px; }
+.ribbon-compact .tool { min-width: 44px; height: 28px; font-size: 10px; gap: 3px; padding: 0 4px; }
+.ribbon-compact .ribbon-group > small { display: none; }
+
+.titlebar, .main-nav, .ribbon { transition: height 120ms ease; }
 .titlebar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); user-select: none; }
 .titlebar-brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; }
 .titlebar-crumb { padding-left: 10px; border-left: 1px solid var(--line); color: var(--mute); white-space: nowrap; }
@@ -144,12 +167,10 @@ textarea { padding: 7px 8px; resize: vertical; }
 ::placeholder { color: var(--mute); opacity: 1; }
 
 /* ---------- model list ---------- */
-.left-panel, .right-panel { min-height: 0; overflow: auto; background: var(--panel); }
-.left-panel { grid-area: left; padding-bottom: 10px; border-right: 1px solid var(--line); }
-.right-panel { grid-area: right; padding-bottom: 14px; border-left: 1px solid var(--line); }
+.left-panel, .right-panel { min-height: 0; overflow: hidden; background: var(--panel); }
+.left-panel { grid-area: left; padding-bottom: 10px; border-right: 1px solid var(--line); min-width: 0; display: flex; flex-direction: column; }
+.right-panel { grid-area: right; padding-bottom: 14px; border-left: 1px solid var(--line); min-width: 0; overflow: auto; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin: 12px 16px 0; padding: 14px 0 6px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 650; }
-.panel-head span { color: var(--mute); font-weight: 400; }
-.left-panel { display: flex; flex-direction: column; padding: 0; }
 .left-panel h2, .properties-head h2 { font-size: 14px; font-weight: 650; }
 .project-head { padding: 16px 16px 14px; border-bottom: 1px solid var(--line); }
 .project-head p { overflow: hidden; margin-top: 3px; color: var(--mute); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -343,9 +364,10 @@ button.canvas-tag:hover { text-decoration: underline; }
 .study-row span { display: block; color: var(--mute); font-size: 12px; }
 
 /* ---------- results dock ---------- */
-.dock { flex: none; display: flex; flex-direction: column; height: 204px; border-top: 1px solid var(--line); background: var(--panel); }
-.dock.mode-all { height: 44%; }
+.dock { flex: none; display: flex; flex-direction: column; height: var(--workspace-dock, 204px); min-height: 0; position: relative; border-top: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.dock.mode-all { height: var(--workspace-dock, 204px); }
 .dock.min { height: 38px; }
+.dock.collapsed { height: 0; border: 0; }
 .dock-head { flex: none; display: flex; align-items: center; gap: 14px; height: 37px; padding: 0 8px 0 6px; }
 .drawer-tabs { display: flex; align-self: stretch; }
 .drawer-tabs button { padding: 0 9px; color: var(--mute); font: 500 13px var(--din); white-space: nowrap; }

@@ -1,6 +1,8 @@
 import "./app/apiToken";
+import "./app/apiToken";
 import { ReactFlowProvider } from "@xyflow/react";
 import { createRoot } from "react-dom/client";
+import { useEffect } from "react";
 import { AppContext, useController } from "./app/controller";
 import { palette } from "./app/helpers";
 import { SldCanvas } from "./canvas/SldCanvas";
@@ -27,17 +29,52 @@ import "@fontsource/inter/latin-700.css";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
 
+/** Expand chevron shown at the shell edge while a panel is collapsed. */
+function ExpandTab({ side, onExpand }: { side: "left" | "right"; onExpand: () => void }) {
+  return (
+    <button type="button" className={`expand-tab ${side}`} aria-label={side === "left" ? "Expand left panel" : "Expand right panel"} title={side === "left" ? "Expand left panel" : "Expand right panel"} onClick={onExpand}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        {side === "left" ? <polyline points="12 6 4 8 12 10" /> : <polyline points="4 6 12 8 4 10" />}
+      </svg>
+    </button>
+  );
+}
+
+function applySizes({ panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact, collapsed }: {
+  panelLeftWidth: number; panelRightWidth: number; dockHeight: number; ribbonCompact: boolean;
+  collapsed: { left: boolean; right: boolean; dock: boolean };
+}) {
+  document.documentElement.style.setProperty("--workspace-left", `${panelLeftWidth}px`);
+  document.documentElement.style.setProperty("--workspace-right", `${panelRightWidth}px`);
+  document.documentElement.style.setProperty("--workspace-dock", `${dockHeight}px`);
+  document.documentElement.style.setProperty("--workspace-ribbon", `${ribbonCompact ? 36 : 98}px`);
+  document.documentElement.classList.toggle("collapsed-left", collapsed.left);
+  document.documentElement.classList.toggle("collapsed-right", collapsed.right);
+  document.documentElement.classList.toggle("collapsed-dock", collapsed.dock);
+  document.documentElement.classList.toggle("ribbon-compact", ribbonCompact);
+}
+
 function App() {
   const controller = useController();
   const tool = useEditor((state) => state.tool);
   const { addElement, checked, enterMode, mode, notice, page, panning, violations } = controller;
+  const {
+    panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact, collapsed,
+  } = useEditor((state) => state.workspace);
+
+  useEffect(() => {
+    applySizes({ panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact, collapsed });
+  }, [panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact, collapsed.left, collapsed.right, collapsed.dock]);
+
   return (
     <AppContext.Provider value={controller}>
       <div className={`app-shell${page ? " paged" : ""}`}>
+        {collapsed.left && <ExpandTab side="left" onExpand={() => useEditor.getState().collapsePanel("left", false)} />}
         <TitleBar />
         <NavRibbon />
         <HiddenInputs />
         <ProjectTree />
+        {collapsed.right && <ExpandTab side="right" onExpand={() => useEditor.getState().collapsePanel("right", false)} />}
         <main className="center-panel">
           <ViewTabs />
           {page ? <Page id={page} /> : <div className="stage">

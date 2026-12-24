@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../app/controller";
+import { useEditor } from "../store";
 import { elementName, records } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { overlayState } from "../model/annotate";
 import type { ElementKind, Grid } from "../model/flow";
 import type { CaseEntry } from "../model/project";
 import { Icon } from "./icons";
+import { ResizeHandle } from "./ResizeHandle";
 import { useNotes } from "./useNotes";
 
 type GroupId = "sources" | "buses" | "transformers" | "branches" | "loads";
@@ -28,12 +30,14 @@ const listOf = (grid: Grid, group: GroupId) => GROUPS[group].flatMap((kind) => r
 export function ProjectTree() {
   const { activePack, cases, casesBusy, copyCase, deleteCase, enterMode, faultCase, faultType, grid, mode, openCase, overlays, packId, page, renameCase, saveCurrentCase, select, selectedId, sessionOnly, setDrawer, showDiagram, showPage } = useApp();
   const { notes, stale } = useNotes();
+  const { workspace, setPanelSize, collapsePanel } = useEditor((state) => ({ workspace: state.workspace, setPanelSize: state.setPanelSize, collapsePanel: state.collapsePanel }));
   const [open, setOpen] = useState<Partial<Record<GroupId, boolean>>>({});
   const [all, setAll] = useState<Partial<Record<GroupId, boolean>>>({});
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const box = useRef<HTMLElement>(null);
   const [caseName, setCaseName] = useState("");
+  const collapsedLeft = workspace.collapsed.left;
   const lists = useMemo(() => Object.fromEntries((Object.keys(GROUPS) as GroupId[]).map((id) => [id, listOf(grid, id)])) as Record<GroupId, ReturnType<typeof listOf>>, [grid]);
   const total = Object.values(lists).reduce((sum, list) => sum + list.length, 0);
   const needle = query.trim().toLowerCase();
@@ -111,7 +115,11 @@ export function ProjectTree() {
 
   return (
     <aside className={`left-panel${stale ? " stale" : ""}`} aria-label="Project" ref={box}>
-      <header className="project-head"><h2>Project</h2><p>{grid.name || grid.id}</p></header>
+      <header className="project-head"><h2>Project</h2><p>{grid.name || grid.id}</p>
+        <button type="button" className="icon-button" aria-label={collapsedLeft ? "Expand left panel" : "Collapse left panel"} title={collapsedLeft ? "Expand left panel" : "Collapse left panel"} onClick={() => collapsePanel("left", !collapsedLeft)}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{collapsedLeft ? <polyline points="10 4 6 8 10 12" /> : <polyline points="4 4 8 8 4 12" />}</svg>
+        </button>
+      </header>
       {total > 30 && <input className="tree-filter" type="search" placeholder="Filter equipment" aria-label="Filter equipment" value={query} onChange={(event) => setQuery(event.target.value)} />}
       {section("Setup", () => <>
         {step("Project Settings", "done", () => setDrawer("project"), { dot: "green" })}
@@ -163,6 +171,7 @@ export function ProjectTree() {
         <button type="button" onClick={() => setDrawer("project")}><Icon name="branch" size={14} />Project Git</button>
         <button type="button" onClick={() => setDrawer("mcp")}><Icon name="plug" size={14} />MCP Tools</button>
       </footer>
+      <ResizeHandle axis="x" size={workspace.panelLeftWidth} onResize={(next) => setPanelSize("left", next)} onReset={() => setPanelSize("left", 260)} />
     </aside>
   );
 }

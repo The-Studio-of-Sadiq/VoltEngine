@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0",
-  "id": "industrial_plant",
+  "schema_version": "1.1",
+  "id": "industrial-plant",
   "name": "Industrial plant (example)",
   "frequency_hz": 50,
   "standards_pack": {
@@ -9,169 +9,1492 @@
   },
   "buses": [
     {
-      "id": "bus-11kv",
-      "name": "11 kV Busbar",
-      "vn_kv": 11.0,
+      "id": "G1_33",
+      "name": "G1_33",
+      "kind": "busbar",
+      "vn_kv": 33,
+      "layout": {
+        "x": 100,
+        "y": 0
+      }
+    },
+    {
+      "id": "G2_33",
+      "name": "G2_33",
+      "kind": "busbar",
+      "vn_kv": 33,
+      "layout": {
+        "x": 200,
+        "y": 0
+      }
+    },
+    {
+      "id": "B1_11",
+      "name": "B1_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 100,
+        "y": 80
+      }
+    },
+    {
+      "id": "B2_11",
+      "name": "B2_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 200,
+        "y": 80
+      }
+    },
+    {
+      "id": "SUB1_11",
+      "name": "SUB1_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 130,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB1_04",
+      "name": "SUB1_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 130,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB2_11",
+      "name": "SUB2_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 160,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB2_04",
+      "name": "SUB2_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 160,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB3_11",
+      "name": "SUB3_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 190,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB3_04",
+      "name": "SUB3_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 190,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB4_11",
+      "name": "SUB4_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 220,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB4_04",
+      "name": "SUB4_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 220,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB5_11",
+      "name": "SUB5_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 250,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB5_04",
+      "name": "SUB5_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 250,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB6_11",
+      "name": "SUB6_11",
+      "kind": "busbar",
+      "vn_kv": 11,
       "layout": {
         "x": 280,
-        "y": 130,
-        "width": 360
+        "y": 160
       }
     },
     {
-      "id": "bus-04kv",
-      "name": "0.4 kV Main Busbar",
+      "id": "SUB6_04",
+      "name": "SUB6_04",
+      "kind": "busbar",
       "vn_kv": 0.4,
       "layout": {
-        "x": 150,
-        "y": 384,
-        "width": 690
+        "x": 280,
+        "y": 240
       }
     },
     {
-      "id": "bus-mcc",
-      "name": "MCC-1",
+      "id": "SUB7_11",
+      "name": "SUB7_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 310,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB7_04",
+      "name": "SUB7_04",
+      "kind": "busbar",
       "vn_kv": 0.4,
       "layout": {
-        "x": 600,
-        "y": 556,
-        "width": 240
+        "x": 310,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB8_11",
+      "name": "SUB8_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 340,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB8_04",
+      "name": "SUB8_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 340,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB9_11",
+      "name": "SUB9_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 370,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB9_04",
+      "name": "SUB9_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 370,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB10_11",
+      "name": "SUB10_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 400,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB10_04",
+      "name": "SUB10_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 400,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB11_11",
+      "name": "SUB11_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 430,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB11_04",
+      "name": "SUB11_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 430,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB12_11",
+      "name": "SUB12_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 460,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB12_04",
+      "name": "SUB12_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 460,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB13_11",
+      "name": "SUB13_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 230,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB13_04",
+      "name": "SUB13_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 230,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB14_11",
+      "name": "SUB14_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 260,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB14_04",
+      "name": "SUB14_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 260,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB15_11",
+      "name": "SUB15_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 290,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB15_04",
+      "name": "SUB15_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 290,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB16_11",
+      "name": "SUB16_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 320,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB16_04",
+      "name": "SUB16_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 320,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB17_11",
+      "name": "SUB17_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 350,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB17_04",
+      "name": "SUB17_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 350,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB18_11",
+      "name": "SUB18_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 380,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB18_04",
+      "name": "SUB18_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 380,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB19_11",
+      "name": "SUB19_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 410,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB19_04",
+      "name": "SUB19_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 410,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB20_11",
+      "name": "SUB20_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 440,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB20_04",
+      "name": "SUB20_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 440,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB21_11",
+      "name": "SUB21_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 470,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB21_04",
+      "name": "SUB21_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 470,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB22_11",
+      "name": "SUB22_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 500,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB22_04",
+      "name": "SUB22_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 500,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB23_11",
+      "name": "SUB23_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 530,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB23_04",
+      "name": "SUB23_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 530,
+        "y": 240
+      }
+    },
+    {
+      "id": "SUB24_11",
+      "name": "SUB24_11",
+      "kind": "busbar",
+      "vn_kv": 11,
+      "layout": {
+        "x": 560,
+        "y": 160
+      }
+    },
+    {
+      "id": "SUB24_04",
+      "name": "SUB24_04",
+      "kind": "busbar",
+      "vn_kv": 0.4,
+      "layout": {
+        "x": 560,
+        "y": 240
       }
     }
   ],
   "external_grids": [
     {
-      "id": "grid",
-      "name": "11 kV Grid Infeed",
-      "bus": "bus-11kv",
+      "id": "grid1",
+      "name": "grid1",
+      "bus": "G1_33",
       "vm_pu": 1.0,
-      "s_sc_max_mva": 250,
-      "s_sc_min_mva": 150,
+      "s_sc_max_mva": 500,
+      "s_sc_min_mva": 250,
       "rx_max": 0.1,
       "rx_min": 0.1,
-      "x0x_max": 1.0,
-      "r0x0_max": 0.1,
       "layout": {
-        "x": 400,
-        "y": 20
+        "x": 100,
+        "y": -40
+      }
+    },
+    {
+      "id": "grid2",
+      "name": "grid2",
+      "bus": "G2_33",
+      "vm_pu": 1.0,
+      "s_sc_max_mva": 500,
+      "s_sc_min_mva": 250,
+      "rx_max": 0.1,
+      "rx_min": 0.1,
+      "layout": {
+        "x": 200,
+        "y": -40
       }
     }
   ],
   "transformers": [
     {
-      "id": "tr-1",
-      "name": "TR-1 1000 kVA",
-      "hv_bus": "bus-11kv",
-      "lv_bus": "bus-04kv",
-      "sn_mva": 1.0,
-      "vn_hv_kv": 11.0,
-      "vn_lv_kv": 0.415,
-      "vk_percent": 5.0,
-      "vkr_percent": 1.1,
-      "vk0_percent": 5.0,
-      "vkr0_percent": 1.1,
-      "pfe_kw": 1.7,
-      "i0_percent": 0.4,
+      "id": "T1",
+      "name": "T1",
+      "hv_bus": "G1_33",
+      "lv_bus": "B1_11",
+      "sn_mva": 20,
+      "vn_hv_kv": 33,
+      "vn_lv_kv": 11,
+      "vk_percent": 10,
+      "vkr_percent": 0.5,
+      "pfe_kw": 20,
+      "i0_percent": 0.5,
       "vector_group": "Dyn11",
-      "shift_degree": 330,
-      "tap_side": "hv",
-      "tap_neutral": 0,
-      "tap_min": -2,
-      "tap_max": 2,
-      "tap_pos": 0,
-      "tap_step_percent": 2.5,
-      "catalog_ref": "tx-iec-11-0415-1000",
       "layout": {
-        "x": 400,
-        "y": 230
-      }
-    }
-  ],
-  "lines": [
-    {
-      "id": "cbl-mcc",
-      "name": "Feeder to MCC-1",
-      "kind": "cable",
-      "from_bus": "bus-04kv",
-      "to_bus": "bus-mcc",
-      "length_km": 0.08,
-      "r_ohm_per_km": 0.098,
-      "x_ohm_per_km": 0.072,
-      "c_nf_per_km": 420,
-      "max_i_ka": 0.535,
-      "r0_ohm_per_km": 0.392,
-      "x0_ohm_per_km": 0.288,
-      "c0_nf_per_km": 420,
-      "endtemp_degree": 250,
-      "parallel": 2,
-      "catalog_ref": "cbl-iec-cu-xlpe-4c-240"
-    }
-  ],
-  "loads": [
-    {
-      "id": "load-main",
-      "name": "Factory Load",
-      "bus": "bus-04kv",
-      "p_mw": 0.35,
-      "q_mvar": 0.17,
-      "kind": "industrial",
-      "layout": {
-        "x": 380,
-        "y": 492
+        "x": 100,
+        "y": 40
       }
     },
     {
-      "id": "load-mcc",
-      "name": "Motors",
-      "bus": "bus-mcc",
-      "p_mw": 0.25,
-      "q_mvar": 0.15,
-      "kind": "motor",
+      "id": "T2",
+      "name": "T2",
+      "hv_bus": "G2_33",
+      "lv_bus": "B2_11",
+      "sn_mva": 20,
+      "vn_hv_kv": 33,
+      "vn_lv_kv": 11,
+      "vk_percent": 10,
+      "vkr_percent": 0.5,
+      "pfe_kw": 20,
+      "i0_percent": 0.5,
+      "vector_group": "Dyn11",
       "layout": {
-        "x": 662,
-        "y": 656
+        "x": 200,
+        "y": 40
+      }
+    },
+    {
+      "id": "TSUB1",
+      "name": "TSUB1",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB1_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 130,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB2",
+      "name": "TSUB2",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB2_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 160,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB3",
+      "name": "TSUB3",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB3_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 190,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB4",
+      "name": "TSUB4",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB4_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 220,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB5",
+      "name": "TSUB5",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB5_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 250,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB6",
+      "name": "TSUB6",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB6_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 280,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB7",
+      "name": "TSUB7",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB7_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 310,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB8",
+      "name": "TSUB8",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB8_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 340,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB9",
+      "name": "TSUB9",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB9_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 370,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB10",
+      "name": "TSUB10",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB10_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 400,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB11",
+      "name": "TSUB11",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB11_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 430,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB12",
+      "name": "TSUB12",
+      "hv_bus": "B1_11",
+      "lv_bus": "SUB12_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 460,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB13",
+      "name": "TSUB13",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB13_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 230,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB14",
+      "name": "TSUB14",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB14_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 260,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB15",
+      "name": "TSUB15",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB15_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 290,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB16",
+      "name": "TSUB16",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB16_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 320,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB17",
+      "name": "TSUB17",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB17_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 350,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB18",
+      "name": "TSUB18",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB18_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 380,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB19",
+      "name": "TSUB19",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB19_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 410,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB20",
+      "name": "TSUB20",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB20_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 440,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB21",
+      "name": "TSUB21",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB21_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 470,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB22",
+      "name": "TSUB22",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB22_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 500,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB23",
+      "name": "TSUB23",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB23_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 530,
+        "y": 120
+      }
+    },
+    {
+      "id": "TSUB24",
+      "name": "TSUB24",
+      "hv_bus": "B2_11",
+      "lv_bus": "SUB24_04",
+      "sn_mva": 2,
+      "vn_hv_kv": 11,
+      "vn_lv_kv": 0.4,
+      "vk_percent": 6,
+      "vkr_percent": 0.6,
+      "pfe_kw": 4,
+      "i0_percent": 1,
+      "vector_group": "Dyn11",
+      "layout": {
+        "x": 560,
+        "y": 120
+      }
+    }
+  ],
+  "lines": [],
+  "loads": [
+    {
+      "id": "L1",
+      "name": "Load 1",
+      "bus": "SUB1_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 130,
+        "y": 280
+      }
+    },
+    {
+      "id": "L2",
+      "name": "Load 2",
+      "bus": "SUB2_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 160,
+        "y": 280
+      }
+    },
+    {
+      "id": "L3",
+      "name": "Load 3",
+      "bus": "SUB3_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 190,
+        "y": 280
+      }
+    },
+    {
+      "id": "L4",
+      "name": "Load 4",
+      "bus": "SUB4_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 220,
+        "y": 280
+      }
+    },
+    {
+      "id": "L5",
+      "name": "Load 5",
+      "bus": "SUB5_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 250,
+        "y": 280
+      }
+    },
+    {
+      "id": "L6",
+      "name": "Load 6",
+      "bus": "SUB6_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 280,
+        "y": 280
+      }
+    },
+    {
+      "id": "L7",
+      "name": "Load 7",
+      "bus": "SUB7_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 310,
+        "y": 280
+      }
+    },
+    {
+      "id": "L8",
+      "name": "Load 8",
+      "bus": "SUB8_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 340,
+        "y": 280
+      }
+    },
+    {
+      "id": "L9",
+      "name": "Load 9",
+      "bus": "SUB9_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 370,
+        "y": 280
+      }
+    },
+    {
+      "id": "L10",
+      "name": "Load 10",
+      "bus": "SUB10_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 400,
+        "y": 280
+      }
+    },
+    {
+      "id": "L11",
+      "name": "Load 11",
+      "bus": "SUB11_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 430,
+        "y": 280
+      }
+    },
+    {
+      "id": "L12",
+      "name": "Load 12",
+      "bus": "SUB12_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 460,
+        "y": 280
+      }
+    },
+    {
+      "id": "L13",
+      "name": "Load 13",
+      "bus": "SUB13_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 230,
+        "y": 280
+      }
+    },
+    {
+      "id": "L14",
+      "name": "Load 14",
+      "bus": "SUB14_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 260,
+        "y": 280
+      }
+    },
+    {
+      "id": "L15",
+      "name": "Load 15",
+      "bus": "SUB15_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 290,
+        "y": 280
+      }
+    },
+    {
+      "id": "L16",
+      "name": "Load 16",
+      "bus": "SUB16_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 320,
+        "y": 280
+      }
+    },
+    {
+      "id": "L17",
+      "name": "Load 17",
+      "bus": "SUB17_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 350,
+        "y": 280
+      }
+    },
+    {
+      "id": "L18",
+      "name": "Load 18",
+      "bus": "SUB18_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 380,
+        "y": 280
+      }
+    },
+    {
+      "id": "L19",
+      "name": "Load 19",
+      "bus": "SUB19_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 410,
+        "y": 280
+      }
+    },
+    {
+      "id": "L20",
+      "name": "Load 20",
+      "bus": "SUB20_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 440,
+        "y": 280
+      }
+    },
+    {
+      "id": "L21",
+      "name": "Load 21",
+      "bus": "SUB21_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 470,
+        "y": 280
+      }
+    },
+    {
+      "id": "L22",
+      "name": "Load 22",
+      "bus": "SUB22_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 500,
+        "y": 280
+      }
+    },
+    {
+      "id": "L23",
+      "name": "Load 23",
+      "bus": "SUB23_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 530,
+        "y": 280
+      }
+    },
+    {
+      "id": "L24",
+      "name": "Load 24",
+      "bus": "SUB24_04",
+      "p_mw": 0.08,
+      "q_mvar": 0.04,
+      "layout": {
+        "x": 560,
+        "y": 280
+      }
+    },
+    {
+      "id": "LM1",
+      "name": "Large motor 1",
+      "bus": "B2_11",
+      "p_mw": 0.8,
+      "q_mvar": 0.4,
+      "layout": {
+        "x": 230,
+        "y": 120
+      }
+    },
+    {
+      "id": "LM2",
+      "name": "Large motor 2",
+      "bus": "B2_11",
+      "p_mw": 0.8,
+      "q_mvar": 0.4,
+      "layout": {
+        "x": 260,
+        "y": 120
+      }
+    },
+    {
+      "id": "LM3",
+      "name": "Large motor 3",
+      "bus": "B2_11",
+      "p_mw": 0.8,
+      "q_mvar": 0.4,
+      "layout": {
+        "x": 290,
+        "y": 120
       }
     }
   ],
   "static_generators": [
     {
-      "id": "pv-1",
-      "name": "Rooftop PV 150 kWp",
-      "bus": "bus-04kv",
-      "kind": "pv",
-      "p_mw": 0.12,
-      "sn_mva": 0.15,
-      "catalog_ref": "inv-pv-150kw",
+      "id": "PV3",
+      "name": "PV 3",
+      "bus": "SUB3_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
       "layout": {
-        "x": 172,
-        "y": 492
+        "x": 200,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV6",
+      "name": "PV 6",
+      "bus": "SUB6_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 290,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV9",
+      "name": "PV 9",
+      "bus": "SUB9_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 380,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV12",
+      "name": "PV 12",
+      "bus": "SUB12_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 470,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV15",
+      "name": "PV 15",
+      "bus": "SUB15_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 300,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV18",
+      "name": "PV 18",
+      "bus": "SUB18_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 390,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV21",
+      "name": "PV 21",
+      "bus": "SUB21_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 480,
+        "y": 300
+      }
+    },
+    {
+      "id": "PV24",
+      "name": "PV 24",
+      "bus": "SUB24_04",
+      "p_mw": 0.2,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 570,
+        "y": 300
+      }
+    },
+    {
+      "id": "GEN1",
+      "name": "Standby gen",
+      "bus": "B1_11",
+      "p_mw": 5.0,
+      "q_mvar": 0.0,
+      "layout": {
+        "x": 100,
+        "y": 60
       }
     }
   ],
   "switches": [
     {
-      "id": "cb-tr1-lv",
-      "name": "ACB 1600A",
+      "id": "CB_COUP",
+      "name": "Coupler",
       "kind": "CB",
-      "bus": "bus-04kv",
-      "element_type": "transformer",
-      "element": "tr-1",
-      "rated_breaking_ka": 50,
-      "rated_making_ka": 105,
-      "rated_current_a": 1600,
-      "catalog_ref": "cb-acb-1600"
+      "bus": "B1_11",
+      "element_type": "bus",
+      "element": "B2_11",
+      "closed": true,
+      "layout": {
+        "x": 150,
+        "y": 80
+      }
+    }
+  ],
+  "shunts": [
+    {
+      "id": "SH1",
+      "name": "Shunt 1",
+      "bus": "B1_11",
+      "q_mvar": 1.0,
+      "layout": {
+        "x": 50,
+        "y": 140
+      }
     },
     {
-      "id": "cb-mcc",
-      "name": "MCCB 630A",
-      "kind": "CB",
-      "bus": "bus-04kv",
-      "element_type": "line",
-      "element": "cbl-mcc",
-      "rated_breaking_ka": 36,
-      "rated_making_ka": 75.6,
-      "rated_current_a": 630,
-      "catalog_ref": "cb-mccb-630"
+      "id": "SH2",
+      "name": "Shunt 2",
+      "bus": "B1_11",
+      "q_mvar": 1.0,
+      "layout": {
+        "x": 50,
+        "y": 160
+      }
+    },
+    {
+      "id": "SH3",
+      "name": "Shunt 3",
+      "bus": "B1_11",
+      "q_mvar": 1.0,
+      "layout": {
+        "x": 50,
+        "y": 180
+      }
+    },
+    {
+      "id": "SH4",
+      "name": "Shunt 4",
+      "bus": "B1_11",
+      "q_mvar": 1.0,
+      "layout": {
+        "x": 50,
+        "y": 200
+      }
+    },
+    {
+      "id": "SH5",
+      "name": "Shunt 5",
+      "bus": "B1_11",
+      "q_mvar": 1.0,
+      "layout": {
+        "x": 50,
+        "y": 220
+      }
     }
   ]
 }

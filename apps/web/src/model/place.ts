@@ -10,6 +10,8 @@ export type Placement = {
   bus?: string;
   /** Second busbar of a cable or transformer. */
   bus2?: string;
+  /** Third busbar of a three-winding transformer. */
+  bus3?: string;
   /** Branch a switch is fitted to. */
   element?: string;
 };
@@ -49,7 +51,7 @@ export function spotOnBus(grid: Grid, busId: string, wantX?: number, above = fal
 }
 
 /** Empty space below the drawing for a new busbar. */
-function spotForBus(grid: Grid): { x: number; y: number } {
+export function spotForBus(grid: Grid): { x: number; y: number } {
   const placed = [grid.buses, grid.loads, grid.motors, grid.static_generators, grid.generators, grid.storages, grid.shunts, grid.transformers]
     .flatMap((list) => (list ?? []) as Array<{ layout?: { x?: number; y?: number } }>);
   if (!placed.length) return { x: 200, y: 160 };
@@ -94,7 +96,8 @@ export function placeElement(grid: Grid, kind: ElementKind, at: Placement = {}):
     }
     case "transformer3w": {
       if (others.length < 2) return { error: "A three-winding transformer needs three busbars." };
-      const [hv, mv, lv] = [bus, ...others].slice(0, 3)
+      const picked = at.bus2 && at.bus3 ? [bus, at.bus2, at.bus3] : [bus, ...others].slice(0, 3);
+      const [hv, mv, lv] = picked
         .map((busId) => buses.find((item) => item.id === busId)!)
         .sort((a, b) => b.vn_kv - a.vn_kv);
       return add("transformers3w", { id, name: "Three-winding transformer", hv_bus: hv.id, mv_bus: mv.id, lv_bus: lv.id, sn_hv_mva: 10, sn_mv_mva: 10, sn_lv_mva: 5, vn_hv_kv: hv.vn_kv, vn_mv_kv: mv.vn_kv, vn_lv_kv: lv.vn_kv, vk_hv_percent: 10, vk_mv_percent: 8, vk_lv_percent: 12, vkr_hv_percent: 0.5, vkr_mv_percent: 0.4, vkr_lv_percent: 0.6, layout });

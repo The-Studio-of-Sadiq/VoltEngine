@@ -1,18 +1,18 @@
-# E1 Substations and several diagrams — design document
+# E1 Substations and several diagrams - design document
 
 Approved by owner 2026-12-24. Schema 1.2.
 
 ## Substations, voltage levels, bays
 - Substation: id, name, voltage levels list, bays list.
 - Equipment outside substations stays at top level (backward compat).
-- Symbol positions move from equipment to diagrams (diagram membership).
+- Changed in E3: the main drawing keeps its positions on the equipment. Only extra diagrams store their own positions, so existing files do not change.
 
 ## Diagrams
 - A network can have multiple diagrams; one item can appear on several.
 - Remove from diagram != delete from network.
 
 ## Conversion
-- Old files (schema 1.1) convert on open; older app versions can still open (new parts ignored).
+- Old files open unchanged. A file becomes version 1.2 when it gets its first extra diagram. Older app versions cannot open version 1.2 files (fix list, F19).
 - Solvers ignore substations/diagrams; result matching excludes them.
 
 ## Busbar templates

@@ -13,6 +13,7 @@ multiplies layout coordinates and symbol sizes, ``units`` must be ``"mm"``
 from __future__ import annotations
 
 import io
+import math
 from typing import Any
 
 _INSTALL_HINT = 'pip install "voltengine[dxf]"'
@@ -150,6 +151,7 @@ def grid_to_dxf_text(grid: Any, *, scale: float = 1.0, units: str = "mm") -> tup
         _add_text(msp, f"{line.length_km:g} km", (mx, my - 12.0 * scale), layer="VE-TEXT", height=6.0 * scale)
 
     # Transformers: connection line (VE-EQUIPMENT) + circle at midpoint + TR label.
+    trafo_pos: dict[str, tuple[float, float]] = {}
     for tr in grid.transformers:
         p1 = bus_pos.get(tr.hv_bus)
         p2 = bus_pos.get(tr.lv_bus)
@@ -157,11 +159,33 @@ def grid_to_dxf_text(grid: Any, *, scale: float = 1.0, units: str = "mm") -> tup
             continue
         msp.add_line(start=p1, end=p2, dxfattribs={"layer": "VE-EQUIPMENT"})
         mid = ((p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0)
+        trafo_pos[tr.id] = mid
         msp.add_circle(center=mid, radius=28.0 * scale, dxfattribs={"layer": "VE-EQUIPMENT"})
         _add_text(
             msp,
             f"TR {tr.id} {tr.sn_mva:g} MVA",
             (mid[0], mid[1] - 28.0 * scale - 12.0 * scale),
+            layer="VE-TEXT",
+            height=6.0 * scale,
+        )
+
+    # Three-winding transformers: 3 connections to centroid + 3 overlapping circles + TR3 label.
+    trafo3_pos: dict[str, tuple[float, float]] = {}
+    for tr3 in getattr(grid, "transformers3w", []):
+        pts = [p for p in (bus_pos.get(tr3.hv_bus), bus_pos.get(tr3.mv_bus), bus_pos.get(tr3.lv_bus)) if p is not None]
+        if not pts:
+            continue
+        center = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        trafo3_pos[tr3.id] = center
+        for p in pts:
+            msp.add_line(start=p, end=center, dxfattribs={"layer": "VE-EQUIPMENT"})
+        r = 18.0 * scale
+        for ox, oy in ((0.0, r * 0.62), (-r * 0.58, -r * 0.34), (r * 0.58, -r * 0.34)):
+            msp.add_circle(center=(center[0] + ox, center[1] + oy), radius=r, dxfattribs={"layer": "VE-EQUIPMENT"})
+        _add_text(
+            msp,
+            f"TR3 {tr3.name or tr3.id} {tr3.sn_hv_mva:g} MVA",
+            (center[0], center[1] - 28.0 * scale - 12.0 * scale),
             layer="VE-TEXT",
             height=6.0 * scale,
         )
@@ -174,6 +198,22 @@ def grid_to_dxf_text(grid: Any, *, scale: float = 1.0, units: str = "mm") -> tup
             msp,
             f"L {load.p_mw:g} MW",
             (pos[0], pos[1] - 14.0 * scale - 12.0 * scale),
+            layer="VE-TEXT",
+            height=6.0 * scale,
+        )
+
+    # Motors: circle with M, connected to its busbar, with its name.
+    for index, el in enumerate(getattr(grid, "motors", [])):
+        pos = elem_pos(el, index)
+        bpos = bus_pos.get(el.bus)
+        if bpos is not None:
+            msp.add_line(start=bpos, end=pos, dxfattribs={"layer": "VE-EQUIPMENT"})
+        msp.add_circle(center=pos, radius=20.0 * scale, dxfattribs={"layer": "VE-EQUIPMENT"})
+        _add_text(msp, "M", (pos[0] - 3.0 * scale, pos[1] - 4.0 * scale), layer="VE-TEXT", height=8.0 * scale)
+        _add_text(
+            msp,
+            f"M {el.name or el.id} ({el.pn_mech_mw:g} MW)",
+            (pos[0], pos[1] - 20.0 * scale - 12.0 * scale),
             layer="VE-TEXT",
             height=6.0 * scale,
         )
@@ -214,9 +254,81 @@ def grid_to_dxf_text(grid: Any, *, scale: float = 1.0, units: str = "mm") -> tup
     for index, sh in enumerate(grid.shunts):
         pos = elem_pos(sh, index)
         _add_text(msp, f"SH {sh.id}", (pos[0], pos[1] - 12.0 * scale), layer="VE-TEXT", height=6.0 * scale)
+
+    lines_by_id = {ln.id: ln for ln in grid.lines}
+    trafos_by_id = {tr.id: tr for tr in grid.transformers}
+    trafos3w_by_id = {t3.id: t3 for t3 in getattr(grid, "transformers3w", [])}
+
+    def _switch_segment(sw) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        start = bus_pos.get(sw.bus)
+        if start is None:
+            return None
+        if sw.element_type == "line":
+            ln = lines_by_id.get(sw.element)
+            if ln is None or sw.bus not in (ln.from_bus, ln.to_bus):
+                return None
+            other_id = ln.to_bus if sw.bus == ln.from_bus else ln.from_bus
+            end = bus_pos.get(other_id)
+            return (start, end) if end is not None else None
+        if sw.element_type == "transformer":
+            tr = trafos_by_id.get(sw.element)
+            if tr is None or sw.bus not in (tr.hv_bus, tr.lv_bus):
+                return None
+            end = trafo_pos.get(tr.id)
+            return (start, end) if end is not None else None
+        if sw.element_type == "transformer3w":
+            t3 = trafos3w_by_id.get(sw.element)
+            if t3 is None or sw.bus not in (t3.hv_bus, t3.mv_bus, t3.lv_bus):
+                return None
+            end = trafo3_pos.get(t3.id)
+            return (start, end) if end is not None else None
+        if sw.element_type == "bus":
+            end = bus_pos.get(sw.element)
+            return (start, end) if end is not None else None
+        return None
+
+    sw_groups: dict[tuple, list[tuple[int, Any]]] = {}
     for index, sw in enumerate(grid.switches):
-        pos = elem_pos(sw, index)
-        _add_text(msp, f"SW {sw.id}", (pos[0], pos[1] - 12.0 * scale), layer="VE-TEXT", height=6.0 * scale)
+        key = (
+            ("bus", tuple(sorted((sw.bus, sw.element))))
+            if sw.element_type == "bus"
+            else (sw.element_type, sw.element, sw.bus)
+        )
+        sw_groups.setdefault(key, []).append((index, sw))
+
+    drawn_couplers: set[tuple[str, str]] = set()
+    for group in sw_groups.values():
+        count = len(group)
+        for idx_in_group, (index, sw) in enumerate(group):
+            seg = _switch_segment(sw)
+            if seg is None:
+                pos = elem_pos(sw, index)
+            else:
+                start, end = seg
+                if sw.element_type == "bus":
+                    pair = tuple(sorted((sw.bus, sw.element)))
+                    if pair not in drawn_couplers:
+                        msp.add_line(start=start, end=end, dxfattribs={"layer": "VE-LINE"})
+                        drawn_couplers.add(pair)
+                dx, dy = end[0] - start[0], end[1] - start[1]
+                dist = math.hypot(dx, dy)
+                if sw.element_type == "bus":
+                    if count == 1:
+                        pos = ((start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0)
+                    elif dist > 1e-6:
+                        span = min(0.6, (40.0 * (count - 1)) / dist)
+                        t = 0.5 + (idx_in_group / (count - 1) - 0.5) * span
+                        pos = (start[0] + dx * t, start[1] + dy * t)
+                    else:
+                        pos = (start[0] + (idx_in_group - (count - 1) / 2.0) * 40.0, start[1])
+                elif dist > 1e-6:
+                    offset0 = min(48.0, 0.25 * dist)
+                    step = min(40.0, (0.65 * dist) / max(count, 1))
+                    t = (offset0 + idx_in_group * step) / dist
+                    pos = (start[0] + dx * t, start[1] + dy * t)
+                else:
+                    pos = (start[0] + idx_in_group * 40.0, start[1])
+            _add_text(msp, f"SW {sw.id}", (pos[0], pos[1] - 12.0 * scale), layer="VE-TEXT", height=6.0 * scale)
 
     # External grids: square (LWPOLYLINE) + EXT label.
     for index, eg in enumerate(grid.external_grids):

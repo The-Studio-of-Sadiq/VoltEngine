@@ -528,12 +528,19 @@ export type VoltageLevels = {
 export type Bays = {
   [k: string]: unknown;
 }[];
+export type Id23 = string;
+export type Name20 = string;
+export type Id24 = string;
+export type X3 = number;
+export type Y3 = number;
+export type Width1 = number | null;
+export type Rotation1 = 0 | 90 | 180 | 270;
+export type Items = DiagramItem[];
+export type Annotations1 = Annotation[];
 /**
  * Diagram definitions (schema 1.2)
  */
-export type Diagrams = {
-  [k: string]: unknown;
-}[];
+export type Diagrams = Diagram[];
 export type Study = "load_flow" | "short_circuit";
 export type Converged = boolean;
 export type Solver = string;
@@ -1221,6 +1228,25 @@ export interface CoordinationPair {
   upstream_relay: UpstreamRelay;
   downstream_relay: DownstreamRelay;
   required_cti_s?: RequiredCtiS;
+}
+/**
+ * Named extra drawing showing a subset of the network (schema 1.2).
+ */
+export interface Diagram {
+  id: Id23;
+  name: Name20;
+  items?: Items;
+  annotations?: Annotations1;
+}
+/**
+ * Placement of a node element on an extra diagram (schema 1.2).
+ */
+export interface DiagramItem {
+  id: Id24;
+  x: X3;
+  y: Y3;
+  width?: Width1;
+  rotation?: Rotation1;
 }
 /**
  * Last results per study name

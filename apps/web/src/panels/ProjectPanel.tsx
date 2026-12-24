@@ -5,6 +5,7 @@ export function ProjectPanel() {
     activateScenario,
     createProject,
     createScenarioFromGrid,
+    grid,
     installPackFromSource,
     newScenarioName,
     openProjectScenario,
@@ -89,16 +90,25 @@ export function ProjectPanel() {
       </form>
       {projectSearch && <div className="project-search-results">
         {projectSearch.matches.length === 0 && <div className="project-search-empty">No matches for “{projectSearch.query}”.</div>}
-        {projectSearch.matches.slice(0, 15).map((match, index) => (
-          <button
-            type="button"
-            className="project-search-row"
-            key={`${match.scenario_id ?? ""}-${match.list}-${match.id}-${index}`}
-            onClick={() => void openSearchMatch(match)}
-          >
-            {match.scenario_id ?? "current"} · {match.list} · {match.id} — {match.name || match.id}
-          </button>
-        ))}
+        {projectSearch.matches.slice(0, 15).map((match, index) => {
+          const sameGrid = !match.scenario_id || !voltProjectDir || match.scenario_id === projectSummary?.active_scenario;
+          const missingLocalDiagram = sameGrid && match.list === "diagrams" && !(grid.diagrams ?? []).some((diagram) => diagram.id === match.id);
+          const label = `${match.scenario_id ?? "current"} · ${match.list} · ${match.id} — ${match.name || match.id}`;
+          return missingLocalDiagram ? (
+            <div className="project-search-row" key={`${match.scenario_id ?? ""}-${match.list}-${match.id}-${index}`}>
+              {label}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="project-search-row"
+              key={`${match.scenario_id ?? ""}-${match.list}-${match.id}-${index}`}
+              onClick={() => void openSearchMatch(match)}
+            >
+              {label}
+            </button>
+          );
+        })}
         {(projectSearch.truncated || projectSearch.matches.length > 15) && <div className="project-search-more">+ more matches — refine your query</div>}
       </div>}
       <div className="pack-install-block">

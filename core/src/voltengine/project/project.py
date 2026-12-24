@@ -437,6 +437,8 @@ def search_project(folder: str | Path, query: str, limit: int = 50) -> dict[str,
             for el in getattr(grid, list_name, []):
                 text = getattr(el, "text", "") if list_name == "annotations" else ""
                 haystacks.append((el.id, list_name, getattr(el, "name", "") or text))
+        for diagram in getattr(grid, "diagrams", []):
+            haystacks.append((diagram.id, "diagrams", diagram.name or ""))
         for eid, list_name, label in haystacks:
             if needle in eid.lower() or needle in label.lower():
                 if len(matches) >= limit:
@@ -445,6 +447,19 @@ def search_project(folder: str | Path, query: str, limit: int = 50) -> dict[str,
                 matches.append(
                     {"scenario_id": scenario_id, "list": list_name, "id": eid, "name": label}
                 )
+        if not truncated:
+            for diagram in getattr(grid, "diagrams", []):
+                for ann in getattr(diagram, "annotations", []):
+                    note_text = ann.text or ""
+                    if needle in note_text.lower():
+                        if len(matches) >= limit:
+                            truncated = True
+                            break
+                        matches.append(
+                            {"scenario_id": scenario_id, "list": "diagrams", "id": diagram.id, "name": note_text}
+                        )
+                if truncated:
+                    break
         if truncated:
             break
     return {"query": query, "matches": matches, "truncated": truncated}

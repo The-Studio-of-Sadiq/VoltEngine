@@ -678,6 +678,39 @@ class Annotation(_Base):
     y: float = 0.0
 
 
+class DiagramItem(_Base):
+    """Placement of a node element on an extra diagram (schema 1.2)."""
+
+    id: Id
+    x: float
+    y: float
+    width: float | None = None
+    rotation: Literal[0, 90, 180, 270] = 0
+
+
+class Diagram(_Base):
+    """Named extra drawing showing a subset of the network (schema 1.2)."""
+
+    id: Id
+    name: Annotated[str, Field(min_length=1, max_length=128)]
+    items: list[DiagramItem] = Field(default_factory=list)
+    annotations: list[Annotation] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_unique_ids(self) -> "Diagram":
+        seen_items: set[str] = set()
+        for item in self.items:
+            if item.id in seen_items:
+                raise ValueError(f"diagram {self.id!r}: duplicate item id {item.id!r}")
+            seen_items.add(item.id)
+        seen_anns: set[str] = set()
+        for ann in self.annotations:
+            if ann.id in seen_anns:
+                raise ValueError(f"diagram {self.id!r}: duplicate annotation id {ann.id!r}")
+            seen_anns.add(ann.id)
+        return self
+
+
 class Relay(_Base):
     """Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
 
@@ -746,7 +779,7 @@ class VoltGrid(_Base):
     substations: list[dict] = Field(default_factory=list, description="Substation containers (schema 1.2)")
     voltage_levels: list[dict] = Field(default_factory=list, description="Voltage level groups (schema 1.2)")
     bays: list[dict] = Field(default_factory=list, description="Bay containers (schema 1.2)")
-    diagrams: list[dict] = Field(default_factory=list, description="Diagram definitions (schema 1.2)")
+    diagrams: list[Diagram] = Field(default_factory=list, description="Diagram definitions (schema 1.2)")
 
     results: dict[str, StudyResults] = Field(
         default_factory=dict, description="Last results per study name"
@@ -894,10 +927,21 @@ class VoltGrid(_Base):
                 raise ValueError(
                     f"{el.id}.reliability.failure_rate_per_km_year is only allowed on lines and cables"
                 )
+        element_ids = set(seen)
         for ann in self.annotations:
             if ann.id in seen:
                 raise ValueError(f"duplicate annotation id: {ann.id!r}")
             seen.add(ann.id)
+        seen_diagrams: set[str] = set()
+        for diagram in self.diagrams:
+            if diagram.id in seen_diagrams:
+                raise ValueError(f"duplicate diagram id: {diagram.id!r}")
+            seen_diagrams.add(diagram.id)
+            for ann in diagram.annotations:
+                if ann.id in element_ids:
+                    raise ValueError(
+                        f"diagram {diagram.id!r}: annotation id {ann.id!r} collides with an element id"
+                    )
         bus_ids = {bus.id for bus in self.buses}
         relay_ids: set[str] = set()
         for relay in self.relays:

@@ -16,7 +16,7 @@ Last updated 2026-12-25.
 6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
 7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
 8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
-9. [Fix stage](#fix-stage) (F1 to F27)
+9. [Fix stage](#fix-stage) (F1 to F28)
 10. [Who does what](#who-does-what)
 11. [Not in this plan](#not-in-this-plan)
 12. [Risks](#risks)
@@ -24,7 +24,7 @@ Last updated 2026-12-25.
 
 ## Status
 
-**21 of 24 build tasks are built. 3 are left: E3, E4 and E5.** All finished work is together on the branch `integration/everything`, which is not merged into `main` yet.
+**22 of 24 build tasks are built. 2 are left: E4 and E5.** Everything up to E2 is in `main` (pull request 19). E3 is on the branch `feat/several-diagrams`.
 
 ### Built
 
@@ -39,16 +39,16 @@ Last updated 2026-12-25.
 | C3, C4 | Results kept per case, run all, compare | The Study cases page was added on 25 December. Results last while the app is open |
 | D1, D3, D4 | Flexible panels, colouring, results tables | Colour limits match the results tables; they are not read from the standards pack yet (F22) |
 | D2 | Choose what the drawing shows | One value type at a time. Saving your own label sets has no control in the app yet (F22) |
-| E1, E2 | Design document, file format 1.2 | The new parts are stored but not checked, and nothing in the app uses them yet |
+| E1, E2 | Design document, file format 1.2 | Substations, voltage levels and bays are stored but not checked, and nothing in the app uses them yet |
+| E3 | Several diagrams | Create, copy, rename and delete diagrams. "Remove from diagram" and "Delete from network" are separate |
 
 ### Left to build
 
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | E3 | Several diagrams | E2 | Ready to start |
-| 2 | E4 | Overview and navigation | E3 | Waiting |
-| 3 | E5 | Busbar templates | E2 | Ready to start |
-| Last | F9 to F12, F19 to F27 | Rest of the fix stage | | Open |
+| 1 | E4 | Overview and navigation | E3 | Ready to start |
+| 2 | E5 | Busbar templates | E2 | Ready to start |
+| Last | F9 to F12, F19 to F28 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -341,9 +341,17 @@ Add the containers and diagrams to `cgm/models.py`. Convert old files when opene
 
 **Done when:** every example and validation case gives identical results before and after conversion.
 
-### E3. Several diagrams
+### E3. Several diagrams (built)
 
 Create, rename and delete diagrams. One item can appear on several. "Remove from diagram" and "delete from network" are clearly different actions.
+
+**As built**
+
+- "Whole network" always shows everything and cannot be deleted. It keeps using the position stored on each item, so files without extra diagrams do not change.
+- Each extra diagram stores its own list of items and positions, and its own notes.
+- An item is on a diagram only together with its busbars. Cables, lines and breakers appear by themselves when both ends are there.
+- A tag on the drawing says what is connected but not shown, with a button to add it.
+- Studies, tables and reports always use the whole network. Drawing exports use the diagram on screen.
 
 ### E4. Overview and navigation
 
@@ -420,7 +428,7 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
 | F11 | Have a Bengali speaker check the new explanations |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
-| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Decide which is right |
+| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Since E3, an older file keeps its version until it gets an extra diagram. Decide whether that is enough |
 | F20 | The OpenDSS load-flow check ignores motors, switches, out-of-service branches and a second infeed, so it can only check part of the example plant |
 | F21 | Model check: it asks for a catalogue type on generators, motors and shunts, which have no catalogue, and calls a bus with only a motor unused |
 | F22 | Drawing: choose several values at once, save label sets, take colour limits from the standards pack |
@@ -428,7 +436,8 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F24 | Name the study case in the PDF and Word reports |
 | F25 | The overloaded-feeder benchmark has no cable end temperature, so its minimum fault study fails |
 | F26 | Project files are written with Windows line endings on Windows, which makes Git differences noisy |
-| F27 | Check substations, voltage levels, bays and diagrams when a file is opened; today any content is accepted |
+| F27 | Check substations, voltage levels and bays when a file is opened; today any content is accepted. Diagrams are checked since E3 |
+| F28 | The PDF drawing is made by its own code and looks different from the screen: wires leave the middle of each busbar at an angle and labels can overlap. Draw it like the SVG export |
 
 ---
 

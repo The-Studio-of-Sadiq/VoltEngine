@@ -38,8 +38,11 @@ export function TitleBar() {
         <Menu label="Edit">
           <Item onClick={app.undo} keys="Ctrl Z">{t("chrome.undo", "Undo")}</Item>
           <Item onClick={app.redo} keys="Ctrl Y">{t("chrome.redo", "Redo")}</Item>
-          <Item onClick={app.removeSelected} disabled={!selected && !selectedAnnotation} keys="Del">Delete</Item>
-          <Item onClick={app.rotateSelected} disabled={!selected} keys="R">Rotate symbol</Item>
+          {app.diagramOnScreen ? <>
+            <Item onClick={app.removeFromActiveDiagram} disabled={!app.selectedOnDiagram || selected?.kind === "line" || selected?.kind === "switch"} keys="Del">Remove from diagram</Item>
+            <Item onClick={app.deleteSelectedFromNetwork} disabled={!selected && !selectedAnnotation}>Delete from network</Item>
+          </> : <Item onClick={app.removeSelected} disabled={!selected && !selectedAnnotation} keys="Del">Delete</Item>}
+          <Item onClick={app.rotateSelected} disabled={!selected || selected.kind === "line" || selected.kind === "switch" || !app.selectedOnDiagram} keys="R">Rotate symbol</Item>
           <Item onClick={app.addNote}>Add note</Item>
           <Item onClick={() => void app.autoLayout()} disabled={busy}>Tidy layout</Item>
         </Menu>

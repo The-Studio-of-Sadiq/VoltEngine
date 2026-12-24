@@ -164,7 +164,18 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
             <path className="sld-line" d={d} />
             {faultPath.has(wire.id) && !wire.open && <path className="sld-fault" d={d} />}
             {live && !wire.open && wires.length < 150 && <path className={`sld-flow ${live}`} d={d} />}
-            {own && wire.role === "line" && <path className="sld-wire-hit" d={d} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} data-element={wire.elementId} />}
+            {own && (wire.role === "line" || wire.role === "coupler") && (
+              <path
+                className="sld-wire-hit"
+                d={d}
+                onClick={pick(wire.elementId)}
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                  onOpenEditor?.(wire.role === "line" ? "line" : "switch", wire.elementId);
+                }}
+                data-element={wire.elementId}
+              />
+            )}
             {wire.role === "line" && (
               <g transform={`translate(${label.x},${label.y})`} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} className="sld-click">
                 {label.vertical && <path className="sld-line" d="M-7 1L7-6M-7 7L7 0" />}

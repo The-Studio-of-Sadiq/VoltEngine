@@ -69,7 +69,7 @@ describe("buildDraft", () => {
     expect(draft.catalog_ref).toBeNull();
   });
 
-  it("preserves line fallback behaviour including c0 fallback and blank choice", () => {
+  it("preserves line fallback behaviour and leaves c0 empty", () => {
     const line = {
       id: "line-1",
       from_bus: "b1",
@@ -86,7 +86,7 @@ describe("buildDraft", () => {
     expect(draft.values.parallel).toBe("1");
     expect(draft.values.in_service).toBe(true);
     expect(draft.values.c_nf_per_km).toBe("0");
-    expect(draft.values.c0_nf_per_km).toBe("0");
+    expect(draft.values.c0_nf_per_km).toBe("");
     expect(draft.values.r0_ohm_per_km).toBe("");
   });
 });

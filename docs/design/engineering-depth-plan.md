@@ -364,7 +364,7 @@ Single, double, breaker-and-a-half and ring arrangements, placed with their swit
 
 Starts after the last build task. **No release goes out before F1 to F7 are fixed**, because F1 to F3 show wrong engineering numbers. New problems are added here as they are found.
 
-### Known problems in the cable editor (pull request 9)
+### Known problems in the cable editor (pull request 9; fixed in pull request 13)
 
 | No. | Problem | Evidence | Fix |
 |---|---|---|---|
@@ -377,6 +377,8 @@ Starts after the last build task. **No release goes out before F1 to F7 are fixe
 | F7 | Some "Used in" labels wrong | Changing cable/overhead changed no load-flow or fault result; rated current did not change fault currents | Correct the labels |
 
 F1 to F3 affect only the figures shown in the editor. Study results are not affected.
+
+F1 to F7 are fixed in pull request 13: three-phase charging and parallel totals, at-or-above cable voltage fitting, empty zero-sequence capacitance, coupler wire selection, and corrected Used in labels. F8 to F12 remain.
 
 ### Checks and clean-up left for the end
 

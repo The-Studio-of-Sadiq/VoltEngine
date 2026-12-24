@@ -430,8 +430,8 @@ export const LINE_FIELDS: FieldDef[] = [
     tab: "Electrical",
     kind: "number",
     above: 0,
-    help: "Continuous current rating of the line or circuit.",
-    usedIn: ["Load flow", "Short circuit"],
+    help: "Continuous current rating of the line or circuit. It does not change the fault current.",
+    usedIn: ["Load flow"],
     quick: true,
   },
   {
@@ -464,9 +464,8 @@ export const LINE_FIELDS: FieldDef[] = [
     kind: "number",
     min: 0,
     optional: true,
-    fallback: 0,
-    help: "Zero-sequence shunt capacitance per kilometre.",
-    usedIn: ["Earth faults"],
+    help: "Zero-sequence shunt capacitance per kilometre. Leave empty when it is not known.",
+    usedIn: ["Short circuit"],
   },
   {
     key: "endtemp_degree",

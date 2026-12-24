@@ -244,6 +244,10 @@ textarea { padding: 7px 8px; resize: vertical; }
 .canvas-wrap.editing .sld-switch { --k: var(--k-cb); }
 .canvas-wrap:not(.stale) :is(.sld-node, .sld-wire, .sld-switch).warning { --k: var(--warn); }
 .canvas-wrap:not(.stale) :is(.sld-node, .sld-wire, .sld-switch).critical { --k: var(--bad); }
+/* D3 colour-by level: an extra tint alongside names and tones, never the only signal. */
+:is(.sld-bus, .sld-equipment, .sld-wire, .sld-switch).c-low { --k: #2f6f4e; }
+:is(.sld-bus, .sld-equipment, .sld-wire, .sld-switch).c-mid { --k: #b8860b; }
+:is(.sld-bus, .sld-equipment, .sld-wire, .sld-switch).c-high { --k: #b3261e; }
 .sld-bar { fill: var(--k); }
 .sld-symbol { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; color: var(--k); }
 .sld-line { fill: none; stroke: var(--k); stroke-width: 1.75; }
@@ -268,7 +272,7 @@ textarea { padding: 7px 8px; resize: vertical; }
 .sld-bolt { fill: var(--bad); }
 .canvas-wrap.stale .sld-value, .canvas-wrap.stale .sld-fault, .canvas-wrap.stale .sld-bolt { opacity: .38; }
 .canvas-wrap.stale .sld-flow { display: none; }
-.canvas-wrap.far .sld-sub, .canvas-wrap.far .sld-unit { display: none; }
+.canvas-wrap.far .sld-sub, .canvas-wrap.far .sld-unit, .canvas-wrap.far .sld-value { display: none; }
 .canvas-wrap.placing .react-flow__pane { cursor: crosshair; }
 /* While placing, a click where a wire meets a busbar belongs to the busbar. */
 .canvas-wrap.past-wires .sld-wires * { pointer-events: none; }
@@ -286,6 +290,9 @@ button.canvas-tag:hover { text-decoration: underline; }
 .canvas-tag.stale { background: var(--warn-bg); color: var(--warn); }
 .canvas-foot { position: absolute; z-index: 5; right: 56px; bottom: 12px; left: 56px; color: var(--mute); font-size: 10px; text-align: center; pointer-events: none; }
 .canvas-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 9px; margin-bottom: 9px; }
+.canvas-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 2px 0 6px; pointer-events: auto; }
+.canvas-control { display: inline-flex; align-items: center; gap: 5px; font: 400 10px var(--ui); color: var(--mute); }
+.canvas-control select { font: 400 10px var(--ui); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 .canvas-zoom { position: absolute; z-index: 5; bottom: 40px; left: 10px; display: grid; width: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); text-align: center; }
 .canvas-zoom button { display: grid; place-items: center; height: 30px; color: var(--ink2); font-size: 15px; }
 .canvas-zoom button:hover { background: var(--hover); }

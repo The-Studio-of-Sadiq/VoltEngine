@@ -14,7 +14,10 @@ import {
 } from "@xyflow/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { annotate, voltageClass, volts, type Annotations, type Note, type VoltageClass } from "../model/annotate";
+import { elementColours, type ColourLevel } from "../model/colour";
+import { filterReadings } from "../model/readings";
 import { addLine, gridToFlow, setAnnotationText, type ElementKind, type FlowNode, type Grid } from "../model/flow";
+import type { ColorMode, LabelMode } from "../store";
 import { SINGLE_BUS, TWO_BUS, spotOnBus, type Placement } from "../model/place";
 import { pathOf, sldGeometry, type BoxNode, type GeoWire } from "../model/sldGeometry";
 import { symbolMarkup } from "../model/symbols";
@@ -26,6 +29,8 @@ import { useZoom } from "./zoom";
 type DrawData = FlowNode["data"] & {
   note?: Note;
   volt?: VoltageClass;
+  /** D3 colour level for this element, when a colour mode is on. */
+  colour?: ColourLevel;
   /** Drawn busbar extent, relative to the node. */
   bar?: { x1: number; x2: number };
   faulted?: boolean;
@@ -35,11 +40,14 @@ type DrawNode = Omit<FlowNode, "data"> & { data: DrawData };
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** Values, then a quieter unit: "60 %  488 kW". */
+  /** Values, then a quieter unit: "60 %  488 kW". */
 function Readings({ note, x, y, anchor = "start" }: { note: Note; x: number; y: number; anchor?: "start" | "end" }) {
+  const labelMode = useEditor((state) => state.workspace.labelMode);
+  const readings = filterReadings(note.readings, labelMode);
+  if (!readings.length) return null;
   return (
     <text className="sld-value" x={x} y={y} textAnchor={anchor}>
-      {note.readings.map((reading, index) => (
+      {readings.map((reading, index) => (
         <tspan key={index} className={reading.tone} dx={index ? 12 : 0}>{reading.value}<tspan className="sld-unit" dx="3">{reading.unit}</tspan></tspan>
       ))}
     </text>
@@ -59,7 +67,7 @@ const BusNode = memo(function BusNode({ data, selected, width = 180, height = 64
   // Name on the left end, reading on the right end; past the end when both do not fit.
   const beside = !!reading && name.length * 7.6 + 86 > x2 - x1;
   return (
-    <div className={`sld-node sld-bus ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${selected ? " selected" : ""}${data.faulted ? " faulted" : ""}${data.target ? " target" : ""}`}>
+    <div className={`sld-node sld-bus ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${data.colour ? ` c-${data.colour}` : ""}${selected ? " selected" : ""}${data.faulted ? " faulted" : ""}${data.target ? " target" : ""}`}>
       <Handle type="target" position={Position.Top} id="bus-top" style={{ top: y - 3, left: (x1 + x2) / 2 }} />
       <Handle type="source" position={Position.Bottom} id="bus-bottom" style={{ top: y + 3, bottom: "auto", left: (x1 + x2) / 2 }} />
       <Sheet>
@@ -85,7 +93,7 @@ const EquipmentNode = memo(function EquipmentNode({ data, selected, width = 116,
   const half = transformer ? 30 : 22;
   const markup = useMemo(() => symbolMarkup(kind === "load" && data.subtype === "motor" ? "motor" : kind, { style, subtype: data.subtype, paper: "var(--sheet)" }), [data.subtype, kind, style]);
   return (
-    <div className={`sld-node sld-equipment kind-${kind} ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${selected ? " selected" : ""}`}>
+    <div className={`sld-node sld-equipment kind-${kind} ${data.volt ?? "lv"} ${note?.tone ?? "normal"}${data.colour ? ` c-${data.colour}` : ""}${selected ? " selected" : ""}`}>
       <Handle type="target" position={Position.Top} id={transformer ? "hv" : "equipment"} style={{ top: height / 2 - half + 6 }} />
       {transformer && <Handle type="target" position={Position.Bottom} id="lv" style={{ top: height / 2 + half - 6, bottom: "auto" }} />}
       <Sheet>
@@ -135,11 +143,12 @@ function AnnotationNode({ id, data, selected }: NodeProps<DrawNode>) {
 const nodeTypes = { bus: BusNode, equipment: EquipmentNode, annotation: AnnotationNode };
 
 /** Wires, switches and branch labels: one layer under the equipment. */
-const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
+const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
   halo: { x: number; y: number; w: number; h: number } | null;
   wires: GeoWire[];
   notes: Annotations["notes"];
   volt: Map<string, VoltageClass>;
+  colours: Map<string, ColourLevel>;
   names: Map<string, string>;
   selectedId: string | null;
   flow: Annotations["flow"];
@@ -158,8 +167,9 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
         const note = own ? notes.get(wire.elementId) : undefined;
         const live = flow.get(wire.id);
         const { label } = wire;
+        const colour = colours.get(wire.elementId);
         return (
-          <g key={wire.id} className={`sld-wire ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${wire.open ? " open" : ""}${own && selectedId === wire.elementId ? " selected" : ""}`}>
+          <g key={wire.id} className={`sld-wire ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${wire.open ? " open" : ""}${own && selectedId === wire.elementId ? " selected" : ""}`}>
             {own && <path className="sld-wire-halo" d={d} />}
             <path className="sld-line" d={d} />
             {faultPath.has(wire.id) && !wire.open && <path className="sld-fault" d={d} />}
@@ -192,9 +202,10 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, selectedId, name
       {wires.flatMap((wire) => wire.switches.map((sw) => {
         const note = notes.get(sw.id);
         const readings = note?.readings.length ? note : undefined;
+        const colour = colours.get(wire.elementId);
         return (
           <g key={sw.id} data-element={sw.id} transform={`translate(${sw.x},${sw.y})`} onClick={pick(sw.id)}
-            className={`sld-switch sld-click ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${sw.closed ? "" : " open"}${selectedId === sw.id ? " selected" : ""}`}>
+            className={`sld-switch sld-click ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${sw.closed ? "" : " open"}${selectedId === sw.id ? " selected" : ""}`}>
             <rect className="sld-hit" x={-20} y={-19} width={sw.vertical ? 170 : 40} height={38} />
             <g transform={sw.vertical ? undefined : "rotate(90)"}>
               <rect className="sld-gap" x={-3} y={-9} width={6} height={18} />
@@ -253,6 +264,12 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const shownFault = faultBus ?? grid.buses?.[0]?.id ?? null;
   const notes = useMemo(() => annotate(grid, overlays, mode, shownFault), [grid, mode, overlays, shownFault]);
   const { volt, names, levels } = useMemo(() => describe(grid), [grid]);
+  const colorMode = useEditor((state) => state.workspace.colorMode);
+  const setColorMode = useEditor((state) => state.setColorMode);
+  const labelMode = useEditor((state) => state.workspace.labelMode);
+  const setLabelMode = useEditor((state) => state.setLabelMode);
+  const results = useEditor((state) => state.results);
+  const colours = useMemo(() => elementColours(colorMode, grid, results), [colorMode, grid, results]);
 
   const counts = useMemo(() => ([
     ["Buses", grid.buses?.length ?? 0, ""],
@@ -279,13 +296,14 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         ...node.data,
         note: notes.notes.get(node.id),
         volt: volt.get(node.id),
+        colour: colours.get(node.id),
         bar: bar && { x1: bar.x1 - node.position.x, x2: bar.x2 - node.position.x },
         flip: !!home && !!centre && centre.cy < home.y,
         faulted: mode === "sc" && notes.solved && node.id === shownFault,
         target: !!tool && !!bar && tool !== "bus" && tool !== "switch",
       },
     };
-  }), [geometry, grid, mode, notes, placed, selectedId, shownFault, tool, volt]);
+  }), [geometry, grid, mode, notes, placed, selectedId, shownFault, tool, volt, colours]);
 
   /** Selection highlight, drawn under everything so it never covers a wire or a label. */
   const halo = useMemo(() => {
@@ -419,7 +437,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.3} color="var(--grid)" bgColor="transparent" />
         <ViewportPortal>
-          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} onOpenEditor={onOpenEditor} />
+          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} colours={colours} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} onOpenEditor={onOpenEditor} />
         </ViewportPortal>
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>
@@ -434,8 +452,29 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         <div className="canvas-legend">
           {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}
           <span className="chip">Normal</span><span className="chip amber">Warning</span><span className="chip red">Critical</span>
+          {colorMode !== "none" && <span className="chip">Colour: {colorMode === "voltage" ? "voltage level (high ≥220 kV, mid ≥33 kV, low <33 kV)" : colorMode === "loading" ? "loading (low ≤70%, mid 70–100%, high >100%)" : "voltage deviation (low ≤5%, mid 5–10%, high >10%)"}</span>}
           {mode === "lf" && notes.solved && <span className="chip">Power flow</span>}
           {mode === "sc" && notes.solved && <span className="chip red">Fault current path</span>}
+        </div>
+        <div className="canvas-controls">
+          <label className="canvas-control"><span>Show on drawing</span>
+            <select value={labelMode} onChange={(event) => setLabelMode(event.target.value as LabelMode)}>
+              <option value="auto">Auto</option>
+              <option value="voltage">Voltages</option>
+              <option value="loading">Loading</option>
+              <option value="current">Currents</option>
+              <option value="losses">Losses</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label className="canvas-control"><span>Colour</span>
+            <select value={colorMode} onChange={(event) => setColorMode(event.target.value as ColorMode)}>
+              <option value="none">None</option>
+              <option value="voltage">Voltage level</option>
+              <option value="loading">Loading</option>
+              <option value="deviation">Voltage deviation</option>
+            </select>
+          </label>
         </div>
         <p>{levels.map(([, text]) => text).join(" · ")}{levels.length ? " · " : ""}{problems}</p>
       </div>

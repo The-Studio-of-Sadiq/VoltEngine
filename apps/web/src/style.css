@@ -506,7 +506,8 @@ button.project-search-row:hover, button.git-diff-row:hover { color: var(--act-in
 .transformer-dialog,
 .cable-dialog,
 .external-grid-dialog,
-.motor-dialog { display: flex; flex-direction: column; width: min(780px, calc(100vw - 32px)); height: min(620px, 100vh - 80px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--pop); font-size: 12px; outline: 0; }
+.motor-dialog,
+.load-dialog { display: flex; flex-direction: column; width: min(780px, calc(100vw - 32px)); height: min(620px, 100vh - 80px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--pop); font-size: 12px; outline: 0; }
 .tr-head { flex: none; padding: 14px 18px 0; border-bottom: 1px solid var(--line); }
 .tr-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tr-title-row h2 { font-size: 15px; font-weight: 650; }

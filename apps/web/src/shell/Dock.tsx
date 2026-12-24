@@ -16,7 +16,9 @@ const TITLES = { build: "", lf: "Load flow results", sc: "Fault currents", tcc: 
 /** Results under the drawing. Load flow and short circuit have a page of their own, so there they start folded. */
 export function Dock() {
   const { activeTab, busy, downloadArcLabels, mode, overlays, setActiveTab, violations } = useApp();
-  const { workspace, setPanelSize, collapsePanel } = useEditor((state) => ({ workspace: state.workspace, setPanelSize: state.setPanelSize, collapsePanel: state.collapsePanel }));
+  const workspace = useEditor((state) => state.workspace);
+  const setPanelSize = useEditor((state) => state.setPanelSize);
+  const collapsePanel = useEditor((state) => state.collapsePanel);
   const [shown, setShown] = useState<Partial<Record<Mode, boolean>>>({});
   const open = shown[mode] ?? (mode !== "lf" && mode !== "sc");
   const show = (tab: typeof activeTab) => { setActiveTab(tab); setShown({ ...shown, [mode]: true }); };

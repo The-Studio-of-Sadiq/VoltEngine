@@ -3299,6 +3299,13 @@
           "title": "Transformers",
           "type": "object"
         },
+        "transformers3w": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Transformer3WBranchResult"
+          },
+          "title": "Transformers3W",
+          "type": "object"
+        },
         "short_circuit": {
           "additionalProperties": {
             "$ref": "#/$defs/ShortCircuitBusResult"
@@ -4053,6 +4060,75 @@
       "title": "Transformer3W",
       "type": "object"
     },
+    "Transformer3WBranchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "loading_percent": {
+          "title": "Loading Percent",
+          "type": "number"
+        },
+        "i_hv_ka": {
+          "title": "I Hv Ka",
+          "type": "number"
+        },
+        "i_mv_ka": {
+          "title": "I Mv Ka",
+          "type": "number"
+        },
+        "i_lv_ka": {
+          "title": "I Lv Ka",
+          "type": "number"
+        },
+        "p_hv_mw": {
+          "title": "P Hv Mw",
+          "type": "number"
+        },
+        "p_mv_mw": {
+          "title": "P Mv Mw",
+          "type": "number"
+        },
+        "p_lv_mw": {
+          "title": "P Lv Mw",
+          "type": "number"
+        },
+        "q_hv_mvar": {
+          "title": "Q Hv Mvar",
+          "type": "number"
+        },
+        "q_mv_mvar": {
+          "title": "Q Mv Mvar",
+          "type": "number"
+        },
+        "q_lv_mvar": {
+          "title": "Q Lv Mvar",
+          "type": "number"
+        },
+        "pl_mw": {
+          "default": 0.0,
+          "title": "Pl Mw",
+          "type": "number"
+        },
+        "ql_mvar": {
+          "default": 0.0,
+          "title": "Ql Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "loading_percent",
+        "i_hv_ka",
+        "i_mv_ka",
+        "i_lv_ka",
+        "p_hv_mw",
+        "p_mv_mw",
+        "p_lv_mw",
+        "q_hv_mvar",
+        "q_mv_mvar",
+        "q_lv_mvar"
+      ],
+      "title": "Transformer3WBranchResult",
+      "type": "object"
+    },
     "Violation": {
       "additionalProperties": false,
       "properties": {
@@ -4105,10 +4181,11 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "default": "1.1",
+      "default": "1.2",
       "enum": [
         "1.0",
-        "1.1"
+        "1.1",
+        "1.2"
       ],
       "title": "Schema Version",
       "type": "string"
@@ -4299,6 +4376,42 @@
       "title": "Coordination Pairs",
       "type": "array"
     },
+    "substations": {
+      "description": "Substation containers (schema 1.2)",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Substations",
+      "type": "array"
+    },
+    "voltage_levels": {
+      "description": "Voltage level groups (schema 1.2)",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Voltage Levels",
+      "type": "array"
+    },
+    "bays": {
+      "description": "Bay containers (schema 1.2)",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Bays",
+      "type": "array"
+    },
+    "diagrams": {
+      "description": "Diagram definitions (schema 1.2)",
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Diagrams",
+      "type": "array"
+    },
     "results": {
       "additionalProperties": {
         "$ref": "#/$defs/StudyResults"
@@ -4311,7 +4424,7 @@
   "required": [
     "id"
   ],
-  "title": "VoltGrid v1.1",
+  "title": "VoltGrid v1.2",
   "type": "object",
   "$id": "https://voltengine.dev/schemas/voltgrid.v1.schema.json"
 }

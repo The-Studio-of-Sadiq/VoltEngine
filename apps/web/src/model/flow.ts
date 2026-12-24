@@ -14,10 +14,10 @@ import type {
   Transformer2W,
   Transformer3W,
   Motor,
-  VoltGridV11,
+  VoltGridV12,
 } from "./voltgrid";
 
-export type Grid = VoltGridV11;
+export type Grid = VoltGridV12;
 export type ElementKind =
   | "bus"
   | "external_grid"

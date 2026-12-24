@@ -1942,6 +1942,10 @@ def project_case_delete(payload: dict) -> dict:
         return project_summary(folder)
     except (ProjectError, OSError, ValidationError) as exc:
         raise _project_error(exc) from exc
+
+
+@app.post("/project/pack/pin")
+def project_pack_pin(payload: dict) -> dict:
     from voltengine.project.project import ProjectError, pin_pack
 
     folder = payload.get("folder")

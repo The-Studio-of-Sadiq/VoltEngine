@@ -69,7 +69,9 @@ const PHASE_KEYS = /^(phases|[pq]_[abc]_)/;
 
 export function Inspector() {
   const { grid, mode, relays, selected, selectedAnnotation, selectedId, showPage } = useApp();
-  const { workspace, setPanelSize, collapsePanel } = useEditor((state) => ({ workspace: state.workspace, setPanelSize: state.setPanelSize, collapsePanel: state.collapsePanel }));
+  const workspace = useEditor((state) => state.workspace);
+  const setPanelSize = useEditor((state) => state.setPanelSize);
+  const collapsePanel = useEditor((state) => state.collapsePanel);
   const relay = mode === "tcc" ? relays.find((item) => item.id === selectedId) : undefined;
   const collapsedRight = workspace.collapsed.right;
   return (

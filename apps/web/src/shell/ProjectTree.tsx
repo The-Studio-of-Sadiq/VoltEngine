@@ -30,7 +30,9 @@ const listOf = (grid: Grid, group: GroupId) => GROUPS[group].flatMap((kind) => r
 export function ProjectTree() {
   const { activePack, cases, casesBusy, copyCase, deleteCase, enterMode, faultCase, faultType, grid, mode, openCase, overlays, packId, page, renameCase, saveCurrentCase, select, selectedId, sessionOnly, setDrawer, showDiagram, showPage } = useApp();
   const { notes, stale } = useNotes();
-  const { workspace, setPanelSize, collapsePanel } = useEditor((state) => ({ workspace: state.workspace, setPanelSize: state.setPanelSize, collapsePanel: state.collapsePanel }));
+  const workspace = useEditor((state) => state.workspace);
+  const setPanelSize = useEditor((state) => state.setPanelSize);
+  const collapsePanel = useEditor((state) => state.collapsePanel);
   const [open, setOpen] = useState<Partial<Record<GroupId, boolean>>>({});
   const [all, setAll] = useState<Partial<Record<GroupId, boolean>>>({});
   const [shut, setShut] = useState<Record<string, boolean>>({});

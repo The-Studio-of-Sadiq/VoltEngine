@@ -1008,8 +1008,8 @@ class VoltGrid(_Base):
 
 
 def json_schema() -> dict:
-    """JSON Schema for VoltGrid v1.1 (used to generate the TypeScript types)."""
+    """JSON Schema for VoltGrid v1.2 (used to generate the TypeScript types)."""
     schema = VoltGrid.model_json_schema()
     schema["$id"] = "https://voltengine.dev/schemas/voltgrid.v1.schema.json"
-    schema["title"] = "VoltGrid v1.1"
+    schema["title"] = "VoltGrid v1.2"
     return schema

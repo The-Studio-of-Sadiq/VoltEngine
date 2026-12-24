@@ -131,6 +131,10 @@ export function checkLine(
     errors.to_bus ??= "To bus must be different from From bus.";
   }
 
+  if (fromBus && toBus && fromBus.vn_kv && toBus.vn_kv && fromBus.vn_kv !== toBus.vn_kv) {
+    warnings.push("The two ends are at different nominal voltages (" + fromBus.vn_kv + " kV and " + toBus.vn_kv + " kV).");
+  }
+
   const zeroSequence = ["r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km"].map((key) =>
     readLineField(item, FIELD_BY_KEY.get(key)!),
   );

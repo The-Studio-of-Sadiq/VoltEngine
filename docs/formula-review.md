@@ -13,7 +13,7 @@ Review method for every item:
 1. Trace the code formula-by-formula to the cited standard clause/equation.
 2. Reproduce a published worked example (or PSS/E oracle case) and compare
    within a stated tolerance.
-3. Check branch behaviour at model boundaries (range warnings, reduced-current
+3. Check branch behaviour at model boundaries (range errors, reduced-current
    governing case, two-phase/earth-fault paths) in unit tests.
 4. Record superseded models explicitly so legacy numbers are never mistaken
    for current-standard results.
@@ -21,13 +21,28 @@ Review method for every item:
 ## 1. Arc flash — IEEE Std 1584-2018 (`checks/arc_flash_2018.py`)
 
 - Implements IEEE 1584-2018 clauses 4.4–4.10 with Tables 1–8: electrode
-  configurations (VCB/VCBB/HCB/HCBI/VOA/VOA-B), enclosure-size correction,
+  configurations (VCB/VCBB/HCB/VOA/HOA), enclosure-size correction,
   arcing-current variation factor, reduced-current governing case, incident
   energy and arc-flash boundary, PPE category.
 - Above the model range the Lee method is used and labelled as such
-  (`method: "Lee (above 15 kV; IEEE 1584-2018 model not valid)"`); below
-  208 V open-circuit voltage the result is flagged
-  “outside IEEE 1584-2018 model range, extrapolated”.
+  (`method: "Lee (above 15 kV; IEEE 1584-2018 model not valid)"`). Nothing
+  is extrapolated: a busbar outside the range of the model gets an error text
+  that names it, also shown in the study messages, and no energy, boundary or
+  PPE category. The range is 208 to 600 V with 0.5 to 106 kA and a gap of 6.35
+  to 76.2 mm, or 601 V to 15 kV with 0.2 to 65 kA and a gap of 19.05 to 254 mm,
+  each with a working distance of at least 304.8 mm.
+- Typical geometry is used where no gap, distance or enclosure is entered, and
+  each row lists it under `assumptions`. Up to 600 V: 25 mm and 457.2 mm. 601 V
+  to 1 kV: 32 mm and 457.2 mm. Above 1 kV to 5 kV: 104 mm and 914.4 mm. Above
+  5 kV: 152 mm and 914.4 mm. The published low voltage pairs are 25 mm with
+  about 455 mm (panels and motor control centres) and 32 mm with 610 mm
+  (switchgear), see OSHA 1910.269 Appendix E, tables 4 and 5. From 601 V to 1 kV
+  the wider gap is combined with the shorter distance, because this gives more
+  energy than either pair. At 690 V, 20 kA and 0.2 s (VCB) it gives
+  8.59 cal/cm², against 8.14 and 5.43 for the two pairs. Until December 2026 the
+  5 kV values were used in this band and gave 3.04 cal/cm². The boundary in this
+  example went from 1639 to 1568 mm, so 5 kV class switchgear used in this band
+  needs its real gap entered.
 - Anchor 1 — IEEE 1584-2018 Annex D.2 worked example (480 V, 45 kA bolted,
   32 mm gap, 610 mm working distance, VCB): intermediate arcing current
   32.449 kA at 600 V, arcing current 28.793 kA, reduced 25.244 kA,
@@ -41,7 +56,18 @@ Review method for every item:
   VarCf 0.247, CF 1.000, E 11.145 J/cm², AFB 753.1 mm
   (`test_arc_flash_2018.py::test_dreiym_480v_30ka_case`).
 - Legacy module `checks/arc_flash.py` is the **IEEE 1584-2002** closed-form
-  model. Its docstring and result field (`"model": "IEEE 1584-2002"`) say so,
+  model. It was corrected in December 2026: the energy uses the arcing current
+  and not the bolted current, a second division by 4.184 is gone, and the
+  distance exponents, typical gaps and typical distances follow the published
+  values. Earlier 2002 results were mostly too low, often by 2 to 7 times.
+  It is checked against the Phillips 480 V example (0.969 cal/cm², boundary
+  0.401 m) and the SEL 4.16 kV example (120 and 125 J/cm²) in
+  `core/tests/test_arc_flash.py`. Below 1 kV the 100 % and 85 % arcing currents
+  each have their own clearing time, relay or entered (`clearing_times_min`),
+  and the higher energy is given. Outside 0.208 to 15 kV, 0.7 to 106 kA or a gap
+  of 13 to 153 mm there is an error and no energy; above 15 kV the Lee method
+  is used.
+- The 2002 docstring and result field (`"model": "IEEE 1584-2002"`) name the model,
   and the standard note warns it is *not* the 2018 revision. It is retained
   only for comparison/backward compatibility; new UI studies use the 2018
   engine.

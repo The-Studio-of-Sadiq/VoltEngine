@@ -78,3 +78,65 @@ def test_three_winding_transformer_end_impedances_referred_per_end():
     assert t3.vk_mv_percent == pytest.approx(abs(zm + zl) * 15 * 100)
     assert t3.vk_lv_percent == pytest.approx(abs(zh + zl) * 15 * 100)
     assert math.isfinite(t3.vk_lv_percent)
+
+
+def _with_windings(end1: str, end2: str) -> str:
+    text = FIXTURE.read_text()
+    for number, extra in ((1, end1), (2, end2)):
+        mark = f"<cim:PowerTransformerEnd.endNumber>{number}</cim:PowerTransformerEnd.endNumber>"
+        assert text.count(mark) == 1
+        text = text.replace(mark, mark + extra)
+    return text
+
+
+def _kind(name: str) -> str:
+    return (
+        '<cim:PowerTransformerEnd.connectionKind '
+        f'rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#WindingConnection.{name}"/>'
+    )
+
+
+def _clock(hour: int) -> str:
+    return f"<cim:PowerTransformerEnd.phaseAngleClock>{hour}</cim:PowerTransformerEnd.phaseAngleClock>"
+
+
+_NOT_EARTHED = "<cim:TransformerEnd.grounded>false</cim:TransformerEnd.grounded>"
+
+
+@pytest.mark.parametrize(
+    ("end1", "end2", "group", "shift", "assumed"),
+    [
+        ("", "", "Yy0", 0.0, True),
+        ("", _clock(5), "Dyn5", 150.0, True),
+        (_kind("D"), _clock(11), "Dyn11", 330.0, True),  # one winding known is not enough
+        (_kind("D"), _kind("Yn") + _clock(5), "Dyn5", 150.0, False),
+        (_kind("Yn"), _kind("Yn") + _clock(0), "YNyn0", 0.0, False),
+        (_kind("Yn") + _NOT_EARTHED, _kind("D") + _clock(1), "Yd1", 30.0, False),
+        (_kind("Yn"), _kind("A") + _clock(0), "YNyn0", 0.0, False),
+        (_kind("D"), _kind("Yn"), "Dyn11", 330.0, False),
+    ],
+)
+def test_vector_group_comes_from_the_windings_or_is_marked_as_assumed(end1, end2, group, shift, assumed):
+    grid, report = parse_cgmes_text(_with_windings(end1, end2))
+    unit = grid.transformers[0]
+    assert (unit.vector_group, unit.shift_degree) == (group, shift)
+    assert unit.tags == ({"vector_group_assumed": group} if assumed else {})
+    named = [w for w in report["warnings"] if "gives no vector group" in w]
+    assert len(named) == assumed and all(unit.name in w for w in named)
+
+
+def test_vector_group_when_the_first_end_is_the_low_voltage_one():
+    text = _with_windings(_kind("Yn"), _kind("D") + _clock(1))
+    text = text.replace("ratedU>11<", "ratedU>X<").replace("ratedU>0.4<", "ratedU>11<").replace("ratedU>X<", "ratedU>0.4<")
+    text = text.replace('Terminal rdf:resource="#_tte1"', 'Terminal rdf:resource="#X"')
+    text = text.replace('Terminal rdf:resource="#_tte2"', 'Terminal rdf:resource="#_tte1"').replace('"#X"', '"#_tte2"')
+    unit = parse_cgmes_text(text)[0].transformers[0]
+    assert unit.vn_hv_kv == 11.0
+    # The delta side lags by one hour, so seen from it the star side is at eleven o'clock.
+    assert (unit.vector_group, unit.shift_degree) == ("Dyn11", 330.0)
+
+
+def test_windings_that_do_not_fit_the_clock_are_kept_and_named():
+    grid, report = parse_cgmes_text(_with_windings(_kind("D"), _kind("Yn") + _clock(0)))
+    assert (grid.transformers[0].vector_group, grid.transformers[0].shift_degree) == ("Dyn0", 0.0)
+    assert any("does not fit" in w for w in report["warnings"])

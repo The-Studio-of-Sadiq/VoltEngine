@@ -1131,6 +1131,21 @@ def run_c37010_short_circuit(
         )
 
     opened = open_branches(work_grid)
+    if fault == "1ph":
+        keep_set = set(keep)
+        assumed_trafos = [
+            t for t in work_grid.transformers
+            if t.in_service
+            and ("transformer", t.id) not in opened
+            and t.hv_bus in keep_set
+            and t.tags.get("vector_group_assumed") == t.vector_group
+        ]
+        if assumed_trafos:
+            names = ", ".join(t.name or t.id for t in assumed_trafos)
+            result.messages.append(
+                "The imported file gives no vector group for these transformers, so one that fits "
+                f"their phase shift was assumed. The real one can change this result. Enter it in the transformer editor: {names}."
+            )
     machine_buses = {src_bus for src_bus, kind, _ in net_int.sources if kind == "machine"}
     trafo_dists = {
         mb: _min_trafo_distances(keep, work_grid, opened, mb) for mb in machine_buses

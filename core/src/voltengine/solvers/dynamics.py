@@ -47,12 +47,16 @@ Documented approximations (RMS classical model, engineering study grade):
   generator, and its default of 1, is in pu power per pu speed on the machine
   base, as in dynamics_andes.py, so it is multiplied by Sn_i / (100 * omega0).
   Without x'd the study uses x''d.
-- Angles are never wrapped. Each connected network is judged on its own: a
-  machine loses synchronism when it is more than 180 deg from the external
-  grid, or, in a network without one, from the rating-weighted mean angle of
-  the machines there. There is no verdict for a machine that only a
-  three-winding transformer connects to a supply, because that unit is not in
-  the network.
+- Angles are never wrapped. Each connected network is judged on its own
+  against a centre: the external grid angle if present, else the average
+  weighted by inertia constant times rating (the centre of inertia). A machine
+  is lost if it is ever more than 180 deg from the centre, or if among the
+  remaining machines (plus the grid angle when present) the largest difference
+  at the end of the run exceeds 180 deg and the machine is more than 90 deg
+  from the centre at the end. A swing passing 180 deg between two machines that
+  returns is not a loss; a single machine without a grid has nothing to lose
+  step with. There is no verdict for a machine that only a three-winding
+  transformer connects to a supply, because that unit is not in the network.
 """
 
 from __future__ import annotations
@@ -183,6 +187,93 @@ def overrated_message(grid: VoltGrid, gens: list) -> list[str]:
         f"These generators give more power than their rating: {name_some(grid, over)}. Inertia and "
         "reactance depend on the rating, so the result is wrong until the real rating is entered."
     ]
+
+
+def _has_estimated_rating(gen) -> bool:
+    tag = gen.tags.get("estimated_sn_mva")
+    if tag is None:
+        return False
+    try:
+        return math.isclose(float(tag), float(gen.sn_mva), rel_tol=1e-6, abs_tol=1e-9)
+    except (TypeError, ValueError):
+        return False
+
+
+def estimated_rating_message(grid: VoltGrid, gens: list) -> list[str]:
+    """Message naming the machines whose rating is still the estimated value."""
+    est = [g.id for g in gens if _has_estimated_rating(g)]
+    if not est:
+        return []
+    return [
+        f"The rating of these generators is an estimate, not a published value: {name_some(grid, est)}. "
+        "Inertia and reactance depend on it."
+    ]
+
+
+SWING_RECOVERED_MESSAGE = (
+    "Two machines were more than 180 degrees apart during the swing but came back together, "
+    "so this is not counted as loss of synchronism."
+)
+
+
+def single_island_message(grid: VoltGrid, machine_ids: list[str]) -> str:
+    return (
+        f"Nothing else is in the network of {name_some(grid, machine_ids)} to lose synchronism with, "
+        "so this study says nothing about whether the speed recovers."
+    )
+
+
+def apart_at_end_message(grid: VoltGrid, machine_ids: list[str]) -> str:
+    return (
+        f"The run ended while these machines were more than 180 degrees apart: {name_some(grid, machine_ids)}. "
+        "They count as out of step. Simulate a longer time to see whether they come back together."
+    )
+
+
+def _centre(arr: np.ndarray, weights, ref: float | None) -> np.ndarray:
+    if ref is not None:
+        return np.full(arr.shape[0], float(ref), dtype=float)
+    w = np.asarray(weights, dtype=float)
+    return np.average(arr, axis=1, weights=w if w.sum() > 0 else None)
+
+
+def apart_only_at_end(angles, weights, lost: list[int], ref: float | None = None) -> list[int]:
+    """The machines in ``lost`` that never were more than 180 deg from the centre.
+
+    Only the angles at the end of the run speak against them, so a longer run can clear them.
+    """
+    if not lost:
+        return []
+    arr = np.asarray(angles, dtype=float)
+    centre = _centre(arr, weights, ref)
+    return [i for i in lost if not np.any(np.abs(arr[:, i] - centre) > np.pi)]
+
+
+def out_of_step(angles, weights, ref: float | None = None) -> list[int]:
+    """Return indices of machines that lose synchronism.
+
+    ``angles`` has shape ``(n_times, n_machines)`` in radians, ``weights``
+    holds ``H * Sn`` per machine, and ``ref`` is the constant angle of the
+    external grid in radians or ``None``. The rule is in the module docstring.
+    """
+    arr = np.asarray(angles, dtype=float)
+    if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
+        return []
+    n_machines = arr.shape[1]
+    if ref is None and n_machines < 2:
+        return []
+    centre = _centre(arr, weights, ref)
+
+    lost = {i for i in range(n_machines) if np.any(np.abs(arr[:, i] - centre) > np.pi)}
+    keep = [i for i in range(n_machines) if i not in lost]
+    if keep:
+        end_angles = arr[-1, keep]
+        if ref is not None:
+            end_angles = np.append(end_angles, float(ref))
+        if len(end_angles) >= 2 and float(np.ptp(end_angles)) > np.pi:
+            c_end = float(centre[-1])
+            lost |= {i for i in keep if abs(float(arr[-1, i]) - c_end) > 0.5 * np.pi}
+    return sorted(lost)
 
 
 def cut_off_message(grid: VoltGrid, machine_ids: list[str]) -> str:
@@ -420,6 +511,7 @@ def simulate_transient_stability(
         D[g.id] = float(d)
         xd_pu[g.id] = float(x)
     messages += overrated_message(orig_grid, gens)
+    messages += estimated_rating_message(orig_grid, gens)
     messages += [f"{text}: {name_some(orig_grid, ids)}." for text, ids in assumed.items()]
     xd_100 = {g.id: xd_pu[g.id] * _BASE_MVA / Sn[g.id] for g in gens}
     M = {g.id: 2.0 * H[g.id] * Sn[g.id] / _BASE_MVA for g in gens}
@@ -637,17 +729,33 @@ def simulate_transient_stability(
         networks.setdefault(root_of[g.bus], []).append(k)
     max_sep_deg = 0.0
     lost: set[int] = set()
+    apart_at_end: list[int] = []
+    single_island: list[str] = []
     for root, members in networks.items():
         angles = delta_arr[:, members]
+        weights = [H[gens[k].id] * Sn[gens[k].id] for k in members]
         if root in inf_e:
-            ref = np.full(len(angles), np.angle(inf_e[root]))
-            spread = np.column_stack([angles, ref])
+            ref_ang = float(np.angle(inf_e[root]))
+            spread = np.column_stack([angles, np.full(len(angles), ref_ang)])
         else:
-            ref = np.average(angles, axis=1, weights=[Sn[gens[k].id] for k in members])
+            ref_ang = None
             spread = angles
+            if len(members) == 1:
+                single_island.append(gens[members[0]].id)
         max_sep_deg = max(max_sep_deg, float(np.rad2deg(np.ptp(spread, axis=1).max())))
-        lost |= {k for k in members if np.any(np.abs(delta_arr[:, k] - ref) > np.pi)}
+        lost_here = out_of_step(angles, weights, ref=ref_ang)
+        lost |= {members[i] for i in lost_here}
+        # Certain as soon as any machine of the network is past 180 deg from the centre.
+        only_end = apart_only_at_end(angles, weights, lost_here, ref=ref_ang)
+        if only_end == lost_here:
+            apart_at_end += [members[i] for i in only_end]
     loss = [g.id for k, g in enumerate(gens) if k in lost]
+    if not loss and max_sep_deg > 180.0:
+        messages.append(SWING_RECOVERED_MESSAGE)
+    if apart_at_end:
+        messages.append(apart_at_end_message(orig_grid, [gens[k].id for k in apart_at_end]))
+    if single_island:
+        messages.append(single_island_message(orig_grid, single_island))
 
     return {
         "t": [float(x) for x in t_values],

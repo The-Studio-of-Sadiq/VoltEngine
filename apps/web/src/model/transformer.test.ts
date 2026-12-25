@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { specsFor, updateProperty } from "../app/helpers";
 import { fieldError, TRANSFORMER_FIELDS } from "./fields";
 import type { Grid } from "./flow";
-import { changedFromCatalogue, checkTransformer, clockShift, fromCatalogue, tapVoltages } from "./transformer";
+import {
+  changedFromCatalogue,
+  checkTransformer,
+  clockShift,
+  fromCatalogue,
+  tapVoltages,
+  transformerPatch,
+  vectorGroupAssumed,
+} from "./transformer";
 import type { Bus, Transformer2W } from "./voltgrid";
 
 const byKey = (key: string) => TRANSFORMER_FIELDS.find((def) => def.key === key)!;
@@ -282,5 +290,42 @@ describe("transformer quick view helpers", () => {
     delete noShift.shift_degree;
     expect(checkTransformer(noShift, buses).warnings).toEqual([]);
     expect(clockShift("YNd 1")).toBe(30);
+  });
+});
+
+describe("vectorGroupAssumed", () => {
+  it("reports true only when vector_group_assumed tag matches vector_group", () => {
+    expect(vectorGroupAssumed(validTx)).toBe(false);
+    expect(vectorGroupAssumed({ ...validTx, tags: {} })).toBe(false);
+    expect(vectorGroupAssumed({ ...validTx, tags: { vector_group_assumed: "Dyn11" } })).toBe(true);
+    expect(vectorGroupAssumed({ ...validTx, tags: { vector_group_assumed: "Yy0" } })).toBe(false);
+    expect(vectorGroupAssumed({ tags: { vector_group_assumed: "Dyn11" } })).toBe(true);
+  });
+});
+
+describe("transformerPatch", () => {
+  it("strips vector_group_confirmed and clears vector_group_assumed when confirmed or vector_group changes", () => {
+    const assumedTx: Transformer2W = {
+      ...validTx,
+      tags: { vector_group_assumed: "Dyn11", source: "raw" },
+    };
+
+    const confirmedPatch = { vector_group_confirmed: true };
+    expect(transformerPatch(assumedTx, confirmedPatch)).toEqual({ tags: { source: "raw" } });
+    expect(confirmedPatch).toEqual({ vector_group_confirmed: true });
+    expect(assumedTx.tags).toEqual({ vector_group_assumed: "Dyn11", source: "raw" });
+
+    expect(transformerPatch(assumedTx, { vector_group: "Yyn0", shift_degree: 0 })).toEqual({
+      vector_group: "Yyn0",
+      shift_degree: 0,
+      tags: { source: "raw" },
+    });
+
+    expect(transformerPatch(assumedTx, { vector_group_confirmed: false, sn_mva: 2 })).toEqual({
+      sn_mva: 2,
+    });
+
+    expect(transformerPatch({ ...validTx, tags: { source: "raw" } }, { vector_group_confirmed: true })).toEqual({});
+    expect(transformerPatch(validTx, { vector_group: "Yyn0" })).toEqual({ vector_group: "Yyn0" });
   });
 });

@@ -21,9 +21,79 @@ from voltengine.cgm.models import (
     Motor,
     VoltGrid,
 )
+from voltengine.solvers.import_pandapower import _vector_group
+from voltengine.solvers.raw_import import _assumed_group_warning
 
 _SYSTEM_BASE_MVA = 100.0
 _FREQUENCY_HZ = 50.0
+_CIM_KINDS = {
+    "d": "D",
+    "y": "Y",
+    "z": "Z",
+    "yn": "Yn",
+    "zn": "Zn",
+    "a": "A",
+}
+
+
+def _end_connection_kind(elem: ET.Element) -> str | None:
+    raw = None
+    for c in elem:
+        if _localname(c.tag).endswith("connectionKind"):
+            raw = _ref(c) or _text(c)
+            break
+    if raw is None:
+        for k, v in elem.attrib.items():
+            if _localname(k).endswith("connectionKind"):
+                raw = v
+                break
+    if not raw:
+        return None
+    token = raw.strip().split("#")[-1].split(".")[-1].strip().lower()
+    return _CIM_KINDS.get(token)
+
+
+def _end_grounded(elem: ET.Element) -> bool | None:
+    raw = None
+    for c in elem:
+        ln = _localname(c.tag)
+        if ln == "grounded" or ln.endswith(".grounded"):
+            raw = _text(c)
+            break
+    if raw is None:
+        for k, v in elem.attrib.items():
+            lk = _localname(k)
+            if lk == "grounded" or lk.endswith(".grounded"):
+                raw = v
+                break
+    if not raw:
+        return None
+    val = raw.strip().lower()
+    if val == "false":
+        return False
+    if val == "true":
+        return True
+    return None
+
+
+def _end_phase_angle_clock(elem: ET.Element) -> int | None:
+    raw = None
+    for c in elem:
+        if _localname(c.tag).endswith("phaseAngleClock"):
+            raw = _text(c)
+            break
+    if raw is None:
+        for k, v in elem.attrib.items():
+            if _localname(k).endswith("phaseAngleClock"):
+                raw = v
+                break
+    if not raw:
+        return None
+    try:
+        clock = int(raw.strip())
+    except ValueError:
+        return None
+    return clock if 0 <= clock <= 11 else None
 
 
 def _localname(tag: str) -> str:
@@ -554,9 +624,11 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         if ru2 > ru1:
             hv_bus, lv_bus = b2, b1
             ru_hv, ru_lv = ru2, ru1
+            e_hv, e_lv = e2, e1
         else:
             hv_bus, lv_bus = b1, b2
             ru_hv, ru_lv = ru1, ru2
+            e_hv, e_lv = e1, e2
         vn_hv = ru_hv / 1000.0 if ru_hv > 1000 else (ru_hv if ru_hv > 0 else None)
         vn_lv = ru_lv / 1000.0 if ru_lv > 1000 else (ru_lv if ru_lv > 0 else None)
         # ratedU in CIM is volts typically
@@ -587,8 +659,37 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         )
         if vk <= 0:
             vk = 5.0
-        vector_group = "Dyn11"
-        shift = 330.0
+        kind_hv = _end_connection_kind(e_hv)
+        kind_lv = _end_connection_kind(e_lv)
+        if kind_hv in ("Yn", "Zn") and _end_grounded(e_hv) is False:
+            kind_hv = kind_hv[0]
+        if kind_lv in ("Yn", "Zn") and _end_grounded(e_lv) is False:
+            kind_lv = kind_lv[0]
+        if kind_hv == "A":
+            kind_hv = "Yn" if kind_lv == "Yn" else None
+        if kind_lv == "A":
+            kind_lv = "Yn" if kind_hv == "Yn" else None
+        clock_hv = _end_phase_angle_clock(e_hv)
+        clock_lv = _end_phase_angle_clock(e_lv)
+        has_clock = clock_hv is not None or clock_lv is not None
+        clock = ((clock_lv or 0) - (clock_hv or 0)) % 12 if has_clock else 0
+        if kind_hv is not None and kind_lv is not None:
+            odd = (kind_hv[0] == "Y") != (kind_lv[0] == "Y")
+            if not has_clock:
+                clock = 11 if odd else 0
+                warnings.append(f"PowerTransformer {pid}: phaseAngleClock missing; clock {clock} used")
+            elif (clock % 2 == 1) != odd:
+                warnings.append(
+                    f"PowerTransformer {pid}: phaseAngleClock {clock} does not fit the "
+                    f"{kind_hv.upper()}{kind_lv.lower()} windings; both kept as in the file"
+                )
+            vector_group = f"{kind_hv.upper()}{kind_lv.lower()}{clock}"
+            shift = 30.0 * clock
+            tags = {}
+        else:
+            shift = 30.0 * clock
+            assumed = _vector_group({"shift_degree": shift})
+            vector_group, tags = assumed["vector_group"], assumed["tags"]
         transformers.append(Transformer2W(
             id=_unique_id(f"trafo-{pid}", used_ids),
             name=_name(pt) or pid or "transformer",
@@ -601,6 +702,7 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
             vkr_percent=vkr,
             vector_group=vector_group,
             shift_degree=shift,
+            tags=tags,
         ))
     counts["PowerTransformer"] = len(transformers)
 
@@ -813,6 +915,8 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         generators=generators,
         shunts=shunts,
     )
+    if any("vector_group_assumed" in t.tags for t in transformers):
+        warnings.append(_assumed_group_warning(transformers))
     report = {
         "warnings": warnings,
         "skipped": skipped,

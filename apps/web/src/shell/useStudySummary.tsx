@@ -34,7 +34,8 @@ export function useStudySummary(onProblems: () => void): { summary: ReactNode; s
     }
   } else if (mode === "arc") {
     const arcMessages = overlays.arc_flash?.messages ?? [];
-    const top = arc?.reduce((a, b) => ((b.incident_energy_cal_cm2 ?? 0) > (a.incident_energy_cal_cm2 ?? 0) ? b : a), arc[0]);
+    const rated = arc?.filter((row) => row.incident_energy_cal_cm2 != null) ?? [];
+    const top = rated.reduce((a, b) => ((b.incident_energy_cal_cm2 ?? 0) > (a.incident_energy_cal_cm2 ?? 0) ? b : a), rated[0]);
     const headline = top ? <>IEEE 1584-2018. Highest at {nameOf(grid.buses, top.bus_id)}, {num(top.incident_energy_cal_cm2, 1)} cal/cm².</> : solved ? "No busbar could be assessed." : "Not run yet. Press F5.";
     summary = arcMessages.length ? <><span className="warning">{arcMessages[0]}</span> {headline}</> : headline;
   } else if (mode === "tcc") {

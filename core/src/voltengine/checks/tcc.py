@@ -290,14 +290,17 @@ def _with_source_feeds(grid: VoltGrid, source_ids: Collection[str]) -> VoltGrid:
         for e in items:
             if e.in_service and e.id in source_ids:
                 fid, z_ohm = _feed_id(e.id), 1e-6 * kv[e.bus] ** 2 / rated_mva(e)
-                buses.append(Bus(id=fid, vn_kv=kv[e.bus]))
+                bus = f"{fid}_bus"  # not the id of the line: ids must be unique
+                buses.append(Bus(id=bus, vn_kv=kv[e.bus]))
                 lines.append(
                     Line(
-                        id=fid, from_bus=fid, to_bus=e.bus, length_km=1.0, r_ohm_per_km=z_ohm,
+                        id=fid, from_bus=bus, to_bus=e.bus, length_km=1.0, r_ohm_per_km=z_ohm,
                         x_ohm_per_km=z_ohm, max_i_ka=1.0, endtemp_degree=20.0,
                     )
                 )
-                e = e.model_copy(update={"bus": fid})
+                # Behind the line a generator is no longer at its unit transformer, so it counts as a plain one.
+                tags = {k: v for k, v in e.tags.items() if k != "power_station_trafo"}
+                e = e.model_copy(update={"bus": bus, "tags": tags})
             out.append(e)
         return out
 

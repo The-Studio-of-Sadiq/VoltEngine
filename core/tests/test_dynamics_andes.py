@@ -369,3 +369,143 @@ def test_generators_above_their_rating_are_named(rating):
     grid = VoltGrid.model_validate(d)
     for res in (run_andes(grid, tf=0.1), simulate_transient_stability(grid, events=[], t_end_s=0.1)):
         assert any("more power than their rating: g1, g2" in m for m in res["messages"]) is (rating == 1.0)
+
+
+@pytest.mark.parametrize(("duration", "stable"), [(0.15, True), (0.5, False)])
+def test_two_equal_machines_without_grid_stable_and_unstable(duration, stable):
+    pytest.importorskip("andes")
+    grid = VoltGrid.model_validate(
+        {
+            "id": "andes-two-island",
+            "frequency_hz": 50,
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 11.0}, {"id": "mid", "vn_kv": 11.0}, {"id": "b", "vn_kv": 11.0}],
+            "lines": [
+                {
+                    "id": "l1", "from_bus": "a", "to_bus": "mid", "length_km": 1.0,
+                    "r_ohm_per_km": 0.0, "x_ohm_per_km": 0.121, "max_i_ka": 10.0,
+                },
+                {
+                    "id": "l2", "from_bus": "mid", "to_bus": "b", "length_km": 1.0,
+                    "r_ohm_per_km": 0.0, "x_ohm_per_km": 0.121, "max_i_ka": 10.0,
+                },
+            ],
+            "generators": [
+                {
+                    "id": "G0", "bus": "a", "p_mw": 60.0, "sn_mva": 100.0, "vm_pu": 1.0,
+                    "h_s": 4.0, "xdp_pu": 0.25, "d_pu": 0.0,
+                },
+                {
+                    "id": "G1", "bus": "b", "p_mw": 0.0, "sn_mva": 100.0, "vm_pu": 1.0,
+                    "h_s": 4.0, "xdp_pu": 0.25, "d_pu": 0.0, "slack": True,
+                },
+            ],
+        }
+    )
+    res = run_andes(
+        grid,
+        [{"type": "fault", "bus": "mid", "t_on": 0.1, "t_off": 0.1 + duration, "z": 0.01}],
+        tf=2.0,
+        dt=0.005,
+    )
+    assert res["tds_converged"] is True
+    assert res["stable"] is stable
+    assert res["loss_of_synchronism"] == ([] if stable else ["G0", "G1"])
+
+
+def test_single_island_machine_is_stable_with_message():
+    pytest.importorskip("andes")
+    grid = VoltGrid.model_validate(
+        {
+            "id": "andes-single-island",
+            "frequency_hz": 50,
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 11.0}, {"id": "b", "vn_kv": 11.0}],
+            "lines": [
+                {
+                    "id": "l1", "from_bus": "a", "to_bus": "b", "length_km": 1.0,
+                    "r_ohm_per_km": 0.01, "x_ohm_per_km": 0.1, "max_i_ka": 10.0,
+                }
+            ],
+            "loads": [{"id": "ld", "bus": "b", "p_mw": 50.0, "q_mvar": 10.0}],
+            "generators": [
+                {
+                    "id": "G0", "name": "Island set", "bus": "a", "p_mw": 50.0,
+                    "sn_mva": 100.0, "vm_pu": 1.0, "h_s": 4.0, "xdp_pu": 0.25, "d_pu": 1.0,
+                    "slack": True, "tags": {"estimated_sn_mva": "100"},
+                }
+            ],
+        }
+    )
+    res = run_andes(
+        grid,
+        [{"type": "fault", "bus": "b", "t_on": 0.1, "t_off": 0.3, "z": 0.05}],
+        tf=2.0,
+        dt=0.01,
+    )
+    assert res["tds_converged"] is True
+    assert res["stable"] is True
+    assert res["loss_of_synchronism"] == []
+    assert res["max_angle_separation_deg"] > 180.0
+    assert any("Nothing else is in the network of Island set" in m for m in res["messages"])
+    assert not any("Two machines were more than 180 degrees apart" in m for m in res["messages"])
+    assert any("estimate, not a published value: Island set" in m for m in res["messages"])
+
+
+def _two_machines_behind_a_transformer():
+    machine = {"sn_mva": 100.0, "vm_pu": 1.0, "h_s": 4.0, "xdp_pu": 0.25, "d_pu": 0.0}
+    line = {"length_km": 1.0, "r_ohm_per_km": 0.0, "max_i_ka": 10.0}
+    return VoltGrid.model_validate(
+        {
+            "id": "false-zero",
+            "buses": [{"id": "a", "vn_kv": 11.0}, *({"id": b, "vn_kv": 110.0} for b in ("h", "mid", "b"))],
+            "lines": [
+                {"id": "l1", "from_bus": "h", "to_bus": "mid", "x_ohm_per_km": 6.05, **line},
+                {"id": "l2", "from_bus": "mid", "to_bus": "b", "x_ohm_per_km": 12.1, **line},
+            ],
+            "transformers": [
+                {"id": "t", "hv_bus": "h", "lv_bus": "a", "sn_mva": 100.0, "vn_hv_kv": 110.0,
+                 "vn_lv_kv": 11.0, "vk_percent": 5.0, "vkr_percent": 0.0, "vector_group": "Yy0"}
+            ],
+            "generators": [
+                {"id": "G0", "bus": "a", "p_mw": 60.0, **machine},
+                {"id": "G1", "bus": "b", "p_mw": 0.0, "slack": True, **machine},
+            ],
+        }
+    )
+
+
+@pytest.mark.parametrize(("impedance", "warned"), [(0.001, True), (0.05, False)])
+def test_a_voltage_that_andes_does_not_find_again_is_reported(impedance, warned):
+    # Cleared below 0.9 of the critical time, so stable. After a bolted fault ANDES keeps 0 V at the bus.
+    pytest.importorskip("andes")
+    grid = _two_machines_behind_a_transformer()
+    fault = {"type": "fault", "bus": "mid", "t_on": 0.1, "t_off": 0.29, "z": impedance}
+    res = run_andes(grid, [fault], tf=2.0, dt=0.005)
+    assert any("mid stayed at zero" in m for m in res["messages"]) is warned
+    assert res["stable"] is not warned
+
+
+@pytest.mark.parametrize(("tf", "stable"), [(2.0, False), (4.0, True)])
+def test_a_run_that_ends_in_a_wide_swing_says_so(tf, stable):
+    # Two machines swing to more than 180 degrees apart on either side of the grid and come back.
+    from voltengine.benchmarks import load_benchmark
+    from voltengine.solvers.dynamics import simulate_transient_stability
+
+    grid = load_benchmark("ieee14")
+    fault = {"bus": "bus-1", "time_s": 0.1, "clear_time_s": 0.7, "impedance_pu": 0.001}
+    res = simulate_transient_stability(grid, events=[fault], t_end_s=tf)
+    assert res["stable"] is stable
+    assert res["max_delta_separation_deg"] > 180.0
+    assert any("The run ended while" in m for m in res["messages"]) is not stable
+    assert any("came back together" in m for m in res["messages"]) is stable
+
+
+def test_andes_says_when_the_run_ends_with_machines_apart():
+    # The fault is never cleared and the run stops below a full turn, so a verdict is not final.
+    pytest.importorskip("andes")
+    res = run_andes(_two_machines_behind_a_transformer(), [{"type": "fault", "bus": "mid", "t_on": 0.1, "z": 0.01}],
+                    tf=0.55, dt=0.005)
+    assert 180.0 < res["max_angle_separation_deg"] < 360.0
+    assert res["stable"] is False and res["loss_of_synchronism"] == ["G0", "G1"]
+    assert any("The run ended while" in m for m in res["messages"])

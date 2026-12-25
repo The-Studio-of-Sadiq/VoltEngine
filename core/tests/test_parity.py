@@ -27,3 +27,38 @@ def test_round_trip_matches_pandapower(name, factory, record_property):
             record_property(f"max_abs_{table}_loading_percent", float(delta))
             assert delta <= 1e-4
 
+
+@pytest.mark.parametrize(
+    "kwargs, expected_group, expected_tags",
+    [
+        ({"shift_degree": 0.0}, "Yy0", {"vector_group_assumed": "Yy0"}),
+        ({"shift_degree": 180.0}, "Yy6", {"vector_group_assumed": "Yy6"}),
+        ({"shift_degree": 150.0}, "Dyn5", {"vector_group_assumed": "Dyn5"}),
+        ({"shift_degree": 330.0}, "Dyn11", {"vector_group_assumed": "Dyn11"}),
+        ({"shift_degree": 0.0, "vector_group": "YNyn0"}, "YNyn0", {}),
+        ({"shift_degree": 150.0, "vector_group": ""}, "Dyn5", {"vector_group_assumed": "Dyn5"}),
+    ],
+)
+def test_from_pandapower_assumed_vector_group_and_tag(kwargs, expected_group, expected_tags):
+    net = pp.create_empty_network(sn_mva=100.0)
+    hv = pp.create_bus(net, vn_kv=20.0)
+    lv = pp.create_bus(net, vn_kv=0.4)
+    pp.create_transformer_from_parameters(
+        net,
+        hv_bus=hv,
+        lv_bus=lv,
+        sn_mva=1.0,
+        vn_hv_kv=20.0,
+        vn_lv_kv=0.4,
+        vkr_percent=1.0,
+        vk_percent=6.0,
+        pfe_kw=0.0,
+        i0_percent=0.0,
+        **kwargs,
+    )
+    if "vector_group" not in kwargs and "vector_group" in net.trafo:
+        net.trafo = net.trafo.drop(columns=["vector_group"])
+    tr = from_pandapower(net).transformers[0]
+    assert tr.vector_group == expected_group
+    assert tr.tags == expected_tags
+

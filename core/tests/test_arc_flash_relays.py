@@ -16,7 +16,12 @@ from voltengine.api.app import app
 from voltengine.cgm.models import Relay, VoltGrid
 from voltengine.checks.arc_flash import arc_flash_estimate, arcing_current_2002
 from voltengine.checks.arc_flash_study import arc_flash_study
-from voltengine.checks.tcc import NO_TRIP_TIME_S, clearing_times_from_relays
+from voltengine.checks.tcc import (
+    NO_TRIP_TIME_S,
+    _relay_current_a,
+    _with_source_feeds,
+    clearing_times_from_relays,
+)
 from voltengine.mcp_server import handle_arc_flash
 from voltengine.reporting.docx_report import build_docx_report
 from voltengine.solvers.fault_shares import supply_fault_currents
@@ -534,13 +539,16 @@ def test_2002_edition_arcing_current_and_lee_above_15kv():
     assert row["arcing_current_ka"] == pytest.approx(23.699, abs=0.002)
     assert row["reduced_arcing_current_ka"] == pytest.approx(20.144, abs=0.002)
     assert row["clearing_time_s"] == pytest.approx(1.692, abs=0.005)
-    assert row["incident_energy_cal_cm2"] == pytest.approx(68.77, abs=0.1)
+    # Was 68.77: that value used the bolted current and divided by 4.184 (F54).
+    # Now 1.5 * 10**(-0.668 + 1.081*lg(20.144) + 0.0011*25) * 1.692/0.2 * (610/455)**1.641.
+    assert row["governing_case"] == "reduced"
+    assert row["incident_energy_cal_cm2"] == pytest.approx(120.7, abs=0.2)
     assert row["clearing_source"] == "tcc"
 
     # 1-15 kV arcing current check
     assert arcing_current_2002(11.0, 13.1216) == pytest.approx((12.677,), abs=0.002)
 
-    # Above 15 kV (33 kV, 20 kA, 0.2 s, 910 mm) uses Lee (~81.6 cal/cm2), not empirical (0.72)
+    # Above 15 kV (33 kV, 20 kA, 0.2 s, 910 mm) uses Lee (~81.6 cal/cm2), not the empirical model
     lee = arc_flash_estimate(33.0, 20.0, 0.2, working_distance_mm=910.0)
     assert lee["model"].startswith("Lee")
     assert lee["incident_energy_cal_cm2"] == pytest.approx(81.6, abs=0.2)
@@ -1006,3 +1014,49 @@ def test_parallel_three_winding_units_when_the_winding_at_the_fault_opens_first(
     assert source == "assumed" and after > before
     # One unit alone: its winding breaker ends the arc and nothing is delayed.
     assert run(["TA"], [hv[0], fast])[1] == "tcc"
+
+
+def _relay_currents(grid: VoltGrid, fault_bus: str, sources: set[str]) -> dict[str, float]:
+    shares = supply_fault_currents(_with_source_feeds(grid, sources), case="max")
+    assert not shares.error
+    at = {s.id: s.bus for s in (*grid.external_grids, *grid.generators)}
+    return {sid: _relay_current_a(shares, sid, at[sid], fault_bus) for sid in sources}
+
+
+def test_relays_on_generators_see_their_own_current_in_any_order():
+    # Generator by hand: c Un / (sqrt(3) |K_G (R + jX''d)|), K_G = 1.1 / (1 + x''d sin phi), R = 0.07 X''d.
+    gens = [
+        {"id": gid, "bus": "A", "p_mw": 1.0, "sn_mva": s, "vn_kv": 11.0, "xdss_pu": 0.15, "cos_phi": 0.8}
+        for gid, s in (("g1", 25.0), ("g2", 45.0))
+    ]
+    grid = _grid(buses=[_bus("A", 11.0)], external_grids=[_ext("net", "A", 400.0)], generators=gens)
+    expected = {"net": 400e3 / (math.sqrt(3) * 11.0)}
+    for g in gens:
+        k_g = 1.1 / (1.0 + 0.15 * 0.6)
+        z = k_g * 0.15 * 11.0**2 / g["sn_mva"] * math.hypot(1.0, 0.07)
+        expected[g["id"]] = 1.1 * 11e3 / (math.sqrt(3) * z)
+    for order in (gens, gens[::-1]):
+        g = grid.model_copy(update={"generators": [x for o in order for x in grid.generators if x.id == o["id"]]})
+        assert _relay_currents(g, "A", set(expected)) == pytest.approx(expected, rel=1e-3)
+        assert _relay_currents(g, "A", {"g1"}) == pytest.approx({"g1": expected["g1"]}, rel=1e-3)
+
+
+def test_relay_on_a_generator_with_its_own_unit_transformer_still_sees_a_current():
+    unit = {
+        "id": "T", "hv_bus": "H", "lv_bus": "A", "sn_mva": 63.0, "vn_hv_kv": 110.0, "vn_lv_kv": 11.0,
+        "vk_percent": 12.0, "vkr_percent": 0.4, "vector_group": "YNd5", "shift_degree": 150.0,
+        "tags": {"power_station_unit": "true"},
+    }
+    gen = {
+        "id": "g", "bus": "A", "p_mw": 1.0, "sn_mva": 60.0, "vn_kv": 11.0, "xdss_pu": 0.15, "cos_phi": 0.8,
+        "tags": {"power_station_trafo": "T"},
+    }
+    grid = _grid(
+        buses=[_bus("H", 110.0), _bus("A", 11.0)], external_grids=[_ext("net", "H", 3000.0)],
+        transformers=[unit], generators=[gen],
+    )
+    total_ka = {b: run_short_circuit(grid, case="max").short_circuit[b].ikss_ka for b in ("H", "A")}
+    through_t = supply_fault_currents(grid, case="max").branch_a[("T", "A")]["A"]
+    own = _relay_currents(grid, "A", {"g"})["g"]
+    print(own, total_ka["A"] * 1e3, through_t)
+    assert own + through_t == pytest.approx(total_ka["A"] * 1e3, rel=0.03)

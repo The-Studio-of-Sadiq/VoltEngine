@@ -13,7 +13,7 @@ Approved by owner 2026-12-24. Schema 1.2.
 - Remove from diagram != delete from network.
 
 ## Conversion
-- Old files open unchanged. A file becomes version 1.2 when it gets its first extra diagram. Older app versions cannot open version 1.2 files (fix list, F19).
+- Old files open unchanged. A file becomes version 1.2 when it gets its first extra diagram. Older app versions cannot open version 1.2 files. This was accepted on 26 December 2026 (F19).
 - Solvers ignore substations/diagrams; result matching excludes them.
 
 ## Busbar templates

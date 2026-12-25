@@ -352,3 +352,24 @@ def test_single_phase_fault_behind_a_zigzag_unit_follows_the_entered_zero_sequen
     i3, i1 = run("Yzn11", "3ph"), run("Yzn11", "1ph")
     assert i1 == pytest.approx(run("Dyn11", "1ph"), rel=1e-6)
     assert i1 == pytest.approx(3.0 * i3 / (2.0 + vk0 / 6.0), rel=0.03)
+
+
+def test_assumed_vector_group_is_named_once():
+    def named(**trafo):
+        result = run_unbalanced_load_flow(_unit("Dyn11", **trafo))
+        assert result["converged"]
+        return [m for m in result["messages"] if "gives no vector group" in m]
+
+    message = named(tags={"vector_group_assumed": "Dyn11"})
+    assert len(message) == 1 and "T1" in message[0]
+    assert named() == []
+    assert named(tags={"vector_group_assumed": "Yy0"}) == []
+
+
+def test_assumed_vector_group_is_named_when_the_study_refuses_it():
+    # A RAW file without a vector group and without a phase shift gives Yy0, which passes no neutral current.
+    result = run_unbalanced_load_flow(_unit("Yy0", tags={"vector_group_assumed": "Yy0"}))
+    assert not result["converged"]
+    assert "pass no neutral current" in result["messages"][0]
+    assert len([m for m in result["messages"] if "gives no vector group" in m and "T1" in m]) == 1
+    assert len(run_unbalanced_load_flow(_unit("Yy0"))["messages"]) == 1

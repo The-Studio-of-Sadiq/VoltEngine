@@ -159,7 +159,9 @@ def test_parse_raw_text_psse_sequential_style():
     assert grid.generators == []
     assert len(grid.lines) == 1
     assert len(grid.transformers) == 1
-    assert grid.transformers[0].vector_group == "Dyn11"
+    # ANG1 is 0 and VECGRP is blank, so a Dyn11 unit (330 degrees) would not fit the file.
+    assert grid.transformers[0].vector_group == "Yy0"
+    assert grid.transformers[0].tags == {"vector_group_assumed": "Yy0"}
     assert grid.transformers[0].sn_mva == pytest.approx(1.0)
     assert grid.transformers[0].vk_percent == pytest.approx(5.0990195)
     assert grid.transformers[0].vkr_percent == pytest.approx(1.0)
@@ -364,3 +366,67 @@ Q
     neg_grid.transformers[0].shift_degree = -30.0
     vg_violations = [v for v in check_model(neg_grid) if v.rule == "model_check.transformer_vector_group"]
     assert vg_violations == []
+
+
+@pytest.mark.parametrize(
+    ("angle", "name", "group", "assumed"),
+    [
+        (0, "", "Yy0", True),
+        (30, "", "Dyn1", True),
+        (-30, "", "Dyn11", True),
+        (0, "YNyn0", "YNyn0", False),
+        (0, "YNa0", "YNyn0", False),
+        (30, "Ynd1", "YNd1", False),
+        (30, "YNd", "YNd1", False),
+        (0, "YNd", "YNd", False),  # no clock in the file, and the shift does not fit one
+        (0, "DYN11", "Dyn11", False),
+        (0, "Dyn12", "Yy0", True),
+        (0, "UNIT 3", "Yy0", True),
+    ],
+)
+def test_vector_group_of_a_sequential_file_is_read_or_marked_as_assumed(angle, name, group, assumed):
+    text = PSSE_STYLE_RAW_TEXT.replace("1.0,0,1.0,0,1.0,0,''", f"1.0,0,1.0,0,1.0,0,1.0,'{name}'", 1)
+    text = text.replace("\n1.0,0,0,1.0\n", f"\n1.0,0,{angle},1.0\n", 1)
+    grid, info = parse_raw_text(text)
+    unit = grid.transformers[0]
+    assert (unit.vector_group, unit.shift_degree) == (group, angle % 360)
+    assert unit.tags == ({"vector_group_assumed": group} if assumed else {})
+    assert sum("vector group" in w for w in info["warnings"]) == assumed
+
+
+def test_capital_group_name_is_not_trusted_when_the_record_starts_at_the_lv_bus():
+    from voltengine.solvers.raw_import import _named_vector_group
+
+    assert _named_vector_group("YND1", 30.0, True) == "YNd1"
+    assert _named_vector_group("YND1", 30.0, False) is None
+    assert _named_vector_group("YNd1", 30.0, False) == "YNd1"
+
+
+def test_legacy_layout_marks_the_group_it_could_not_read():
+    assert parse_raw_text(RAW_TEXT)[0].transformers[0].tags == {"vector_group_assumed": "Dyn11"}
+
+
+@pytest.mark.parametrize(
+    ("name", "at_hv", "at_lv"),
+    [
+        ("DYn11", "Dyn11", None),
+        ("YnD1", "YNd1", None),
+        ("YNYn0", "YNyn0", "YNyn0"),
+        ("YNYN0", "YNyn0", "YNyn0"),  # both windings alike, so the order does not matter
+        ("DD2", "Dd2", None),  # seen from the other side the clock is ten
+        ("ynD1", None, None),
+    ],
+)
+def test_other_spellings_of_a_group_name(name, at_hv, at_lv):
+    from voltengine.solvers.raw_import import _named_vector_group
+
+    assert _named_vector_group(name, 0.0, True) == at_hv
+    assert _named_vector_group(name, 0.0, False) == at_lv
+
+
+@pytest.mark.parametrize(("name", "group", "shift"), [("YND1", "YNd1", 30.0), ("YNd11", "YNd11", 330.0), ("YY6", "Yy6", 180.0)])
+def test_legacy_layout_uses_a_group_name_it_can_read(name, group, shift):
+    grid, info = parse_raw_text(RAW_TEXT.replace("'YG'", f"'{name}'"))
+    unit = grid.transformers[0]
+    assert (unit.vector_group, unit.shift_degree, unit.tags) == (group, shift, {})
+    assert not any("vector group" in w for w in info["warnings"])

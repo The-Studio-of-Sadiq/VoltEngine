@@ -969,20 +969,29 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       ];
     case "arc_flash": {
       const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
-      const worst = rows.reduce<Record<string, unknown> | null>((best, row) => {
-        const energy = num(row.incident_energy_cal_cm2) ?? -1;
-        const bestEnergy = best ? (num(best.incident_energy_cal_cm2) ?? -1) : -1;
+      const calculated = rows.filter((row) => num(row.incident_energy_cal_cm2) !== null);
+      const skipped = rows.length - calculated.length;
+      const worst = calculated.reduce<Record<string, unknown> | null>((best, row) => {
+        const energy = num(row.incident_energy_cal_cm2)!;
+        const bestEnergy = best ? num(best.incident_energy_cal_cm2)! : -Infinity;
         return energy > bestEnergy ? row : best;
       }, null);
       const is2018 = body.edition === "2018";
+      const countLine =
+        (is2018
+          ? `${calculated.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
+          : `${calculated.length} bus(es) estimated (IEEE 1584-2002 screening model).`) +
+        (skipped > 0
+          ? ` ${skipped} bus(es) not calculated: no fault current or outside the range of the model.`
+          : "");
       return [
         ...strList(body.messages),
-        is2018
-          ? `${rows.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
-          : `${rows.length} bus(es) estimated (IEEE 1584-2002 screening model).`,
+        countLine,
         worst
           ? `Highest incident energy: ${String(worst.bus_id ?? "?")} ${fmt(worst.incident_energy_cal_cm2)} cal/cm²${is2018 ? ` · boundary ${fmt(worst.arc_flash_boundary_mm, 0)} mm · PPE category ${String(worst.ppe_category ?? "—")} (governing: ${String(worst.governing_case ?? "average")})` : ""}.`
-          : "No arc-flash rows.",
+          : rows.length > 0
+            ? "No busbar has an arc energy."
+            : "No arc-flash rows.",
       ];
     }
     case "breaker_duty": {

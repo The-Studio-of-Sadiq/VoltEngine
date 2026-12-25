@@ -20,10 +20,13 @@ Dyn11 test case, LV vm within 0.02%):
 - A transformer is a bank of three single-phase units (``x~1`` to ``x~3``) wired
   by ``vector_group``, with the clock number of ``shift_degree``, so voltages and
   angles are comparable phase by phase with the other studies. Its zero-sequence
-  impedance is the short-circuit impedance. A star without ``n`` has a floating
+  impedance is the short-circuit impedance; where ``vk0_percent`` or ``vkr0_percent``
+  differs, the reactor ``x~n`` of (Z0 - Z1) / 3 earths the star point. A star without ``n`` has a floating
   neutral. Behind it, and on the delta side of a unit, balanced elements are
   connected in delta: there is no neutral for them. When an unbalanced load has no path for its neutral current (Yyn), the
   study refuses: the magnetising impedance that sets the voltages is not in the model.
+- Where a vector group that does not fit ``shift_degree`` would give wrong currents in a ring, a
+  balanced network is solved with the phase shift alone; any other is refused.
 - Zero-sequence line data falls back to R0=3·R1, X0=3·X1, C0=C1 when the
   grid line has no zero-sequence fields.
 - Line capacitance uses OpenDSS nanofarads per km (matching ``c_nf_per_km``);
@@ -33,6 +36,7 @@ Dyn11 test case, LV vm within 0.02%):
 
 from __future__ import annotations
 
+import cmath
 import math
 import re
 
@@ -77,6 +81,60 @@ def _windings(tr) -> tuple[tuple[bool, bool], tuple[bool, bool], int]:
     clocks = (round(tr.shift_degree / 30.0) % 12, _parse_vector_group_clock(tr.vector_group or ""))
     clock = next((c % 12 for c in clocks if c is not None and c % 2 == odd), 11 if odd else 0)
     return (delta[0], "N" in hv and not delta[0]), (delta[1], "N" in lv and not delta[1]), clock
+
+
+def _turn_error(tr) -> float:
+    """Degrees by which the entered phase shift differs from the clock number that is modelled."""
+    return (tr.shift_degree - 30.0 * _windings(tr)[2] + 180.0) % 360.0 - 180.0
+
+
+def _angle_offsets(grid, roots) -> tuple[dict[str, float], bool]:
+    """How far the modelled angle of each bus leads the entered one, and whether a ring contradicts itself.
+
+    The same difference on every way to a bus only turns its angle. If two ways differ, a wrong
+    current flows around the ring.
+    """
+    opened = open_branches(grid)
+    near: dict[str, list[tuple[str, float]]] = {}
+    links = [(ln.from_bus, ln.to_bus, 0.0) for ln in grid.lines if ln.in_service and ("line", ln.id) not in opened]
+    links += [
+        (tr.hv_bus, tr.lv_bus, _turn_error(tr))
+        for tr in grid.transformers
+        if tr.in_service and ("transformer", tr.id) not in opened
+    ]
+    for a, b, turn in links:
+        near.setdefault(a, []).append((b, turn))
+        near.setdefault(b, []).append((a, -turn))
+    offsets: dict[str, float] = {}
+    conflict = False
+    for root in roots:
+        if root in offsets:
+            continue
+        offsets[root] = 0.0
+        stack = [root]
+        while stack:
+            bus = stack.pop()
+            for other, turn in near.get(bus, ()):
+                offset = offsets[bus] + turn
+                if other not in offsets:
+                    offsets[other] = offset
+                    stack.append(other)
+                elif abs((offsets[other] - offset + 180.0) % 360.0 - 180.0) > 0.5:
+                    conflict = True
+    return offsets, conflict
+
+
+def _zero_sequence_extra(tr) -> complex:
+    """(Z0 - Z1) / 3 in percent: what the earthed star point needs so that the unit has its entered Z0."""
+
+    def z(vk: float, vkr: float) -> complex:
+        return complex(vkr, math.sqrt(max(vk**2 - vkr**2, 0.0)))
+
+    if not tr.vk0_percent and not tr.vkr0_percent:  # zeros are read as not entered
+        return 0j
+    vk0 = tr.vk0_percent or tr.vk_percent
+    vkr0 = min(tr.vkr_percent, vk0) if tr.vkr0_percent is None else tr.vkr0_percent
+    return (z(vk0, vkr0) - z(tr.vk_percent, tr.vkr_percent)) / 3.0
 
 
 def _with_neutral_path(grid, roots) -> set[str]:
@@ -131,6 +189,10 @@ def _phase_powers(ld) -> list[complex]:
     return [s * float(ld.scaling) * 1000.0 for s in split]
 
 
+def _is_balanced(split: list[complex]) -> bool:
+    return max(abs(s - split[0]) for s in split) <= 1e-9 * abs(sum(split))
+
+
 def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
     dss = _dss()
     phases = "".join(c for c in phases.upper() if c in _PHASE_NODE) or "ABC"
@@ -156,6 +218,50 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         )
     slack_ang = float(ext.va_degree) if ext else 0.0
 
+    def names(units) -> str:
+        return ", ".join(tr.name or tr.id for tr in units)
+
+    units = [tr for tr in grid.transformers if tr.in_service]
+    assumed = [tr for tr in units if tr.tags.get("vector_group_assumed") == tr.vector_group]
+    if assumed:
+        messages.append(
+            "The imported file gives no vector group for these transformers, so one that fits their phase "
+            "shift was assumed. Enter the real one before you study unbalanced load or earth faults: "
+            f"{names(assumed)}."
+        )
+    # What the first supply feeds through lines and two-winding units; the rest carries no current here.
+    modelled = reachable_buses(grid.model_copy(update={"transformers3w": []}), [slack_bus_id])
+    if _angle_offsets(grid, [slack_bus_id])[1]:
+        misfits = [tr for tr in units if tr.hv_bus in modelled and abs(_turn_error(tr)) > 0.5]
+        if len(phases) < 3 or not all(
+            _is_balanced(_phase_powers(ld)) for ld in grid.loads if ld.in_service and ld.bus in modelled
+        ):
+            messages.append(
+                "This study cannot model this network: the vector group of these transformers does not fit "
+                "their phase shift, which gives wrong currents in a ring. Correct the vector group or the "
+                f"phase shift: {names(misfits)}. With all three phases studied and the same load on each, "
+                "the study can use the phase shift alone."
+            )
+            return _not_solved(messages, slack_bus_id)
+        # In a balanced network the windings do not matter, only the phase shift.
+        fitting = {}
+        for tr in misfits:
+            clock = round(tr.shift_degree / 30.0) % 12
+            fitting[tr.id] = tr.model_copy(update={"vector_group": f"Y{'d' if clock % 2 else 'y'}{clock}"})
+        grid = grid.model_copy(update={"transformers": [fitting.get(tr.id, tr) for tr in grid.transformers]})
+        if _angle_offsets(grid, [slack_bus_id])[1]:
+            between = [tr for tr in fitting.values() if abs(_turn_error(tr)) > 0.5]
+            messages.append(
+                "This study cannot model this network: these transformers have a phase shift that is not a "
+                f"multiple of 30 degrees, which sets the currents in a ring: {names(between)}."
+            )
+            return _not_solved(messages, slack_bus_id)
+        messages.append(
+            "The vector group of these transformers does not fit their phase shift, which would give wrong "
+            "currents in a ring. This study uses the phase shift, which is enough because the load is the "
+            f"same on all phases. Correct the vector group before you study unbalanced load: {names(misfits)}."
+        )
+
     def kv_of(bus_id: str, vn_kv: float | None = None) -> float:
         """Rated voltage of an element: line to neutral when it has a single phase."""
         kv = float(vn_kv or bus_by_id[bus_id].vn_kv)
@@ -175,6 +281,7 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
 
     gens = [g for g in grid.generators if g.in_service and g.bus != slack_bus_id]
     gen_powers: dict[str, tuple[float, float]] = {}
+    lf = None
     if gens:
         lf = run_load_flow(grid)
         if lf.converged:
@@ -248,18 +355,35 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
                 continue
             par = max(int(tr.parallel or 1), 1)
             hv, lv, clock = _windings(tr)
-            if abs((tr.shift_degree - 30.0 * clock + 180.0) % 360.0 - 180.0) > 0.5:
+            if abs(_turn_error(tr)) > 0.5:
                 wrong_shift.append(tr.name or tr.id)
-            if "z" in (tr.vector_group or "").lower() and not {tr.hv_bus, tr.lv_bus} & no_neutral:
+            if (
+                "z" in (tr.vector_group or "").lower()
+                and not tr.vk0_percent
+                and not {tr.hv_bus, tr.lv_bus} & no_neutral
+            ):
                 zigzag.append(tr.name or tr.id)
             x1 = math.sqrt(max(float(tr.vk_percent) ** 2 - float(tr.vkr_percent) ** 2, 0.0))
             half_r = float(tr.vkr_percent) / 2.0
+            # Node of the star point of each winding: earth, or a free node with a reactor to earth.
+            star = [0 if hv[1] else 4 + 2 * number, 0 if lv[1] else 5 + 2 * number]
             tap_hv, tap_lv = 1.0, 1.0
             step = (int(tr.tap_pos or 0) - int(tr.tap_neutral or 0)) * float(tr.tap_step_percent or 0.0) / 100.0
             if (tr.tap_side or "hv") == "lv":
                 tap_lv = 1.0 + step
             else:
                 tap_hv = 1.0 + step
+            extra = _zero_sequence_extra(tr)
+            side = 1 if lv[1] and (hv[0] or hv[1]) else 0 if hv[1] and lv[0] else None
+            if side is not None and abs(extra) > 1e-9:
+                star[side] = 4 + side + 2 * number
+                # Referred to the voltage at the tap, as OpenDSS does with the short-circuit impedance.
+                bus, vn_kv = ((tr.hv_bus, tr.vn_hv_kv * tap_hv), (tr.lv_bus, tr.vn_lv_kv * tap_lv))[side]
+                z_n = extra / 100.0 * vn_kv**2 / (tr.sn_mva * par)  # negative when Z0 is below Z1
+                # "~" cannot be in an element id, so this name is always free.
+                dss.Text.Command(
+                    f"new reactor.{tr.id}~n phases=1 bus1={bus}.{star[side]} bus2={bus}.0 r={z_n.real} x={z_n.imag}"
+                )
             iron = tr.pfe_kw / (tr.sn_mva * 1000.0) * 100.0
             # At least 1 ppm, far above the anti-float reactance, so that a floating star point settles.
             magnetising = max(math.sqrt(max(tr.i0_percent**2 - iron**2, 0.0)), 1e-4)
@@ -267,12 +391,11 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
             turn = hv[0] - lv[0] + clock
             moved, reverse = next((m, r) for m in range(3) for r in (0, 1) if (4 * m + 6 * r + turn) % 12 == 0)
 
-            def nodes(k: int, winding: tuple[bool, bool], floating: int) -> list[int]:
-                delta, earthed = winding
-                return [k % 3 + 1, (k + 1) % 3 + 1 if delta else 0 if earthed else floating]
+            def nodes(k: int, delta: bool, star_point: int) -> list[int]:
+                return [k % 3 + 1, (k + 1) % 3 + 1 if delta else star_point]
 
             for k in range(3):
-                ends = nodes(k, hv, 4 + 2 * number), nodes(k + moved, lv, 5 + 2 * number)[:: -1 if reverse else 1]
+                ends = nodes(k, hv[0], star[0]), nodes(k + moved, lv[0], star[1])[:: -1 if reverse else 1]
                 buses = ",".join(f"{bus}.{a}.{b}" for bus, (a, b) in zip((tr.hv_bus, tr.lv_bus), ends))
                 kvs = ",".join(
                     str(kv if delta else kv / math.sqrt(3.0))
@@ -287,7 +410,8 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         if wrong_shift:
             messages.append(
                 "The entered phase shift of these transformers does not fit their vector group; this "
-                f"study uses the vector group: {', '.join(wrong_shift)}."
+                f"study uses the vector group: {', '.join(wrong_shift)}. The angles behind them therefore differ "
+                "from the balanced load flow."
             )
         if zigzag:
             messages.append(
@@ -302,7 +426,7 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
                 continue
             split = _phase_powers(ld)
             delta = ld.connection == "delta"
-            if max(abs(s - split[0]) for s in split) <= 1e-9 * abs(sum(split)):
+            if _is_balanced(split):
                 total = sum(split)
                 dss.Text.Command(
                     f"new load.{ld.id} bus1={ld.bus}{suffix} phases={len(phases)} "
@@ -400,14 +524,65 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
             )
             return _not_solved(messages, slack_bus_id)
 
+        powered = {
+            el.bus
+            for items in (grid.loads, gens, grid.static_generators, grid.storages)
+            for el in items
+            if el.in_service and el.bus in modelled
+        }
+
+        def solved() -> bool:
+            """OpenDSS also reports success where it has turned the constant powers into impedances."""
+            if not dss.Solution.Converged():
+                return False
+            for bus_id in powered:
+                dss.Circuit.SetActiveBus(bus_id)
+                vals, at = dss.Bus.VMagAngle(), {int(n): i for i, n in enumerate(dss.Bus.Nodes())}
+                v = [
+                    cmath.rect(vals[2 * at[n]], math.radians(vals[2 * at[n] + 1]))
+                    for n in (_PHASE_NODE[ph] for ph in phases)
+                    if n in at
+                ]
+                if conn_of(bus_id) == "delta" and len(v) == 3:
+                    v = [(v[k] - v[k - 1]) / math.sqrt(3.0) for k in range(3)]
+                base = float(bus_by_id[bus_id].vn_kv) * 1000.0 / math.sqrt(3.0)
+                if not all(0.5 <= abs(x) / base <= 1.5 for x in v):
+                    return False
+            return True
+
         dss.Text.Command("calcVoltageBases")
         dss.Text.Command("solve")
-        converged = bool(dss.Solution.Converged())
+        converged = solved()
+        if not converged and len(phases) == 3:
+            # Large networks may not settle from the no-load voltages. Hold every bus at the voltage of
+            # the balanced load flow once, then remove these sources and solve from there.
+            lf = lf or run_load_flow(grid)
+            if lf.converged:
+                known = {name.lower() for name in dss.Circuit.AllBusNames()}
+                held = []
+                for bus_id, turn in _angle_offsets(grid, [slack_bus_id])[0].items():
+                    row = lf.buses.get(bus_id)
+                    if bus_id == slack_bus_id or bus_id.lower() not in known or row is None:
+                        continue
+                    if not (math.isfinite(row.vm_pu) and math.isfinite(row.va_degree)):
+                        continue
+                    held.append(bus_id)
+                    dss.Text.Command(
+                        f"new vsource.start~{bus_id} bus1={bus_id} basekv={bus_by_id[bus_id].vn_kv} "
+                        f"pu={row.vm_pu} angle={row.va_degree + turn} MVAsc3=1e9 MVAsc1=1e9"
+                    )
+                dss.Text.Command("solve")
+                for bus_id in held:
+                    dss.Text.Command(f"edit vsource.start~{bus_id} enabled=no")
+                dss.Text.Command("set maxiterations=100")
+                dss.Text.Command("solve")
+                converged = solved()
         if not converged:
             messages.append(
                 "OpenDSS found no solution, so the voltages shown are not valid. Check for loads that are "
                 "too large for the lines and transformers that feed them, and for transformers in parallel or "
-                "in a ring whose phase shifts do not match."
+                "in a ring whose phase shifts do not match. It can also fail for a large transmission network "
+                "with unbalanced load."
             )
 
         known = {name.lower() for name in dss.Circuit.AllBusNames()}

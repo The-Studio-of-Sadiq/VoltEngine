@@ -1,6 +1,6 @@
 import type { ElementKind, Grid } from "../model/flow";
 import { fieldError, type FieldDef, BUS_FIELDS, EXTERNAL_GRID_FIELDS, GENERATOR_FIELDS, LINE_FIELDS, LOAD_FIELDS, MOTOR_FIELDS, PV_FIELDS, SHUNT_FIELDS, STORAGE_FIELDS, SWITCH_FIELDS, TRANSFORMER_FIELDS, TRANSFORMER3W_FIELDS } from "../model/fields";
-import { checkTransformer, clockShift } from "../model/transformer";
+import { checkTransformer, clockShift, transformerPatch } from "../model/transformer";
 import { checkTransformer3W, clockShift3W } from "../model/transformer3w";
 import { parseValue } from "../model/draft";
 import type {
@@ -278,6 +278,7 @@ export function updateProperty(grid: Grid, kind: ElementKind, id: string, field:
   if (kind === "transformer") {
     const shift = key === "vector_group" ? clockShift(String(parsed)) : null;
     if (shift !== null) patch.shift_degree = shift;
+    patch = transformerPatch(before, patch);
     // Refuse an edit that breaks a rule between fields, such as a tap position outside its range.
     const known = checkTransformer(before as unknown as Transformer2W, grid.buses ?? []).errors;
     if (Object.keys(checkTransformer({ ...before, ...patch } as unknown as Transformer2W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;

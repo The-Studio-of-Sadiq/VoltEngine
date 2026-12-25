@@ -267,6 +267,38 @@ _RAW_TAIL_AFTER_INDUCTION = [
 ]
 
 
+def _raw_vector_group(trafo, bus_hv_vn: float, bus_lv_vn: float) -> str:
+    """The group for VECGRP: high-voltage winding first, blank when it was only assumed.
+
+    A unit whose ``hv_bus`` has the lower voltage is read back the other way round,
+    so its windings change places and its clock turns back.
+    """
+    group = (trafo.vector_group or "").replace("'", "").strip()
+    if trafo.tags.get("vector_group_assumed") == trafo.vector_group:
+        return ""
+    if bus_hv_vn < bus_lv_vn:
+        match = re.fullmatch(r"(YN|ZN|Y|Z|D)(yn|zn|y|z|d)(\d*)", group, re.IGNORECASE)
+        if match:
+            clock = str(-int(match[3]) % 12) if match[3] else ""
+            group = f"{match[2].upper()}{match[1].lower()}{clock}"
+    return group[:12]
+
+
+def _assumed_group_note(grid: VoltGrid) -> str | None:
+    assumed = [
+        t for t in grid.transformers
+        if t.in_service and t.tags.get("vector_group_assumed") == t.vector_group
+    ]
+    if not assumed:
+        return None
+    names = ", ".join(t.name or t.id for t in assumed)
+    return (
+        "The imported file gives no vector group for these transformers, so one that fits "
+        "their phase shift was assumed. It is left blank in the RAW file. The sequence file "
+        f"uses the assumed one: {names}."
+    )
+
+
 def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     """Export ``grid`` as PSS(R)E RAW v36 text; returns (text, notes)."""
     notes: list[str] = []
@@ -582,10 +614,11 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             )
         shift = float(trafo.shift_degree)
         ang1 = ((shift + 180.0) % 360.0) - 180.0
+        vecgrp = _raw_vector_group(trafo, bus_hv_vn, bus_lv_vn)
         lines.append(
             f"{i:>6},{j:>6},     0,{_ckt(circuits[key])}, 2, 2, 1,"
             f" 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
-            f"{1 if trafo.in_service else 0},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
+            f"{1 if trafo.in_service else 0},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'{vecgrp:<12}'"
         )
         lines.append(f"{r_pu:12.5E},{x_pu:12.5E},{sn:9.2f},0,0,0,0,0,0,0,0")
         lines.append(
@@ -668,6 +701,9 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
                 f"1.000,0.000,1.200,0.000,0.000,0.000,1.000"
             )
         lines.extend(_RAW_TAIL_AFTER_INDUCTION)
+    assumed_note = _assumed_group_note(grid)
+    if assumed_note:
+        notes.append(assumed_note)
     lines.append("Q")
     return "\n".join(lines) + "\n", notes
 
@@ -903,12 +939,14 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
     return "\n".join(out) + "\n"
 
 
-def write_seq_file(grid: VoltGrid, path: str | Path, *, transient_machine_reactance: bool = False) -> None:
-    """Write paired PSS/E v36 sequence data to ``path``."""
+def write_seq_file(grid: VoltGrid, path: str | Path, *, transient_machine_reactance: bool = False) -> list[str]:
+    """Write paired PSS/E v36 sequence data to ``path``; returns exporter notes."""
     Path(path).write_text(
         grid_to_seq_text(grid, transient_machine_reactance=transient_machine_reactance),
         encoding="utf-8",
     )
+    note = _assumed_group_note(_switched_state(fuse_buses(grid).reduced_grid))
+    return [note] if note else []
 
 
 __all__ = ["grid_to_raw_text", "write_raw_file", "grid_to_seq_text", "write_seq_file"]

@@ -133,7 +133,7 @@ def _ieee_sc_factory(name: str) -> Callable[[], Any]:
     def factory():
         from voltengine.benchmarks import load_benchmark
 
-        return with_typical_sc_data(load_benchmark(name))
+        return with_typical_sc_data(load_benchmark(name, ratings=False))
 
     return factory
 

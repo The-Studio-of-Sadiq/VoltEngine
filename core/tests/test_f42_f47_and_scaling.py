@@ -202,13 +202,15 @@ def test_f47_rx_zero_behind_line():
     assert res.short_circuit["B"].ip_ka == pytest.approx(16.583, rel=1e-3)
 
 
-def test_f47_generator_and_motor_on_one_bus_emits_peak_current_warning():
+def test_f47_generator_grid_and_motor_on_one_bus_keep_their_own_rx():
     gen = Generator(id="g", bus="A", p_mw=8.0, sn_mva=12.0, xdss_pu=0.12, cos_phi=0.85, vn_kv=10.5)
     grid = _base_motor_grid(rx_max=0.02, generators=[gen])
     res = run_short_circuit(grid, fault="3ph", case="max")
     assert res.converged
     assert res.short_circuit["A"].ikss_ka == pytest.approx(20.2654, abs=1e-4)
-    assert any("Peak current at A uses the R/X of the generators only" in m for m in res.messages)
+    # Hand calculation, method c, with the R/X of every source (52.00 kA before F50, too low).
+    assert res.short_circuit["A"].ip_ka == pytest.approx(54.3423, rel=1e-4)
+    assert not any("Peak current at" in m for m in res.messages)
 
 
 def test_f47_low_voltage_motor():

@@ -393,6 +393,7 @@ function Reading({ id, kind }: { id: string; kind: ElementKind }) {
   if (mode === "arc" && kind === "bus") {
     const row = overlays.arc_flash?.data.find((item) => item.bus_id === id);
     const clearing = row ? arcClearingInfo(row) : null;
+    if (row?.error) return wrap(<p className="warning">{row.error}</p>, null);
     if (row?.incident_energy_cal_cm2 != null) return wrap(<><div className={`num ${arcTone(row.incident_energy_cal_cm2)}`}>{fixed(row.incident_energy_cal_cm2, 1)}<small>cal/cm²</small></div><p>PPE category {row.ppe_category ?? "not given"}</p></>,
       <>{row.arc_flash_boundary_mm != null && <Fact label="Arc flash boundary" value={fixed(row.arc_flash_boundary_mm / 1000, 2)} unit="m" />}{row.arcing_current_ka != null && <Fact label="Arcing current" value={fixed(row.arcing_current_ka, 1)} unit="kA" />}{row.working_distance_mm != null && <Fact label="Working distance" value={fixed(row.working_distance_mm, 0)} unit="mm" />}{clearing?.timeS != null && <Fact label="Clearing time" value={clearing.text} />}</>);
   }

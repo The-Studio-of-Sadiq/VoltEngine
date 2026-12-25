@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from voltengine.cgm.models import VoltGrid
-from voltengine.solvers.dynamics import simulate_transient_stability
+from voltengine.solvers.dynamics import out_of_step, simulate_transient_stability
 
 REPO = Path(__file__).resolve().parents[2]
 NO_FAULT = (
@@ -859,3 +859,169 @@ def test_a_study_that_nothing_disturbs_says_so():
     for events in (None, [], [late]):
         assert simulate_transient_stability(grid, events=events, t_end_s=1.0)["messages"] == [NO_FAULT]
     assert _plant_fault(grid, 0.1)["messages"] == []
+
+
+# --------------------------------------------------------------- loss of synchronism
+
+
+def test_out_of_step_rules():
+    # Equal pair ending 190 deg apart: neither exceeds 180 deg from centre, both lost by rule 2.
+    angles_pair = np.deg2rad([[0.0, 0.0], [-95.0, 95.0]])
+    assert out_of_step(angles_pair, [100.0, 100.0]) == [0, 1]
+
+    # Peak 200 deg apart then coming back together: not lost.
+    angles_return = np.deg2rad([[0.0, 0.0], [-100.0, 100.0], [-10.0, 10.0]])
+    assert out_of_step(angles_return, [100.0, 100.0]) == []
+
+    # Small machine against a large one: small machine exceeds 90 deg from centre, big one stays close.
+    angles_unequal = np.deg2rad([[0.0, 0.0], [190.0, 0.0]])
+    assert out_of_step(angles_unequal, [1.0, 9.0]) == [0]
+
+    # Single machine without external grid has nothing to lose step with.
+    angles_single = np.deg2rad([[0.0], [400.0]])
+    assert out_of_step(angles_single, [100.0]) == []
+
+    # With an external grid reference: single machine > 180 deg from ref is lost.
+    assert out_of_step(np.deg2rad([[10.0], [195.0]]), [100.0], ref=0.0) == [0]
+    assert out_of_step(np.deg2rad([[10.0], [170.0]]), [100.0], ref=0.0) == []
+    # Two machines against a grid ending 200 deg apart (each 100 deg from ref) are both lost.
+    assert out_of_step(np.deg2rad([[0.0, 0.0], [100.0, -100.0]]), [100.0, 100.0], ref=0.0) == [0, 1]
+
+
+def test_two_equal_machines_without_grid_follow_equal_area_criterion():
+    import cmath
+    import math
+
+    pm, x_half, xdp, h_s = 0.6, 0.1, 0.25, 4.0
+    x_line = 2.0 * x_half
+    theta = math.asin(pm * x_line)
+    va, vb = cmath.exp(1j * theta), 1.0 + 0j
+    ia = (va - vb) / (1j * x_line)
+    ea, eb = va + 1j * xdp * ia, vb - 1j * xdp * ia
+    p_max = abs(ea) * abs(eb) / (x_line + 2.0 * xdp)
+    d0 = cmath.phase(ea) - cmath.phase(eb)
+    d_max = math.pi - d0
+    d_clear = math.acos((pm / p_max) * (d_max - d0) + math.cos(d_max))
+    w0 = 2.0 * math.pi * 50.0
+    tc = math.sqrt(2.0 * h_s * (d_clear - d0) / (w0 * pm))
+
+    grid = VoltGrid.model_validate(
+        {
+            "id": "two-equal-island",
+            "frequency_hz": 50,
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 11.0}, {"id": "mid", "vn_kv": 11.0}, {"id": "b", "vn_kv": 11.0}],
+            "lines": [
+                {
+                    "id": "l1", "from_bus": "a", "to_bus": "mid", "length_km": 1.0,
+                    "r_ohm_per_km": 0.0, "x_ohm_per_km": 0.121, "max_i_ka": 10.0,
+                },
+                {
+                    "id": "l2", "from_bus": "mid", "to_bus": "b", "length_km": 1.0,
+                    "r_ohm_per_km": 0.0, "x_ohm_per_km": 0.121, "max_i_ka": 10.0,
+                },
+            ],
+            "generators": [
+                {
+                    "id": "G0", "bus": "a", "p_mw": 60.0, "sn_mva": 100.0, "vm_pu": 1.0,
+                    "h_s": h_s, "xdp_pu": xdp, "d_pu": 0.0,
+                },
+                {
+                    "id": "G1", "bus": "b", "p_mw": 0.0, "sn_mva": 100.0, "vm_pu": 1.0,
+                    "h_s": h_s, "xdp_pu": xdp, "d_pu": 0.0, "slack": True,
+                },
+            ],
+        }
+    )
+
+    held = simulate_transient_stability(
+        grid,
+        events=[{"bus": "mid", "time_s": 0.0, "clear_time_s": 0.98 * tc, "impedance_pu": 0.0}],
+        t_end_s=2.0,
+        dt_s=0.002,
+    )
+    assert held["stable"] is True
+    assert held["loss_of_synchronism"] == []
+
+    lost = simulate_transient_stability(
+        grid,
+        events=[{"bus": "mid", "time_s": 0.0, "clear_time_s": 1.02 * tc, "impedance_pu": 0.0}],
+        t_end_s=2.0,
+        dt_s=0.002,
+    )
+    assert lost["stable"] is False
+    assert lost["loss_of_synchronism"] == ["G0", "G1"]
+
+    # Past the point of no return, but less than a full turn apart: this used to be called stable.
+    apart = [a - b for a, b in zip(*(lost["machines"][g]["delta_deg"] for g in ("G0", "G1")))]
+    early = simulate_transient_stability(
+        grid,
+        events=[{"bus": "mid", "time_s": 0.0, "clear_time_s": 1.02 * tc, "impedance_pu": 0.0}],
+        t_end_s=next(t for t, d in zip(lost["t"], apart) if d > 200.0),
+        dt_s=0.002,
+    )
+    assert 180.0 < early["max_delta_separation_deg"] < 360.0
+    assert early["stable"] is False
+    assert early["loss_of_synchronism"] == ["G0", "G1"]
+
+
+def test_a_swing_past_180_degrees_that_comes_back_is_stable():
+    # A long chain: the ends stand far apart, but no neighbour is near its own limit.
+    machine = {"sn_mva": 100.0, "vm_pu": 1.0, "h_s": 4.0, "xdp_pu": 0.1, "d_pu": 20.0}
+    powers = {"a": 100.0, "b": 0.0, "c": 0.0, "d": 0.0}
+    chain = VoltGrid.model_validate(
+        {
+            "id": "chain",
+            "buses": [{"id": b, "vn_kv": 110.0} for b in powers],
+            "lines": [
+                {"id": f"l{x}{y}", "from_bus": x, "to_bus": y, "length_km": 1.0, "r_ohm_per_km": 0.0,
+                 "x_ohm_per_km": 0.65 * 121.0, "max_i_ka": 5.0}
+                for x, y in ("ab", "bc", "cd")
+            ],
+            "loads": [{"id": "ld", "bus": "d", "p_mw": 100.0, "q_mvar": 0.0}],
+            "generators": [
+                {"id": f"G{b}", "bus": b, "p_mw": p, "slack": b == "d", **machine} for b, p in powers.items()
+            ],
+        }
+    )
+    fault = {"bus": "a", "time_s": 0.1, "clear_time_s": 0.23, "impedance_pu": 0.0}
+    res = simulate_transient_stability(chain, events=[fault], t_end_s=10.0)
+    apart = [x - y for x, y in zip(res["machines"]["Ga"]["delta_deg"], res["machines"]["Gd"]["delta_deg"])]
+    assert max(apart) > 180.0
+    assert apart[-1] == pytest.approx(apart[0], abs=1.0)
+    assert res["stable"] is True and res["loss_of_synchronism"] == []
+    assert any("came back together" in m for m in res["messages"])
+
+
+def test_single_island_machine_and_estimated_rating_messages():
+    grid = VoltGrid.model_validate(
+        {
+            "id": "single-island",
+            "frequency_hz": 50,
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 11.0}, {"id": "b", "vn_kv": 11.0}],
+            "lines": [
+                {
+                    "id": "l1", "from_bus": "a", "to_bus": "b", "length_km": 1.0,
+                    "r_ohm_per_km": 0.01, "x_ohm_per_km": 0.1, "max_i_ka": 10.0,
+                }
+            ],
+            "loads": [{"id": "ld", "bus": "b", "p_mw": 50.0, "q_mvar": 10.0}],
+            "generators": [
+                {
+                    "id": "G0", "name": "Island set", "bus": "a", "p_mw": 50.0,
+                    "sn_mva": 100.0, "vm_pu": 1.0, "h_s": 4.0, "xdp_pu": 0.25, "d_pu": 1.0,
+                    "slack": True, "tags": {"estimated_sn_mva": "100"},
+                }
+            ],
+        }
+    )
+    res = simulate_transient_stability(
+        grid,
+        events=[{"bus": "b", "time_s": 0.1, "clear_time_s": 0.3, "impedance_pu": 0.05}],
+        t_end_s=1.0,
+    )
+    assert res["stable"] is True
+    assert res["loss_of_synchronism"] == []
+    assert any("Nothing else is in the network of Island set" in m for m in res["messages"])
+    assert any("estimate, not a published value: Island set" in m for m in res["messages"])

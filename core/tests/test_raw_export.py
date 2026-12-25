@@ -567,3 +567,87 @@ def test_transformer_record_that_starts_at_the_lv_bus():
     result = run_load_flow(back)
     assert result.converged
     assert result.buses["bus-2"].vm_pu == pytest.approx(run_load_flow(grid).buses["bus-2"].vm_pu, abs=1e-4)
+
+
+_ASSUMED = "gives no vector group for these transformers"
+
+
+def _with_group(group: str, shift: float, assumed: bool = False):
+    grid = _plant(loads=[{"id": "l", "bus": "bus-2", "p_mw": 1.0, "q_mvar": 0.3}])
+    unit = grid.transformers[0].model_copy(update={
+        "name": "T one", "vector_group": group, "shift_degree": shift,
+        "tags": {"vector_group_assumed": group} if assumed else {},
+    })
+    return grid.model_copy(update={"transformers": [unit]})
+
+
+@pytest.mark.parametrize(
+    ("group", "shift"), [("Dyn11", 330), ("Dyn5", 150), ("YNyn0", 0), ("YNd1", 30), ("Yyn0", 0), ("Yy6", 180), ("Dyn11", 0)]
+)
+def test_the_vector_group_survives_a_raw_round_trip(group, shift):
+    from voltengine.solvers.raw_export import grid_to_seq_text
+
+    grid = _with_group(group, shift)
+    text, notes = grid_to_raw_text(grid)
+    back, info = parse_raw_text(text)
+    unit = back.transformers[0]
+    assert (unit.vector_group, unit.shift_degree, unit.tags) == (group, shift, {})
+    assert not any(_ASSUMED in m for m in [*notes, *info["warnings"]])
+    code = [
+        grid_to_seq_text(g).split("BEGIN ZERO SEQ. TRANSFORMER DATA")[1].splitlines()[1].split(",")[6]
+        for g in (grid, back)
+    ]
+    assert code[0] == code[1]
+
+
+def test_an_assumed_vector_group_stays_marked_and_is_named_in_the_exports(tmp_path):
+    from voltengine.solvers.raw_export import write_seq_file
+
+    grid = _with_group("Yy0", 0.0, assumed=True)
+    text, notes = grid_to_raw_text(grid)
+    back, info = parse_raw_text(text)
+    assert back.transformers[0].vector_group == "Yy0"
+    assert back.transformers[0].tags == {"vector_group_assumed": "Yy0"}
+    for messages in (notes, write_seq_file(grid, tmp_path / "a.seq"), info["warnings"]):
+        assert sum(_ASSUMED in m and "T one" in m for m in messages) == 1
+    # A group that was entered later, or a unit out of service, needs no message.
+    entered = grid.model_copy(update={"transformers": [grid.transformers[0].model_copy(update={"vector_group": "YNyn0"})]})
+    spare = grid.model_copy(update={"transformers": [grid.transformers[0].model_copy(update={"in_service": False})]})
+    for other in (entered, spare):
+        assert not any(_ASSUMED in m for m in grid_to_raw_text(other)[1])
+        assert write_seq_file(other, tmp_path / "b.seq") == []
+
+
+@pytest.mark.parametrize(
+    ("group", "shift", "back_group", "back_shift"),
+    [("YNd1", 30, "Dyn11", 330), ("Dyn11", 330, "YNd1", 30), ("YNyn0", 0, "YNyn0", 0), ("Yyn0", 0, "YNy0", 0)],
+)
+def test_a_step_up_unit_drawn_from_the_low_side_keeps_its_earthed_winding(group, shift, back_group, back_shift):
+    from voltengine.solvers.ansi_c37010 import run_c37010_short_circuit
+
+    grid = VoltGrid.model_validate({
+        "id": "g",
+        "buses": [{"id": "bus-1", "vn_kv": 20.0}, {"id": "bus-2", "vn_kv": 110.0}],
+        "external_grids": [{"id": "e", "bus": "bus-1", "s_sc_max_mva": 1000.0, "rx_max": 0.1, "x0x_max": 1.0, "r0x0_max": 0.1}],
+        "transformers": [{"id": "t", "hv_bus": "bus-1", "lv_bus": "bus-2", "sn_mva": 40.0, "vn_hv_kv": 20.0,
+                          "vn_lv_kv": 110.0, "vk_percent": 10.0, "vkr_percent": 0.5,
+                          "vector_group": group, "shift_degree": shift}],
+    })
+    text, _ = grid_to_raw_text(grid)
+    back, _ = parse_raw_text(text)
+    unit = back.transformers[0]
+    assert (unit.hv_bus, unit.vector_group, unit.shift_degree) == ("bus-2", back_group, back_shift)
+    # RAW holds no zero-sequence data of the supply, so give the read network the same supply.
+    back = back.model_copy(update={"external_grids": grid.external_grids, "generators": []})
+    was, now = (run_c37010_short_circuit(g, fault="1ph").buses for g in (grid, back))
+    for bus in ("bus-1", "bus-2"):
+        assert now[bus].interrupting_sym_ka == pytest.approx(was[bus].interrupting_sym_ka, rel=1e-3, abs=1e-6)
+
+
+def test_a_unit_behind_an_open_switch_is_not_named_as_assumed():
+    grid = _with_group("Yy0", 0.0, assumed=True)
+    grid = VoltGrid.model_validate({
+        **grid.model_dump(),
+        "switches": [{"id": "s", "bus": "bus-1", "element_type": "transformer", "element": "t", "closed": False}],
+    })
+    assert not any(_ASSUMED in m for m in grid_to_raw_text(grid)[1])

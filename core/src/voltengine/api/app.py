@@ -1108,11 +1108,16 @@ def arc_flash(payload: dict) -> dict:
     Lee above 15 kV) or ``"2018"`` (electrode configuration, enclosure
     correction, average + reduced arcing-current cases; Lee above 15 kV).
     ``clearing_from_tcc`` derives relay clearing times at each relay's share of
-    the arcing current for both editions. ``max_exposure_s`` (optional, > 0)
-    caps non-entered clearing times. Every result row has ``clearing_time_s``
-    and ``clearing_source``: "entered", "tcc", "assumed" (see ``messages``) or
-    "default". 2018 rows also carry ``clearing_time_min_s`` and
-    ``clearing_source_min`` for the reduced case.
+    the arcing current for both editions. ``clearing_times_min`` sets the time
+    of the reduced arcing current in both editions. ``max_exposure_s``
+    (optional, > 0) caps non-entered clearing times. A busbar without fault
+    current or outside the model range has a row with ``error`` and no energy,
+    and the range text is also in ``messages``. Every calculated row has
+    ``clearing_time_s`` and ``clearing_source``: "entered", "tcc", "assumed"
+    (see ``messages``) or "default". 2002 rows have ``governing_case``,
+    ``incident_energy_average_cal_cm2`` and, below 1 kV,
+    ``incident_energy_reduced_cal_cm2``; 2018 rows also carry
+    ``clearing_time_min_s`` and ``clearing_source_min`` for the reduced case.
     """
     _ensure_warm()
     from voltengine.checks.arc_flash_study import ShortCircuitConvergenceError, arc_flash_study

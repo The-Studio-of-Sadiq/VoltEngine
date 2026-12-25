@@ -92,8 +92,14 @@ machine model used per generator (``GENCLS`` or ``GENROU``); series are
 downsampled to at most 2000 points. ``max_angle_separation_deg`` is the maximum over
 time of (max delta - min delta), with the angle of the external grid included when
 there is one; for a single machine without a grid, the maximum absolute deviation of
-delta from its initial value. ``stable`` is
-``tds completed and separation < 180 deg``.
+delta from its initial value. ``loss_of_synchronism`` uses ``out_of_step`` from
+``solvers/dynamics.py`` against a centre (the external grid angle when present,
+else the inertia-and-rating-weighted centre of inertia): a machine is lost if it is
+ever more than 180 deg from the centre, or if among the remaining machines (plus
+the grid angle when present) the end separation exceeds 180 deg and the machine is
+more than 90 deg from the centre at the end. A swing passing 180 deg between two
+machines that returns is not a loss; a single machine without a grid has nothing
+to lose step with. ``stable`` is ``tds completed and no machine lost synchronism``.
 """
 
 from __future__ import annotations
@@ -104,7 +110,17 @@ import numpy as np
 
 from voltengine.cgm.models import VoltGrid
 from voltengine.solvers.bus_fusion import live_network, name_some, reachable_buses, supply_buses
-from voltengine.solvers.dynamics import FAULT_AT_GRID, cut_off_message, overrated_message
+from voltengine.solvers.dynamics import (
+    FAULT_AT_GRID,
+    SWING_RECOVERED_MESSAGE,
+    apart_at_end_message,
+    apart_only_at_end,
+    cut_off_message,
+    estimated_rating_message,
+    out_of_step,
+    overrated_message,
+    single_island_message,
+)
 from voltengine.solvers.motor_loads import motor_impedance_note, motors_as_loads
 
 _DEFAULT_H = 5.0
@@ -309,10 +325,12 @@ def run_andes(
 
     gencls_idx_by_gen: dict[str, str] = {}
     machine_model_by_gen: dict[str, str] = {}
+    weights_by_gen: dict[str, float] = {}
     for g in gens:
         bus = bus_by_id[g.bus]
         mp = {k: v for k, v in (machine_params.get(g.id) or {}).items() if v is not None}
         h_s = float(mp.get("H", g.h_s if g.h_s is not None else _DEFAULT_H))
+        weights_by_gen[g.id] = h_s * float(g.sn_mva)
         if "H" not in mp and g.h_s is None:
             assume(f"No inertia constant was entered, so {_DEFAULT_H:g} s was used", g.id)
         d_coeff = float(mp.get("D", g.d_pu if g.d_pu is not None else _DEFAULT_D))
@@ -448,6 +466,7 @@ def run_andes(
             machine_model_by_gen[g.id] = "GENCLS"
         gencls_idx_by_gen[g.id] = dyn_idx
     messages += overrated_message(orig_grid, gens)
+    messages += estimated_rating_message(orig_grid, gens)
     messages += [f"{text}: {name_some(orig_grid, ids)}." for text, ids in assumed.items()]
 
     for ld in grid.loads:
@@ -584,6 +603,7 @@ def run_andes(
 
     n_fault = 0
     n_toggle = 0
+    fault_windows: list[tuple[str, float | None]] = []
     for ev in events:
         if not isinstance(ev, dict):
             raise ValueError(f"event must be a dict, got {type(ev).__name__}")
@@ -630,6 +650,7 @@ def run_andes(
                 **kwargs,
             )
             n_fault += 1
+            fault_windows.append((bus_id, t_off))
         elif etype == "trip":
             element = str(ev.get("element", "")).lower()
             if element not in ("line", "transformer"):
@@ -691,30 +712,39 @@ def run_andes(
     if not finite:
         messages.append("ANDES gave results that are not finite numbers.")
         tds_ok = False
-    separation = _separation_deg(gen_angle)
-    loss: list[str] = []
     if ext_grid is not None:
         # The grid keeps its angle, so machines that slip together have lost synchronism too.
         grid_deg = math.degrees(slack_a0)
         separation = _separation_deg({**gen_angle, "": np.full(len(t_arr), grid_deg)})
-        loss = [
-            gid
-            for gid, series in gen_angle.items()
-            if len(series) and float(np.max(np.abs(np.asarray(series) - grid_deg))) > 180.0
-        ]
-    elif len(gen_angle) == 1:
-        for gid, series in gen_angle.items():
-            arr = np.asarray(series, dtype=float)
-            if arr.size and float(np.max(np.abs(arr - arr[0]))) > 180.0:
-                loss.append(gid)
-    elif len(gen_angle) >= 2:
-        stacked = np.vstack(
-            [np.asarray(s, dtype=float) for s in gen_angle.values()]
+        ref_rad = slack_a0
+    else:
+        separation = _separation_deg(gen_angle)
+        ref_rad = None
+
+    loss: list[str] = []
+    if len(t_arr) > 0:
+        angles_rad = np.column_stack(
+            [np.deg2rad(np.asarray(gen_angle[g.id], dtype=float)) for g in gens]
         )
-        mean_delta = stacked.mean(axis=0)
-        for k, gid in enumerate(gen_angle):
-            if float(np.max(np.abs(stacked[k] - mean_delta))) > 180.0:
-                loss.append(gid)
+        weights = [weights_by_gen[g.id] for g in gens]
+        lost_idx = out_of_step(angles_rad, weights, ref=ref_rad)
+        loss = [gens[i].id for i in lost_idx]
+        if tds_ok and loss and apart_only_at_end(angles_rad, weights, lost_idx, ref=ref_rad) == lost_idx:
+            messages.append(apart_at_end_message(orig_grid, loss))
+
+    dead = _not_recovered(t_arr, bus_vm, fault_windows) if n_toggle == 0 else []
+    if dead:
+        messages.append(
+            f"ANDES did not find the voltage again after the fault was cleared: {name_some(orig_grid, dead)} "
+            "stayed at zero. That is an error of the calculation, so do not rely on this result. Use a "
+            "higher fault impedance or the simplified stability study."
+        )
+
+    single_island = ext_grid is None and len(gens) == 1
+    if tds_ok and not loss and not single_island and separation > 180.0:
+        messages.append(SWING_RECOVERED_MESSAGE)
+    if single_island and len(t_arr) > 0:
+        messages.append(single_island_message(orig_grid, [gens[0].id]))
 
     keep = _downsample_indices(len(t_arr))
     result = {
@@ -739,12 +769,36 @@ def run_andes(
         "max_angle_separation_deg": float(separation),
         "machine_models": dict(machine_model_by_gen),
         "detailed_machines": sorted(g for g, m in machine_model_by_gen.items() if m == "GENROU"),
-        "stable": bool(tds_ok and separation < 180.0),
+        "stable": bool(tds_ok and not loss),
         "loss_of_synchronism": loss,
         "messages": messages,
         "solver": f"andes-{getattr(andes, '__version__', 'unknown')}",
     }
     return result
+
+
+def _not_recovered(t_arr, bus_vm: dict, faults: list[tuple[str, float | None]]) -> list[str]:
+    """Faulted buses that stay at zero voltage for 0.1 s although every fault is cleared.
+
+    ANDES can settle on zero voltage there, which also solves its equations. When
+    machines really slip, the voltage only touches zero for a moment.
+    """
+    if not faults or any(t_off is None for _, t_off in faults):
+        return []
+    cleared = max(t_off for _, t_off in faults)
+    t = np.asarray(t_arr, dtype=float)
+    out = []
+    for bus in dict.fromkeys(bus for bus, _ in faults):
+        since = None
+        for time, vm in zip(t, np.asarray(bus_vm[bus], dtype=float)):
+            if time <= cleared or not abs(vm) < 0.01:
+                since = None
+                continue
+            since = time if since is None else since
+            if time - since >= 0.1:
+                out.append(bus)
+                break
+    return out
 
 
 def _extract_series(ss, gencls_idx_by_gen: dict[str, str], bus_idx: dict[str, int]):

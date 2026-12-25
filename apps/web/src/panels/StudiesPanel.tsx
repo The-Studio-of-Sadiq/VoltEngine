@@ -96,7 +96,7 @@ export function DynScenariosPanel() {
         <button onClick={saveDynScenarioFromTarget}>Save target-bus fault</button>
       </div>
       {dynScenarios.length === 0
-        ? <div className="pack-manager-note">No saved scenarios. The ANDES study uses a fault at the target bus (1.00–1.15 s, z 0.05).</div>
+        ? <div className="pack-manager-note">No saved scenarios. The stability studies use a fault at the target bus (1.00–1.15 s, z 0.05).</div>
         : dynScenarios.map((scenario) => (
           <div className="study-file-actions" key={scenario.name}>
             <label><input type="radio" name="dyn-scenario" checked={activeDynScenario === scenario.name} onChange={() => setActiveDynScenario(scenario.name)} /> {scenario.name} ({scenario.events.map((e) => `${e.bus} ${e.t_on}–${e.t_off}s`).join(", ")})</label>

@@ -169,5 +169,76 @@ def test_motor_start_at_bus_errors():
         motor_starting_at_bus(grid2, sc2, "b2", 100.0)
 
 
+@pytest.mark.parametrize("freq_hz", [50, 60])
+def test_harmonics_parallel_line_capacitance_and_frequency(freq_hz: int):
+    """Fault 6: shunt charging scales with line.parallel and uses grid.frequency_hz."""
+    # Single 11 kV source (Ssc=250 MVA, rx=0.1) -> 5 km line (c=5000 nF/km) -> bus-2, h=13
+    def _grid(parallel: int, split_lines: bool = False) -> VoltGrid:
+        lines = (
+            [
+                {
+                    "id": f"L{k}", "from_bus": "bus-1", "to_bus": "bus-2",
+                    "length_km": 5.0, "r_ohm_per_km": 0.03, "x_ohm_per_km": 0.15,
+                    "c_nf_per_km": 5000.0, "max_i_ka": 2.0, "parallel": 1,
+                }
+                for k in range(parallel)
+            ]
+            if split_lines
+            else [
+                {
+                    "id": "L1", "from_bus": "bus-1", "to_bus": "bus-2",
+                    "length_km": 5.0, "r_ohm_per_km": 0.03, "x_ohm_per_km": 0.15,
+                    "c_nf_per_km": 5000.0, "max_i_ka": 2.0, "parallel": parallel,
+                }
+            ]
+        )
+        return VoltGrid.model_validate(
+            {
+                "id": f"harm-par-{freq_hz}",
+                "frequency_hz": freq_hz,
+                "buses": [
+                    {"id": "bus-1", "vn_kv": 11.0},
+                    {"id": "bus-2", "vn_kv": 11.0},
+                ],
+                "external_grids": [
+                    {
+                        "id": "grid", "bus": "bus-1", "vm_pu": 1.0,
+                        "s_sc_max_mva": 250.0, "rx_max": 0.1,
+                    }
+                ],
+                "lines": lines,
+            }
+        )
+
+    h = 13
+    inj_a = 10.0
+    g_par2 = _grid(parallel=2, split_lines=False)
+    g_two = _grid(parallel=2, split_lines=True)
+
+    res_par2 = harmonic_scan(g_par2, {"bus-2": {h: inj_a}})
+    res_two = harmonic_scan(g_two, {"bus-2": {h: inj_a}})
+
+    # Independent hand calculation on 100 MVA base
+    zbase = 11.0**2 / 100.0
+    x_src = (100.0 / 250.0) / math.sqrt(1.0 + 0.1**2)
+    y_src = 1.0 / complex(0.1 * x_src, h * x_src)
+    z_line_pu = complex(0.03 * 5.0 / 2 * math.sqrt(h), 0.15 * 5.0 / 2 * h) / zbase
+    y_line = 1.0 / z_line_pu
+    b_half_pu = 0.5 * (5000.0 * 1e-9 * 2.0 * math.pi * freq_hz * 5.0 * 2 * h) * zbase
+    y_c = 1j * b_half_pu
+    y11 = y_src + y_line + y_c
+    y22 = y_line + y_c
+    y12 = -y_line
+    det = y11 * y22 - y12 * y12
+    z22_pu = y11 / det
+    i_base_a = 100.0e6 / (math.sqrt(3.0) * 11.0e3)
+    v2_hand_v = abs(z22_pu) * (inj_a / i_base_a) * (11.0e3 / math.sqrt(3.0))
+
+    v2_par2 = res_par2["buses"]["bus-2"]["v_harmonics"][h]
+    v2_two = res_two["buses"]["bus-2"]["v_harmonics"][h]
+    assert v2_par2 == pytest.approx(v2_two, rel=1e-6)
+    assert v2_par2 == pytest.approx(v2_hand_v, rel=1e-6)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

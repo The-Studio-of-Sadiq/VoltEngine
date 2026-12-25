@@ -54,7 +54,9 @@ export function checkMotor(
 
   if (kind === "synchronous") {
     if (xdss == null) {
-      warnings.push("Synchronous motor has no xdss_pu: it is left out of the ANSI short-circuit networks.");
+      warnings.push(
+        "Synchronous motor has no X''d: the IEC maximum fault study will not run, and the ANSI study leaves the motor out.",
+      );
     }
     if (xdss != null && xdp != null && xdss > xdp) {
       errors.xdss_pu ??= "Subtransient reactance cannot exceed the transient reactance.";

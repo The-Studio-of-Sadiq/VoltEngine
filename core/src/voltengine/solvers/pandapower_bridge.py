@@ -46,13 +46,59 @@ def _iec_motor_rx(motor: Motor, vn_kv: float) -> float:
     return 0.10 if mw_per_pole_pair >= 1.0 else 0.15
 
 
-def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = "load_flow"):
+def _sync_motor_mva(motor) -> float:
+    return motor.pn_mech_mw / (motor.efficiency_percent / 100.0) / motor.cos_phi
+
+
+def iec_sync_motor_rx(motor, vn_kv: float) -> float:
+    """Fictitious R/X''d of a synchronous machine for the peak current (IEC 60909-0)."""
+    if vn_kv <= 1.0:
+        return 0.15
+    return 0.05 if _sync_motor_mva(motor) >= 100.0 else 0.07
+
+
+def _create_iec_sync_motor(net, motor, bus: int, vn_kv: float, vn_bus_kv: float, lv_tol_percent: int) -> int:
+    """Synchronous motor with the impedance K_G * (R + jX''d) of a synchronous generator.
+
+    It is a pandapower ``motor`` and not a ``gen``: pandapower keeps one K_G per bus,
+    and for the peak current the machines of a bus replace the grid infeed and the
+    induction motors there. Without X''d the impedance is NaN; the study then refuses.
+    """
+    c_max = 1.05 if vn_bus_kv < 1.0 and lv_tol_percent == 6 else 1.1
+    typical = iec_sync_motor_rx(motor, vn_kv)
+    rx = max(typical if motor.rx is None else min(motor.rx, typical), 1e-6)
+    x = math.nan if motor.xdss_pu is None else motor.xdss_pu
+    k_g = vn_bus_kv / vn_kv * c_max / (1.0 + x * math.sqrt(1.0 - motor.cos_phi**2))
+    return pp.create_motor(
+        net,
+        bus=bus,
+        pn_mech_mw=_sync_motor_mva(motor),  # with efficiency and power factor 1: the rated MVA
+        cos_phi=1.0,
+        cos_phi_n=1.0,
+        efficiency_percent=100.0,
+        efficiency_n_percent=100.0,
+        lrc_pu=1.0 / (k_g * x * math.hypot(1.0, rx)),
+        rx=rx,
+        vn_kv=vn_kv,
+        name=motor.name,
+        in_service=motor.in_service,
+    )
+
+
+def to_pandapower(
+    grid: VoltGrid,
+    mode: Literal["load_flow", "short_circuit"] = "load_flow",
+    lv_tol_percent: int = 10,
+):
     """Build an equivalent pandapower network, preserving equipment parameters.
 
     ``mode`` controls synchronous ``Motor`` mapping: ``"load_flow"`` models a
-    synchronous motor as a constant-PQ load at its operating point, while
-    ``"short_circuit"`` models it as a pandapower synchronous ``gen`` with
-    negative active power per IEC 60909.
+    synchronous motor as a constant-PQ load (lagging, absorbing reactive power)
+    at its operating point, while ``"short_circuit"`` models it as a
+    pandapower ``motor`` with impedance ``K_G * (R + jX''d)`` (overexcited
+    K_G convention). All synchronous motors are treated as regulated, which
+    gives the higher Ik'' and ip. Leaving them out of the minimum case is our
+    choice for the lower current, not a quoted rule.
     """
     net = pp.create_empty_network(f_hz=grid.frequency_hz, sn_mva=grid.sn_mva)
     ids = IdMap()
@@ -330,10 +376,8 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
             )
             record(motor.id, "motor", index)
         else:
-            eff_frac = motor.efficiency_percent / 100.0
-            p_el_mw = motor.pn_mech_mw * (motor.loading_percent / 100.0) / eff_frac
             if mode == "load_flow":
-                q_el_mvar = p_el_mw * math.tan(math.acos(motor.cos_phi))
+                p_el_mw, q_el_mvar = motor.electrical_power()
                 index = pp.create_load(
                     net,
                     bus=ids.pp_ref(motor.bus),
@@ -345,37 +389,9 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
                 )
                 record(motor.id, "load", index)
             else:
-                s_rated_mva = (motor.pn_mech_mw / eff_frac) / motor.cos_phi
-                xdss_pu = (
-                    float(motor.xdss_pu)
-                    if motor.xdss_pu is not None
-                    else (float(motor.xdp_pu) if motor.xdp_pu is not None else 1.0 / motor.lrc_pu)
-                )
-                x_gen_ohm = xdss_pu * (vn_kv ** 2) / s_rated_mva
-                if motor.rx is not None:
-                    rx_ratio = float(motor.rx)
-                elif vn_kv <= 1.0:
-                    rx_ratio = 0.15
-                elif s_rated_mva >= 100.0:
-                    rx_ratio = 0.05
-                else:
-                    rx_ratio = 0.07
-                rdss_ohm = rx_ratio * x_gen_ohm
-                index = pp.create_gen(
-                    net,
-                    bus=ids.pp_ref(motor.bus),
-                    p_mw=-p_el_mw,
-                    vm_pu=1.0,
-                    sn_mva=s_rated_mva,
-                    vn_kv=vn_kv,
-                    xdss_pu=xdss_pu,
-                    rdss_ohm=rdss_ohm,
-                    cos_phi=motor.cos_phi,
-                    slack=False,
-                    name=motor.name,
-                    in_service=motor.in_service,
-                )
-                record(motor.id, "gen", index)
+                record(motor.id, "motor", _create_iec_sync_motor(
+                    net, motor, ids.pp_ref(motor.bus), vn_kv, bus_vn[motor.bus], lv_tol_percent
+                ))
 
     for storage in grid.storages:
         index = pp.create_storage(

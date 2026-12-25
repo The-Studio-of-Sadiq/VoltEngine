@@ -7,8 +7,8 @@ linear dispatch over hourly snapshots with HiGHS:
 - Static generators (PV / wind / other) become Generators bounded by a
   ``p_max_pu`` time series, so curtailment is implicit in the LP and is
   post-computed as available minus dispatched energy.
-- Lines and transformers become Lines (transformers use their %vk / %vkr
-  as per-unit x / r on their own rating).
+- Lines and transformers become Lines with x and r in ohm at the voltage of
+  their first bus (HV side), so parallel paths share the power correctly.
 - Batteries become StorageUnits with 0.95 store / dispatch efficiency.
 - Loads become Loads with a ``p_set`` time series (MW per snapshot).
 
@@ -36,10 +36,11 @@ import math
 import random
 from typing import Any
 
-from voltengine.solvers.bus_fusion import live_network, supply_buses
+from voltengine.solvers.bus_fusion import live_network, name_some, supply_buses
+from voltengine.solvers.motor_loads import motors_as_loads
 
 _INSTALL_HINT = 'pip install "voltengine[pypsa]"'
-_EPS_PU = 1e-8
+_MIN_OHM = 1e-6
 _MAX_SNAPSHOTS = 8760
 
 
@@ -247,8 +248,8 @@ def _validate_bus_refs(grid, bus_by_id: dict) -> None:
                 need(el.bus, el.id, "bus")
 
 
-def _pu(value: float) -> float:
-    return max(float(value), _EPS_PU)
+def _ohm(value: float) -> float:
+    return max(float(value), _MIN_OHM)
 
 
 def _build_network(
@@ -274,7 +275,7 @@ def _build_network(
     n = pypsa.Network()
     n.set_snapshots(index)
     for bus in bus_by_id.values():
-        n.add("Bus", bus.id, v_nom=float(bus.vn_kv) * 1000.0)
+        n.add("Bus", bus.id, v_nom=float(bus.vn_kv))
 
     gen_p_nom: dict[str, float] = {}
     gen_bus_kind: dict[str, tuple[str, str]] = {}
@@ -356,19 +357,19 @@ def _build_network(
         vn_kv = float(bus_by_id[ln.from_bus].vn_kv)
         s_single = math.sqrt(3.0) * float(ln.max_i_ka) * vn_kv
         s_total = s_single * int(ln.parallel)
-        # Per-unit on the single-circuit base, divided by the parallel count
-        # (equivalent impedance of parallel circuits), per the D3 spec.
-        r_pu = _pu(float(ln.r_ohm_per_km) * float(ln.length_km) * s_single / (vn_kv**2) / int(ln.parallel))
-        x_pu = _pu(float(ln.x_ohm_per_km) * float(ln.length_km) * s_single / (vn_kv**2) / int(ln.parallel))
-        n.add("Line", ln.id, bus0=ln.from_bus, bus1=ln.to_bus, s_nom=s_total, x=x_pu, r=r_pu)
+        # PyPSA wants ohms and divides by the square of the bus0 voltage itself.
+        r = _ohm(float(ln.r_ohm_per_km) * float(ln.length_km) / int(ln.parallel))
+        x = _ohm(float(ln.x_ohm_per_km) * float(ln.length_km) / int(ln.parallel))
+        n.add("Line", ln.id, bus0=ln.from_bus, bus1=ln.to_bus, s_nom=s_total, x=x, r=r)
 
     for tr in grid.transformers:
         if not tr.in_service:
             continue
         s_total = float(tr.sn_mva) * int(tr.parallel)
-        x_pu = _pu(float(tr.vk_percent) / 100.0)
-        r_pu = _pu(float(tr.vkr_percent) / 100.0)
-        n.add("Line", tr.id, bus0=tr.hv_bus, bus1=tr.lv_bus, s_nom=s_total, x=x_pu, r=r_pu)
+        z_base = float(bus_by_id[tr.hv_bus].vn_kv) ** 2 / s_total
+        x = _ohm(math.sqrt(max(tr.vk_percent**2 - tr.vkr_percent**2, 0.0)) / 100.0 * z_base)
+        r = _ohm(float(tr.vkr_percent) / 100.0 * z_base)
+        n.add("Line", tr.id, bus0=tr.hv_bus, bus1=tr.lv_bus, s_nom=s_total, x=x, r=r)
 
     load_series: dict[str, list[float]] = {}
     for ld in grid.loads:
@@ -400,12 +401,13 @@ def _build_network(
         if p_nom <= 0:
             notes.append(f"storage {st.id!r} skipped: non-positive p_nom")
             continue
-        max_e = float(st.max_e_mwh)
+        max_e = max(0.0, float(st.max_e_mwh))
+        max_hours = max_e / p_nom if p_nom > 0.0 else 0.0
         soc_init = min(max_e, max(0.0, max_e * float(st.soc_percent) / 100.0))
         kwargs: dict[str, Any] = {
             "bus": st.bus,
             "p_nom": p_nom,
-            "max_e": max_e,
+            "max_hours": max_hours,
             "efficiency_dispatch": 0.95,
             "efficiency_store": 0.95,
             "state_of_charge_initial": soc_init,
@@ -418,19 +420,15 @@ def _build_network(
                 {
                     "p_nom_extendable": True,
                     "p_nom_max": 4.0 * p_nom,
-                    "e_nom_max": 4.0 * max_e,
                     "capital_cost": cap_cost,
                 }
             )
             notes.append(
-                f"storage {st.id!r} expandable: p_nom_max/e_nom_max set to 4x with "
+                f"storage {st.id!r} expandable: p_nom_max set to 4x; energy capacity "
+                f"follows p_nom_max * max_hours ({max_hours:g} h) with "
                 f"capital_cost {cap_cost} (annualised, per MW/m unit as in PyPSA)"
             )
-            try:
-                n.add("StorageUnit", st.id, **kwargs)
-            except Exception:
-                kwargs.pop("e_nom_max", None)
-                n.add("StorageUnit", st.id, **kwargs)
+            n.add("StorageUnit", st.id, **kwargs)
         else:
             n.add("StorageUnit", st.id, **kwargs)
         storage_ids.append(st.id)
@@ -615,7 +613,15 @@ def run_der_optimization(
     load_prof, pv_prof, wind_prof, profile_notes = _resolve_profiles(
         index, load_profile, pv_profile, wind_profile
     )
-    part = live_network(grid, _source_buses)
+    orig_grid = grid
+    part = live_network(motors_as_loads(orig_grid), _source_buses)
+    live_motors = [m for m in orig_grid.motors if m.in_service and m.bus in part.live]
+    messages = list(part.messages)
+    if live_motors:
+        messages.append(
+            f"Motors ({len(live_motors)}) follow the load profile, like loads: "
+            f"{name_some(orig_grid, (m.id for m in live_motors))}."
+        )
     ctx = _build_network(
         part.grid,
         index,
@@ -636,22 +642,26 @@ def run_der_optimization(
 
     if not ctx["gen_p_nom"] and not ctx["storage_ids"]:
         if any(v > 0 for values in ctx["load_series"].values() for v in values):
-            messages = [*part.messages, "no generator or storage in service to serve the load (islanded network)"]
-            return _empty_result(periods, notes, messages, status="infeasible")
+            return _empty_result(
+                periods,
+                notes,
+                [*messages, "no generator or storage in service to serve the load (islanded network)"],
+                status="infeasible",
+            )
 
     try:
         status, condition = _solve(n, solver)
     except Exception as exc:
-        messages = [*part.messages, f"optimisation failed: {exc}"]
-        return _empty_result(periods, notes, messages, status="error")
+        return _empty_result(periods, notes, [*messages, f"optimisation failed: {exc}"], status="error")
 
     optimal = condition == "optimal" or (status == "ok" and condition == "optimal")
     if not optimal:
-        messages = [
-            *part.messages,
-            f"solver did not reach optimality (status={status!r}, condition={condition!r})",
-        ]
-        result = _empty_result(periods, notes, messages, status=condition or status or "unknown")
+        result = _empty_result(
+            periods,
+            notes,
+            [*messages, f"solver did not reach optimality (status={status!r}, condition={condition!r})"],
+            status=condition or status or "unknown",
+        )
         return result
 
     total_weight = sum(weights) or float(periods)
@@ -703,15 +713,18 @@ def run_der_optimization(
         soc_values = soc_lists.get(sid)
         if soc_values:
             final_soc = float(soc_values[-1])
+            max_soc = max(float(v) for v in soc_values)
             if final_soc == 0.0:
                 final_soc = 0.0
         else:
             final_soc = 0.0
+            max_soc = 0.0
             notes.append(f"storage {sid!r}: final state of charge unavailable, reported as 0.0")
         storage_summary[sid] = {
             "charge_mwh": charge,
             "discharge_mwh": discharge,
             "final_soc_mwh": final_soc,
+            "max_soc_mwh": max_soc,
             "throughput_mwh": charge + discharge,
             "max_e_mwh": float(ctx["storage_max_e"].get(sid, 0.0)),
         }
@@ -746,7 +759,7 @@ def run_der_optimization(
         "unserved_mwh": unserved_mwh,
         "peak_line_loading_percent": peak_loading,
         "notes": notes,
-        "messages": part.messages,
+        "messages": messages,
     }
 
 
@@ -782,14 +795,17 @@ def hosting_capacity(
     Returns ``bus_id``, ``hosting_mw`` (additional PV), ``existing_pv_mw``
     at the bus, ``binding_element`` (element at >= 90% loading in the final
     feasible solve, else None), ``hours``, ``max_loading_percent``,
-    ``upper_bound_mw``, ``iterations`` and ``notes``. Raises ValueError for
-    an unknown bus or malformed profiles.
+    ``upper_bound_mw``, ``iterations`` and ``notes`` (plus
+    ``hosting_mw_motors_off`` when in-service motors exist). Raises ValueError
+    for an unknown bus or malformed profiles.
     """
     _, pd = _import_pypsa()
     bus_ids = {bus.id for bus in grid.buses}
     if bus_id not in bus_ids:
         raise ValueError(f"unknown bus_id {bus_id!r}")
-    part = live_network(grid, _source_buses)
+    orig_grid = grid
+    part = live_network(motors_as_loads(orig_grid), _source_buses)
+    live_motors = [m for m in orig_grid.motors if m.in_service and m.bus in part.live]
     grid = part.grid
     target_bus = part.fusion.bus_map[bus_id]
     try:
@@ -823,9 +839,39 @@ def hosting_capacity(
     else:
         upper = max(3.0 * peak_load_mw, 0.1)
 
+    def _with_motors_off_note(result: dict) -> dict:
+        if not live_motors:
+            return result
+        off_grid = orig_grid.model_copy(
+            update={"motors": [m.model_copy(update={"in_service": False}) for m in orig_grid.motors]}
+        )
+        off_res = hosting_capacity(
+            off_grid,
+            bus_id,
+            hours=hours,
+            snapshots=snapshots,
+            load_profile=load_profile,
+            pv_profile=pv_profile,
+            wind_profile=wind_profile,
+            marginal_costs=marginal_costs,
+            solver=solver,
+            iterations=n_iter,
+            upper_mw=upper_mw,
+        )
+        off_mw = float(off_res["hosting_mw"])
+        result["hosting_mw_motors_off"] = off_mw
+        motor_mw = sum(m.electrical_power()[0] for m in live_motors)
+        result["notes"].append(
+            f"This result counts on motors drawing up to {motor_mw:.2f} MW while the sun shines "
+            f"({name_some(orig_grid, (m.id for m in live_motors))}): "
+            f"{result['hosting_mw']:.2f} MW with motors running, "
+            f"{off_mw:.2f} MW with motors out of service."
+        )
+        return result
+
     if bus_id not in part.live:
         notes.append(f"No supply reaches {bus_id}; hosting capacity reported as 0 MW.")
-        return {
+        return _with_motors_off_note({
             "bus_id": bus_id,
             "hosting_mw": 0.0,
             "existing_pv_mw": existing_pv_mw,
@@ -835,7 +881,7 @@ def hosting_capacity(
             "upper_bound_mw": upper,
             "iterations": 0,
             "notes": notes,
-        }
+        })
 
     def _try(candidate_mw: float):
         extra = None
@@ -891,7 +937,7 @@ def hosting_capacity(
             "baseline (no additional PV) is already infeasible or curtails existing PV at this bus; "
             "hosting reported as 0 MW"
         )
-        return {
+        return _with_motors_off_note({
             "bus_id": bus_id,
             "hosting_mw": 0.0,
             "existing_pv_mw": existing_pv_mw,
@@ -901,14 +947,14 @@ def hosting_capacity(
             "upper_bound_mw": upper,
             "iterations": 0,
             "notes": notes,
-        }
+        })
 
     best_max_loading = max0
     best_binding = binding0
     feasible_hi, max_hi, binding_hi, _curt_hi, _load_hi = _try(upper)
     if feasible_hi:
         notes.append("upper bound itself is feasible; true hosting capacity may exceed the search upper bound")
-        return {
+        return _with_motors_off_note({
             "bus_id": bus_id,
             "hosting_mw": float(upper),
             "existing_pv_mw": existing_pv_mw,
@@ -918,7 +964,7 @@ def hosting_capacity(
             "upper_bound_mw": upper,
             "iterations": 0,
             "notes": notes,
-        }
+        })
 
     lo = 0.0
     hi = float(upper)
@@ -939,7 +985,7 @@ def hosting_capacity(
         "external grid modelled as p >= 0 generation, so surplus that cannot be absorbed by load "
         "or storage charging is curtailed and bounds hosting before line ratings in radial layouts"
     )
-    return {
+    return _with_motors_off_note({
         "bus_id": bus_id,
         "hosting_mw": float(lo),
         "existing_pv_mw": existing_pv_mw,
@@ -949,4 +995,4 @@ def hosting_capacity(
         "upper_bound_mw": upper,
         "iterations": done,
         "notes": notes,
-    }
+    })

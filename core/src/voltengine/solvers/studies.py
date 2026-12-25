@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 
 import pandapower as pp
@@ -13,12 +14,21 @@ from voltengine.cgm.models import (
     BusResult,
     ShortCircuitBusResult,
     StudyResults,
+    Transformer3W,
     Transformer3WBranchResult,
     Violation,
     VoltGrid,
 )
-from voltengine.solvers.bus_fusion import isolated_buses as _isolated_buses
-from voltengine.solvers.pandapower_bridge import to_pandapower
+from voltengine.solvers.bus_fusion import (
+    connected_windings,
+    fuse_buses,
+    isolated_buses as _isolated_buses,
+    open_branches,
+    open_ends,
+    reachable_buses,
+    supply_buses,
+)
+from voltengine.solvers.pandapower_bridge import iec_sync_motor_rx, to_pandapower
 
 
 def _finite_or_none(value) -> float | None:
@@ -84,6 +94,79 @@ def _missing_zero_sequence(grid: VoltGrid) -> list[str]:
     return missing
 
 
+def _core_magnetising(grid: VoltGrid, net, ids) -> list[str]:
+    """Set the zero-sequence magnetising impedance where none was entered; name units whose fault current needs it.
+
+    The bridge takes a small value (100 % of the zero-sequence impedance). In a YNyn unit the
+    neutral current flows in both windings, so there the core must not carry any of it. With a
+    neutral current in one winding only, the core value sets the fault current.
+    """
+    from voltengine.solvers.opendss_lf import _with_neutral_path  # imports this module
+
+    earthed = [e.bus for e in grid.external_grids if e.in_service]
+    for t3 in grid.transformers3w:
+        windings = re.findall(r"yn|zn|y|z|d", (t3.vector_group or "").lower())
+        if t3.in_service and "d" in windings:
+            earthed += [b for b, w in zip((t3.hv_bus, t3.mv_bus, t3.lv_bus), windings) if w == "yn"]
+    with_path = _with_neutral_path(grid, earthed)
+    opened = open_branches(grid)
+    live = reachable_buses(grid, supply_buses(grid))
+    named = []
+    for trafo in grid.transformers:
+        group = re.sub(r"[\d\s]", "", trafo.vector_group or "").lower()
+        if (
+            not trafo.in_service
+            or trafo.hv_bus not in live
+            or ("transformer", trafo.id) in opened
+            or "mag0_percent" in trafo.tags
+            or group not in ("ynyn", "yyn", "yny", "yzn")
+        ):
+            continue
+        if group == "yzn":
+            # The zigzag winding balances the neutral current itself, so it does not need the core.
+            net.trafo.at[ids.pp_ref(trafo.id), "vector_group"] = "Dyn"
+        elif group == "ynyn" and trafo.hv_bus in with_path:
+            net.trafo.at[ids.pp_ref(trafo.id), "mag0_percent"] = 1e6
+        else:
+            named.append(f"{trafo.name or trafo.id} ({trafo.vector_group})")
+    return named
+
+
+def _without_loading(results: StudyResults, grid: VoltGrid) -> list[str]:
+    """Three-winding units on a live bus for which the load flow gives no loading at all."""
+    if not results.converged:
+        return []
+    ends = open_ends(grid)
+    live = {bus for bus, row in results.buses.items() if math.isfinite(row.vm_pu)}
+    return [
+        t3.id
+        for t3 in grid.transformers3w
+        if t3.in_service
+        and live & set(connected_windings(t3, ends))
+        and not math.isfinite(getattr(results.transformers3w.get(t3.id), "loading_percent", math.nan))
+    ]
+
+
+def _three_winding_loading(t3: Transformer3W, row) -> float:
+    """Loading of the fullest winding in percent; NaN when no winding has a current.
+
+    pandapower gives none when one winding has no voltage, so it then comes from
+    the currents in the other windings.
+    """
+    loading = float(row.loading_percent)
+    if math.isfinite(loading) or not t3.in_service:
+        return loading
+    loadings = (
+        100.0 * float(i_ka) * math.sqrt(3.0) * vn_kv / sn_mva
+        for i_ka, vn_kv, sn_mva in (
+            (row.i_hv_ka, t3.vn_hv_kv, t3.sn_hv_mva),
+            (row.i_mv_ka, t3.vn_mv_kv, t3.sn_mv_mva),
+            (row.i_lv_ka, t3.vn_lv_kv, t3.sn_lv_mva),
+        )
+    )
+    return max((x for x in loadings if math.isfinite(x)), default=math.nan)
+
+
 def run_load_flow(
     grid: VoltGrid,
     rules: dict | None = None,
@@ -93,9 +176,7 @@ def run_load_flow(
 ) -> StudyResults:
     """Solve balanced AC load flow and key results by canonical element IDs."""
     started = time.perf_counter()
-    # Synchronous VoltGrid motors are represented as negative-P synchronous
-    # machines in IEC short-circuit mode; induction motors remain pp.motor.
-    net, ids = to_pandapower(grid, mode="short_circuit")
+    net, ids = to_pandapower(grid)
     results = StudyResults(
         study="load_flow",
         converged=False,
@@ -148,7 +229,7 @@ def run_load_flow(
                 index = ids.pp_ref(t3.id)
                 row = net.res_trafo3w.loc[index]
                 results.transformers3w[t3.id] = Transformer3WBranchResult(
-                    loading_percent=float(row.loading_percent),
+                    loading_percent=_three_winding_loading(t3, row),
                     i_hv_ka=float(row.i_hv_ka),
                     i_mv_ka=float(row.i_mv_ka),
                     i_lv_ka=float(row.i_lv_ka),
@@ -160,6 +241,11 @@ def run_load_flow(
                     q_lv_mvar=float(row.q_lv_mvar),
                     pl_mw=float(row.get("pl_mw", 0.0)),
                     ql_mvar=float(row.get("ql_mvar", 0.0)),
+                )
+            unchecked = _without_loading(results, grid)
+            if unchecked:
+                results.messages.append(
+                    f"No loading for three-winding transformer(s), not checked: {', '.join(unchecked)}."
                 )
     except Exception as exc:  # Solver exceptions are data returned to API clients.
         results.messages.append(f"Load flow failed: {exc}")
@@ -239,7 +325,9 @@ def run_short_circuit(
             contact_parting_cycles=contact_parting_cycles,
             thermal_time_s=thermal_time_s,
         )
-    net, ids = to_pandapower(grid)
+    net, ids = to_pandapower(grid, mode="short_circuit", lv_tol_percent=lv_tol_percent)
+    # The minimum case leaves every motor out, so it needs no motor data either.
+    sync_motors = [m for m in grid.motors if m.in_service and m.kind == "synchronous" and case == "max"]
     results = StudyResults(
         study="short_circuit",
         converged=False,
@@ -261,18 +349,27 @@ def run_short_circuit(
         )
     elif missing:
         results.messages.append(
-            f"Short-circuit calculation missing {'s_sc_max_mva' if case == 'max' else 's_sc_min_mva'} "
-            f"for external grid(s): {', '.join(missing)}."
+            f"Short-circuit calculation missing the {'maximum' if case == 'max' else 'minimum'} "
+            f"short-circuit power for external grid(s): {', '.join(missing)}."
         )
     else:
         missing_z0 = _missing_zero_sequence(grid) if fault == "1ph" else []
+        field_labels = {
+            "xdss_pu": "subtransient reactance X''d",
+            "cos_phi": "rated power factor",
+        }
         missing_gens: list[str] = []
         for gen in grid.generators:
             if not gen.in_service:
                 continue
-            gen_fields = [name for name in ("xdss_pu", "cos_phi") if getattr(gen, name) is None]
+            gen_fields = [field_labels[name] for name in ("xdss_pu", "cos_phi") if getattr(gen, name) is None]
             if gen_fields:
                 missing_gens.append(f"generator {gen.id}: {', '.join(gen_fields)}")
+        missing_gens += [
+            f"synchronous motor {m.id}: {field_labels['xdss_pu']}"
+            for m in sync_motors
+            if m.xdss_pu is None
+        ]
         if fault == "1ph":
             earthed = [g.id for g in grid.generators if g.in_service and g.neutral_earthing != "isolated"]
             if earthed:
@@ -293,6 +390,7 @@ def run_short_circuit(
             )
         if not missing_z0 and not missing_gens:
             try:
+                core_units = _core_magnetising(grid, net, ids) if fault == "1ph" else []
                 sc.calc_sc(
                     net,
                     fault=fault,
@@ -303,6 +401,13 @@ def run_short_circuit(
                     tk_s=thermal_time_s,
                 )
                 results.converged = True
+                if core_units:
+                    results.messages.append(
+                        "The real single-phase fault current through these transformers can be far lower than "
+                        "calculated: it has to magnetise the core, and no zero-sequence magnetising impedance "
+                        f"was entered, so a low one was assumed: {', '.join(core_units)}. Do not rely "
+                        "on it to trip a relay or fuse."
+                    )
                 for bus in grid.buses:
                     index = ids.pp_ref(bus.id)
                     if index not in net.res_bus_sc.index:
@@ -321,10 +426,53 @@ def run_short_circuit(
                 ]
                 if default_r_gens:
                     results.messages.append(
-                        "Stator resistance (rdss_ohm) is not specified, so the IEC 60909 typical value was "
+                        "Stator resistance is not specified, so the IEC 60909 typical value was "
                         f"used for generator(s): {', '.join(default_r_gens)}."
                     )
                 in_service_buses = {bus.id for bus in grid.buses if bus.in_service}
+                dead = set(_isolated_buses(grid))
+                counted_sync = [
+                    m for m in sync_motors if m.bus in in_service_buses and m.bus not in dead
+                ]
+                dead_sync = [m for m in sync_motors if m.bus in dead]
+                if counted_sync:
+                    results.messages.append(
+                        "Synchronous motors count like synchronous generators in the initial and peak "
+                        "current (voltage regulation assumed); breaking and steady-state currents are "
+                        "not calculated: "
+                        + ", ".join(m.id for m in counted_sync) + "."
+                    )
+                if dead_sync:
+                    dead_buses = sorted({m.bus for m in dead_sync})
+                    results.messages.append(
+                        f"No fault current at {', '.join(dead_buses)}: no supply reaches them; "
+                        "the synchronous motor(s) there were left out."
+                    )
+                vn_kv = {bus.id: bus.vn_kv for bus in grid.buses}
+                typical_r = [
+                    m.id
+                    for m in counted_sync
+                    if m.rx is None or m.rx > iec_sync_motor_rx(m, m.vn_kv or vn_kv[m.bus])
+                ]
+                if typical_r:
+                    results.messages.append(
+                        "The IEC 60909 value of R/X for the peak current (0.15, 0.07 or 0.05 by voltage and "
+                        f"size) was used for synchronous motor(s): {', '.join(typical_r)}."
+                    )
+                if case == "max":
+                    fused = fuse_buses(grid).reduced_grid
+                    fused_dead = set(_isolated_buses(fused))
+                    gen_buses = {g.bus for g in fused.generators if g.in_service} - fused_dead
+                    other_buses = {
+                        *(e.bus for e in fused.external_grids if e.in_service),
+                        *(m.bus for m in fused.motors if m.in_service),
+                    }
+                    shared = sorted(gen_buses & other_buses)
+                    if shared:
+                        results.messages.append(
+                            f"Peak current at {', '.join(shared)} uses the R/X of the generators only "
+                            "and can be too low."
+                        )
                 has_making_cb = any(
                     sw.kind == "CB"
                     and sw.bus in in_service_buses

@@ -310,3 +310,57 @@ def test_apply_layout_sets_node_and_edge_coordinates():
     assert line.layout.waypoints[0].x == pytest.approx(layout[line.id]["x"])
     assert line.layout.waypoints[0].y == pytest.approx(layout[line.id]["y"])
     assert grid.loads[0].layout.x == pytest.approx(450.0)
+
+
+def test_raw_import_two_winding_negative_shift_normalised_converges_in_3w_loop():
+    """Fault 8: 2W ANG1=-30 normalises to 330 deg (% 360) like 3W so loops converge."""
+    from voltengine.checks.model_check import check_model
+    from voltengine.solvers.studies import run_load_flow
+
+    snippet = """@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 50.00
+2W+3W LOOP SHIFT TEST
+SHIFT NORM
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'HV', 110.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'MV',  33.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  3,'LV',  11.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN LOAD DATA
+  3,'1 ',1,1,1, 10.0, 2.0,0,0,0,0,1,1.0,0
+Q
+0 / END OF LOAD DATA, BEGIN GENERATOR DATA
+  1,'1 ', 0.0, 0.0, 50.0,-50.0,1.0,1,0, 100.0, 0.01, 0.20, 0,0,1.0,1
+Q
+0 / END OF GENERATOR DATA, BEGIN TRANSFORMER DATA
+  1, 3, 0,'T2', 1, 2, 1, 0, 0, 2,'TWOW',1,1,1.0,0,1.0,0,1.0,0,''
+  0.005, 0.08, 20.0
+  1.0, 0.0, -30.0, 20.0
+  1.0, 0.0,   0.0
+  1, 2, 3,'T3', 1, 2, 1, 0, 0, 2,'THREEW',1,1,1.0,0,1.0,0,1.0,0,''
+  0.004, 0.10, 25.0, 0.003, 0.08, 20.0, 0.004, 0.10, 20.0, 1.0, 0.0
+  1.0, 0.0,   0.0, 40.0
+  1.0, 0.0,   0.0, 25.0
+  1.0, 0.0,  30.0, 20.0
+Q
+"""
+    # Wait: in 3W, shift_lv_degree = (ANG1 - ANG3) % 360 = (0 - (-330)) or (0 - 30) = 330.0
+    grid, _info = parse_raw_text(snippet)
+    assert grid.transformers[0].shift_degree == pytest.approx(330.0)
+    assert grid.transformers3w[0].shift_lv_degree == pytest.approx(330.0)
+
+    lf = run_load_flow(grid)
+    assert lf.converged, lf.messages
+    # Equivalent grid where 2W explicitly starts at 330.0 gives identical bus voltages
+    equiv = grid.model_copy(deep=True)
+    equiv.transformers[0].shift_degree = 330.0
+    lf_equiv = run_load_flow(equiv)
+    assert lf_equiv.converged
+    for bid in ("bus-1", "bus-2", "bus-3"):
+        assert lf.buses[bid].vm_pu == pytest.approx(lf_equiv.buses[bid].vm_pu, abs=1e-6)
+
+    # Vector-group recognition / check_model works for negative angles too
+    neg_grid = grid.model_copy(deep=True)
+    neg_grid.transformers[0].shift_degree = -30.0
+    vg_violations = [v for v in check_model(neg_grid) if v.rule == "model_check.transformer_vector_group"]
+    assert vg_violations == []

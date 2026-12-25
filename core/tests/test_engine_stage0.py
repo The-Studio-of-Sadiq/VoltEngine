@@ -62,8 +62,9 @@ def test_iec_sc_rejects_in_service_gen_missing_xdss_or_cos_phi():
     assert len(res.messages) == 1
     msg = res.messages[0]
     assert "gen-1" in msg
-    assert "xdss_pu" in msg
-    assert "cos_phi" in msg
+    assert "subtransient reactance X''d" in msg
+    assert "rated power factor" in msg
+    assert "xdss_pu" not in msg and "cos_phi" not in msg
 
     grid2 = _factory_grid()
     grid2.generators.append(
@@ -72,8 +73,8 @@ def test_iec_sc_rejects_in_service_gen_missing_xdss_or_cos_phi():
     res2 = run_short_circuit(grid2, fault="3ph")
     assert res2.converged is False
     assert "gen-2" in res2.messages[0]
-    assert "cos_phi" in res2.messages[0]
-    assert "xdss_pu" not in res2.messages[0]
+    assert "rated power factor" in res2.messages[0]
+    assert "subtransient" not in res2.messages[0]
 
 
 def test_iec_gen_defaults_vn_kv_and_rdss_ohm_in_bridge_and_keeps_explicit_zero():

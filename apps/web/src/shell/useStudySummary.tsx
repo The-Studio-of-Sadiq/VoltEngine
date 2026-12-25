@@ -11,7 +11,7 @@ export const nameOf = (list: Array<{ id: string; name?: string | null }> | undef
 /** One line on how the study on screen went, and whether it is out of date. */
 export function useStudySummary(onProblems: () => void): { summary: ReactNode; stale: boolean } {
   const app = useApp();
-  const { analysis, analysisStale, arcCase, busy, coordinationPairs, elapsedLabel, faultCase, faultType, grid, mode, overlays, runError, tccCurrents, violations } = app;
+  const { analysis, analysisStale, arcCase, arcExposure, arcMaxExposureS, busy, coordinationPairs, elapsedLabel, faultCase, faultType, grid, mode, overlays, runError, tccCurrents, violations } = app;
   const { solved, stale: edited } = useNotes();
   const stale = edited || (mode === "all" && analysisStale);
   const lf = overlays.load_flow?.data;
@@ -22,7 +22,7 @@ export function useStudySummary(onProblems: () => void): { summary: ReactNode; s
   if (runError) summary = <span className="critical" role="alert">{runError}</span>;
   else if (busy) summary = "Running…";
   else if (stale) summary = <span className="warning">Out of date. Press F5 to run again.</span>;
-  else if ((mode === "sc" && sc && (sc.fault !== faultType || sc.case !== faultCase)) || (mode === "arc" && arc && arcCase !== faultCase)) summary = <span className="warning">{mode === "sc" && sc?.fault ? `Showing ${FAULTS[sc.fault]?.toLowerCase()}, ${LEVELS[sc.case ?? "max"]}.` : `Showing ${LEVELS[arcCase]} fault level.`} Press F5 for the new setting.</span>;
+  else if ((mode === "sc" && sc && (sc.fault !== faultType || sc.case !== faultCase)) || (mode === "arc" && arc && (arcCase !== faultCase || arcExposure !== arcMaxExposureS))) summary = <span className="warning">{mode === "sc" && sc?.fault ? `Showing ${FAULTS[sc.fault]?.toLowerCase()}, ${LEVELS[sc.case ?? "max"]}.` : `Showing ${LEVELS[arcCase]} fault level${arcExposure != null ? `, ${arcExposure} s limit` : ""}.`} Press F5 for the new setting.</span>;
   else if (mode === "lf" || mode === "sc") {
     const data = mode === "lf" ? lf : sc;
     if (!data) summary = "Not run yet. Press F5.";
@@ -33,8 +33,10 @@ export function useStudySummary(onProblems: () => void): { summary: ReactNode; s
       summary = <>Load flow converged in {elapsedLabel}. {worst ? <button type="button" className="link-button warning" onClick={() => onProblems()}>{worst} outside limits</button> : "Everything is within limits."}</>;
     }
   } else if (mode === "arc") {
+    const arcMessages = overlays.arc_flash?.messages ?? [];
     const top = arc?.reduce((a, b) => ((b.incident_energy_cal_cm2 ?? 0) > (a.incident_energy_cal_cm2 ?? 0) ? b : a), arc[0]);
-    summary = top ? <>IEEE 1584-2018. Highest at {nameOf(grid.buses, top.bus_id)}, {num(top.incident_energy_cal_cm2, 1)} cal/cm².</> : solved ? "No busbar could be assessed." : "Not run yet. Press F5.";
+    const headline = top ? <>IEEE 1584-2018. Highest at {nameOf(grid.buses, top.bus_id)}, {num(top.incident_energy_cal_cm2, 1)} cal/cm².</> : solved ? "No busbar could be assessed." : "Not run yet. Press F5.";
+    summary = arcMessages.length ? <><span className="warning">{arcMessages[0]}</span> {headline}</> : headline;
   } else if (mode === "tcc") {
     const checks = coordinationPairs.map((pair) => checkPair(grid, pair, tccCurrents.amps));
     const bad = checks.filter((check) => check?.current && !check.ok).length;

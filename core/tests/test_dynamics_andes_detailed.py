@@ -72,6 +72,15 @@ def test_slack_linked_generator_can_be_detailed():
     assert res["machine_models"]["gen-1"] == "GENROU"
 
 
+def test_detailed_mode_names_the_data_it_assumed():
+    res = run_andes(_detailed_grid(xd=False), tf=0.1, detailed=True)
+    text = "\n".join(m for m in res["messages"] if "gen-1" in m)
+    for expected in ("synchronous reactance", "subtransient reactance", "8 s", "0.03 s", "quadrature axis"):
+        assert expected in text
+    entered = [m for m in run_andes(_detailed_grid(), tf=0.1)["messages"] if "gen-1" in m]
+    assert len(entered) == 2 and "0.03 s" in entered[0] and "exciter, governor" in entered[1]
+
+
 def test_machine_params_override_exciter_governor():
     res = run_andes(
         _detailed_grid(),

@@ -404,7 +404,7 @@ def name_some(grid: VoltGrid, ids: Iterable[str], limit: int = 5) -> str:
     wanted = set(ids)
     names = [
         (el.name or "").strip() or el.id
-        for items in (grid.buses, grid.loads, grid.generators)
+        for items in (grid.buses, grid.loads, grid.generators, grid.motors, grid.storages)
         for el in items
         if el.id in wanted
     ]
@@ -500,7 +500,11 @@ def live_network(
         )
     if dead:
         messages.append(no_supply_message(grid, dead))
-    unserved = [ld.id for ld in grid.loads if ld.in_service and ld.bus not in live | elsewhere]
+    unserved = [
+        ld.id
+        for ld in (*grid.loads, *grid.motors)
+        if ld.in_service and ld.bus not in live | elsewhere
+    ]
     if unserved:
         messages.append(f"Loads without supply ({len(unserved)}): {name_some(grid, unserved)}.")
     if not models_three_winding and any(t3.in_service for t3 in work.transformers3w):

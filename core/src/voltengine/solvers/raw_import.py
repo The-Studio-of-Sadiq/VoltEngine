@@ -43,6 +43,7 @@ from voltengine.cgm.models import (
     Generator,
     Line,
     Load,
+    Motor,
     Shunt,
     Transformer2W,
     Transformer3W,
@@ -375,6 +376,9 @@ def parse_raw_text(
         if psse_sequential:
             load_p_mw = _f(fields, 5)
             load_q_mvar = _f(fields, 6)
+            # SCALE is a yes/no flag here. Older VoltEngine exports put the scaling factor in it.
+            if scaling != 1.0:
+                warnings.append(f"load at {bus_id}: SCALE = {scaling:g} read as a scaling factor")
         else:
             load_p_mw = _f(fields, 5) / 100.0
             load_q_mvar = _f(fields, 6) / 100.0
@@ -423,6 +427,7 @@ def parse_raw_text(
         )
 
     generators: list[Generator] = []
+    motors: list[Motor] = []
     gen_counter: dict[str, int] = {}
     swing_machines_by_bus: dict[str, list[tuple[float, float, float, bool]]] = {}
     for fields in data[3]:
@@ -470,8 +475,48 @@ def parse_raw_text(
             )
             continue
         if p_mw < 0:
-            warnings.append(f"generator at {bus_id}: negative PGEN clamped to 0")
-            p_mw = 0.0
+            gen_counter[bus_id] = gen_counter.get(bus_id, 0) + 1
+            ident = f"{bus_id}-{gen_counter[bus_id]}"
+            if (max_q or 0.0) != (min_q or 0.0):
+                warnings.append(
+                    f"generator at {bus_id}: draws {-p_mw:g} MW; its voltage control is not kept"
+                )
+            if q_mw > 0:
+                warnings.append(
+                    f"generator at {bus_id}: draws power and supplies reactive power, imported as "
+                    "a load; its fault current is not modelled"
+                )
+                loads.append(
+                    Load(
+                        id=_unique_id(f"load-machine-{ident}", used_ids),
+                        name=_s(fields, 1),
+                        bus=bus_id,
+                        p_mw=-p_mw,
+                        q_mvar=-q_mw,
+                        in_service=stat != 0,
+                    )
+                )
+                continue
+            s_mva = math.hypot(p_mw, q_mw)
+            rated_mva = mbase if mbase > 0 else s_mva
+            cos_phi = -p_mw / s_mva
+            motors.append(
+                Motor(
+                    id=_unique_id(f"motor-{ident}", used_ids),
+                    name=_s(fields, 1),
+                    bus=bus_id,
+                    kind="synchronous",
+                    pn_mech_mw=rated_mva * cos_phi,
+                    efficiency_percent=100.0,
+                    cos_phi=cos_phi,
+                    loading_percent=100.0 * s_mva / rated_mva,
+                    vn_kv=info["vn_kv"],
+                    xdss_pu=zx if zx > 0 else None,
+                    rx=zr / zx if zx > 0 else None,
+                    in_service=stat != 0,
+                )
+            )
+            continue
         if mbase > 0:
             sn_mva = mbase
         else:
@@ -781,7 +826,8 @@ def parse_raw_text(
                 if lv_nomv > 0:
                     vn_lv_kv = lv_nomv
             vector_group = "Dyn11"
-            shift_degree = _f(group[2], 2)
+            # ANG1 is how far winding 1 leads; the model wants the lead of the HV side.
+            shift_degree = (_f(group[2], 2) if hv_is_i else -_f(group[2], 2)) % 360.0
         else:
             tap_ratio = 1.0
             for candidate_fields, candidate_index in ((winding2, 20), (winding1, 21)):
@@ -829,7 +875,7 @@ def parse_raw_text(
                 vk_percent=vk_percent,
                 vkr_percent=vkr_percent,
                 vector_group=vector_group,
-                shift_degree=shift_degree,
+                shift_degree=shift_degree % 360.0,
                 tap_pos=tap_pos,
                 tap_step_percent=tap_step_percent,
                 in_service=_i(winding1, 11, 1) != 0,
@@ -849,6 +895,7 @@ def parse_raw_text(
         transformers3w=transformers3w,
         loads=loads,
         generators=generators,
+        motors=motors,
         shunts=shunts,
         switches=switches,
     )

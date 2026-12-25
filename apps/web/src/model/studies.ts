@@ -6,6 +6,8 @@
  */
 
 import type { Grid } from "./flow";
+import { loadPower, motorPower } from "./annotate";
+import { busGroup } from "./coordination";
 
 export type FaultType = "3ph" | "1ph" | "2ph";
 export type FaultCase = "max" | "min";
@@ -54,14 +56,14 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "voltage_sensitivities", label: "Voltage sensitivities", description: "dV/dP and dV/dQ at injection buses" },
   { id: "pv_curve", label: "PV curve", description: "Load scaling to voltage collapse (nose point)" },
   { id: "qv_curve", label: "QV curve", description: "Bus voltage vs capacitive injection at the target bus" },
-  { id: "run_dynamics", label: "Dynamics", description: "Classical swing-equation transient stability (1 s)" },
+  { id: "run_dynamics", label: "Dynamics", description: "Classical swing-equation transient stability for a fault at the target bus" },
   { id: "harmonic_scan", label: "Harmonic scan", description: "Illustrative 5th/7th injections at the target bus → THD" },
   { id: "motor_starting", label: "Motor starting", description: "Starting voltage dip for a motor at the target bus" },
   { id: "arc_flash", label: "Arc flash", description: "IEEE 1584-2018 incident energy + boundary per bus" },
   { id: "breaker_duty", label: "Breaker duty", description: "Switch fault duty vs breaker ratings" },
   { id: "cable_sizing", label: "Auto-size cables", description: "Next cable size for ampacity, voltage drop + SC withstand" },
   { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
-  { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
+  { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads and motors scaled by 1.5 (undoable)" },
   { id: "line_constants", label: "Line constants", description: "Per-km R/X/C from overhead geometry or coaxial cable geometry" },
   { id: "opendss_lf", label: "OpenDSS unbalanced LF", description: "Three-phase unbalanced load flow (OpenDSS)" },
   { id: "reliability", label: "Distribution reliability", description: "Load-point FMECA and IEEE 1366 system indices" },
@@ -176,6 +178,8 @@ export type StudyOptions = {
   contactPartingCycles?: number;
   /** Short circuit (ANSI): thermal equivalent time in seconds. 1 matches today's behaviour. */
   thermalTimeS?: number;
+  /** Arc flash: optional maximum exposure time in seconds (empty = none). */
+  maxExposureS?: number | null;
 };
 
 export const LF_OPTIONS_DEFAULTS: Required<Pick<StudyOptions, "algorithm" | "enforceQlims">> = {
@@ -236,6 +240,11 @@ export function studyOptionsDiffs(options: StudyOptions): Record<string, { label
 }
 
 export type DynamicsEvent = { type: "fault"; bus: string; t_on: number; t_off: number; z: number };
+
+/** The saved scenario, or a 150 ms fault at the chosen busbar. */
+function faultEvents(options: StudyOptions, bus: string): DynamicsEvent[] {
+  return options.dynamicsEvents?.length ? options.dynamicsEvents : [{ type: "fault", bus, t_on: 1.0, t_off: 1.15, z: 0.05 }];
+}
 
 export type DynScenario = { name: string; events: DynamicsEvent[] };
 
@@ -308,7 +317,11 @@ export function buildStudyRequest(
         body: { grid, bus_id: targetBusId, q_mvar_points: [0, 0.1, 0.2, 0.3] },
       };
     case "run_dynamics":
-      return { endpoint: "/studies/dynamics", body: { grid, t_end_s: 1.0 } };
+      // Without a fault nothing disturbs the machines, and every network would look stable.
+      return {
+        endpoint: "/studies/dynamics",
+        body: { grid, events: faultEvents(options, targetBusId), t_end_s: Math.max(5, ...faultEvents(options, targetBusId).map((event) => event.t_off + 3)) },
+      };
     case "harmonic_scan":
       return {
         endpoint: "/checks/harmonics",
@@ -326,7 +339,17 @@ export function buildStudyRequest(
         },
       };
     case "arc_flash":
-      return { endpoint: "/checks/arc-flash", body: { grid, case: options.faultCase, edition: "2018", electrode_configuration: "VCB" } };
+      return {
+        endpoint: "/checks/arc-flash",
+        body: {
+          grid,
+          case: options.faultCase,
+          edition: "2018",
+          electrode_configuration: "VCB",
+          clearing_from_tcc: true,
+          ...(options.maxExposureS != null && options.maxExposureS > 0 ? { max_exposure_s: options.maxExposureS } : {}),
+        },
+      };
     case "breaker_duty":
       return {
         endpoint: "/report/duty",
@@ -363,9 +386,7 @@ export function buildStudyRequest(
         endpoint: "/studies/dynamics-andes",
         body: {
           grid,
-          events: options.dynamicsEvents?.length
-            ? options.dynamicsEvents
-            : [{ type: "fault", bus: targetBusId, t_on: 1.0, t_off: 1.15, z: 0.05 }],
+          events: faultEvents(options, targetBusId),
           tf: 10.0,
           dt: 0.01,
         },
@@ -396,17 +417,31 @@ export function buildStudyRequest(
       const scStudy = rec(results.short_circuit);
       const scMap = rec(scStudy.short_circuit);
       const ikss = num(rec(scMap[targetBusId]).ikss_ka) ?? num(rec(scStudy[targetBusId]).ikss_ka);
-      const iscKa = ikss != null && ikss > 0 ? ikss : 25;
+      // The limits use the three-phase fault level; an earth-fault current would pick the wrong row.
+      if (ikss == null || !(ikss > 0) || (scStudy.fault ?? "3ph") !== "3ph") {
+        throw new Error("Run a three-phase short circuit first so the fault current at this busbar is known.");
+      }
+      const iscKa = ikss;
       const busById = new Map((grid.buses ?? []).map((bus) => [bus.id, bus]));
       const targetBus = busById.get(targetBusId);
+      const group = busGroup(grid, targetBusId);
       const loadMwAt = (busId: string) =>
         (grid.loads ?? [])
-          .filter((load) => load.bus === busId && (load as { in_service?: boolean }).in_service !== false)
-          .reduce((sum, load) => sum + (num(load.p_mw) ?? 0) * (num(load.scaling) ?? 1), 0);
+          .filter((load) => busId === targetBusId ? group.has(load.bus) : load.bus === busId)
+          .filter((load) => (load as { in_service?: boolean }).in_service !== false)
+          .reduce((sum, load) => sum + loadPower(load), 0)
+        + (grid.motors ?? [])
+          .filter((motor) => busId === targetBusId ? group.has(motor.bus) : motor.bus === busId)
+          .filter((motor) => (motor as { in_service?: boolean }).in_service !== false)
+          .reduce((sum, motor) => sum + motorPower(motor), 0);
       const targetLoadMw = loadMwAt(targetBusId);
-      const totalLoadMw = (grid.loads ?? [])
-        .filter((load) => (load as { in_service?: boolean }).in_service !== false)
-        .reduce((sum, load) => sum + (num(load.p_mw) ?? 0) * (num(load.scaling) ?? 1), 0);
+      const totalLoadMw =
+        (grid.loads ?? [])
+          .filter((load) => (load as { in_service?: boolean }).in_service !== false)
+          .reduce((sum, load) => sum + loadPower(load), 0)
+        + (grid.motors ?? [])
+          .filter((motor) => (motor as { in_service?: boolean }).in_service !== false)
+          .reduce((sum, motor) => sum + motorPower(motor), 0);
       const vnKv = num(targetBus?.vn_kv) ?? num((grid.buses ?? [])[0]?.vn_kv);
       const ilSourceMw = targetLoadMw > 0 ? targetLoadMw : totalLoadMw;
       const ilKa =
@@ -708,12 +743,92 @@ export function plotSeries(
   return { points, xMin, xMax, yMin, yMax };
 }
 
+function strList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.map(String).map((message) =>
+      message
+        .replace(/xdss_pu/g, "subtransient reactance X''d")
+        .replace(/cos_phi/g, "rated power factor"),
+    ).filter((s) => s.length > 0)
+    : [];
+}
+
+function contingencySummaryLines(body: Record<string, unknown>): {
+  baseLine: string | null;
+  worstLine: string | null;
+  lowestVoltageLine: string | null;
+  failedLine: string | null;
+  violationLine: string | null;
+  caseCount: number;
+  isolated: number;
+} {
+  const base = rec(body.base);
+  let baseLine: string | null = null;
+  if (base.converged === false) {
+    baseLine = "Base case: did not converge.";
+  } else if (num(base.max_loading_percent) != null) {
+    const elem = typeof base.max_loading_element === "string" && base.max_loading_element ? ` on ${base.max_loading_element}` : "";
+    const minV = num(base.min_vm_pu);
+    baseLine = `Base case: ${fmt(base.max_loading_percent, 1)} %${elem}${minV != null ? `, min V ${fmt(minV, 3)} pu` : ""}.`;
+  }
+  const cases = Array.isArray(body.contingencies) ? body.contingencies.map(rec) : [];
+  let worstCase: Record<string, unknown> | null = null;
+  let worstLoading = -Infinity;
+  let lowestVoltageCase: Record<string, unknown> | null = null;
+  let lowestVoltage = Infinity;
+  let failed = 0;
+  let violationCases = 0;
+  let isolated = 0;
+  for (const item of cases) {
+    if (item.converged === false) {
+      failed += 1;
+    } else {
+      const loading = num(item.max_loading_percent);
+      if (loading != null && loading > worstLoading) {
+        worstLoading = loading;
+        worstCase = item;
+      }
+      const voltage = num(item.min_vm_pu);
+      if (voltage != null && voltage > 0 && voltage < lowestVoltage) {
+        lowestVoltage = voltage;
+        lowestVoltageCase = item;
+      }
+      if (num(item.violation_count) != null && num(item.violation_count)! > 0) violationCases += 1;
+    }
+    if (Array.isArray(item.isolated_buses)) isolated += item.isolated_buses.length;
+  }
+  let worstLine: string | null = null;
+  if (worstCase) {
+    const elem = typeof worstCase.max_loading_element === "string" && worstCase.max_loading_element ? worstCase.max_loading_element : null;
+    const outage = String(worstCase.element_id ?? "?");
+    worstLine = elem
+      ? `Worst loading after an outage: ${worstLoading.toFixed(1)} % on ${elem} (outage of ${outage}).`
+      : `Worst post-contingency loading: ${worstLoading.toFixed(1)}% (${outage}).`;
+  }
+  let lowestVoltageLine: string | null = null;
+  if (lowestVoltageCase) {
+    lowestVoltageLine = `Lowest voltage after an outage: ${lowestVoltage.toFixed(3)} pu (outage of ${String(lowestVoltageCase.element_id ?? "?")}).`;
+  }
+  let failedLine: string | null = null;
+  if (failed > 0) failedLine = `${failed} of ${cases.length} outages have no load flow result.`;
+  const violationLine = violationCases > 0
+    ? `${violationCases} outage(s) break a voltage or loading limit.`
+    : null;
+  return { baseLine, worstLine, lowestVoltageLine, failedLine, violationLine, caseCount: cases.length, isolated };
+}
+
 export function summarizeAnalysis(action: string, payload: unknown): string[] {
   const body = rec(payload);
   switch (action) {
     case "reliability": {
       const points = rec(body.load_points);
-      return [`IEEE 1366: SAIFI ${fmt(body.saifi, 4)} interruptions/customer-year · SAIDI ${fmt(body.saidi, 3)} h/customer-year · CAIDI ${fmt(body.caidi, 2)} h.`, `ASAI ${fmt(num(body.asai) != null ? num(body.asai)! * 100 : null, 5)}% · ENS ${fmt(body.ens_mwh, 4)} MWh/year · AENS ${fmt(body.aens_mwh, 5)} MWh/customer-year.`, `${Object.keys(points).length} load point(s); ${Array.isArray(body.defaulted_elements) ? body.defaulted_elements.length : 0} defaulted reliability field(s).`, String(body.method ?? "")];
+      return [
+        `IEEE 1366: SAIFI ${fmt(body.saifi, 4)} interruptions/customer-year · SAIDI ${fmt(body.saidi, 3)} h/customer-year · CAIDI ${fmt(body.caidi, 2)} h.`,
+        `ASAI ${fmt(num(body.asai) != null ? num(body.asai)! * 100 : null, 5)}% · ENS ${fmt(body.ens_mwh, 4)} MWh/year · AENS ${fmt(body.aens_mwh, 5)} MWh/customer-year.`,
+        `${Object.keys(points).length} load point(s); ${Array.isArray(body.defaulted_elements) ? body.defaulted_elements.length : 0} defaulted reliability field(s).`,
+        String(body.method ?? ""),
+        ...strList(body.messages),
+      ].filter((line) => line.length > 0);
     }
     case "unbalanced_lf": {
       const buses = Object.values(rec(body.buses)).map(rec);
@@ -739,24 +854,16 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       return [`DC system: ${batteries.length} battery bank(s), ${chargers.length} charger(s).`, ...batteries.slice(0,4).map(([id,v]) => `${id}: required ${fmt(rec(v).required_ah)} Ah; installed ${fmt(rec(v).installed_ah)} Ah (${rec(v).passed ? "PASS" : "FAIL"}).`), ...chargers.slice(0,4).map(([id,v]) => `${id}: charger ${fmt(rec(v).required_a)} A required / ${fmt(rec(v).rated_a)} A rated.`)];
     }
     case "run_contingency": {
-      const cases = Array.isArray(body.contingencies) ? body.contingencies : [];
-      let worst = "";
-      let worstLoading = -Infinity;
-      let isolated = 0;
-      for (const c of cases) {
-        const item = rec(c);
-        const loading = num(item.max_loading_percent);
-        if (loading != null && loading > worstLoading) {
-          worstLoading = loading;
-          worst = `${loading.toFixed(1)}% (${String(item.element_id ?? "?")})`;
-        }
-        if (Array.isArray(item.isolated_buses)) isolated += item.isolated_buses.length;
-      }
-      return [
-        `${cases.length} outage case(s) evaluated.`,
-        worst ? `Worst post-contingency loading: ${worst}.` : "No loading data returned.",
-        `${isolated} isolated-bus instance(s) across cases.`,
-      ];
+      const { baseLine, worstLine, lowestVoltageLine, failedLine, violationLine, caseCount, isolated } = contingencySummaryLines(body);
+      const lines = [`${caseCount} outage case(s) evaluated.`];
+      if (baseLine) lines.push(baseLine);
+      lines.push(...strList(body.messages));
+      if (failedLine) lines.push(failedLine);
+      if (worstLine) lines.push(worstLine);
+      if (lowestVoltageLine) lines.push(lowestVoltageLine);
+      if (violationLine) lines.push(violationLine);
+      lines.push(`${isolated} isolated-bus instance(s) across cases.`);
+      return lines;
     }
     case "run_time_series": {
       const steps = Array.isArray(body.steps) ? body.steps : [];
@@ -778,18 +885,18 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
     }
     case "dc_load_flow": {
       const flows = Array.isArray(body.branch_flows) ? body.branch_flows : [];
-      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
       return [
-        `DC load flow converged · slack ${String(body.slack_bus ?? "—")} · ${flows.length} branches`,
-        ...notes.slice(0, 3),
+        `DC load flow ${body.converged === false ? "did not converge" : "converged"} · slack ${String(body.slack_bus ?? "—")} · ${flows.length} branches`,
+        ...strList(body.notes),
+        ...strList(body.messages),
       ];
     }
     case "flow_sensitivities": {
       const ptdf = rec(body.ptdf);
-      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
       return [
         `PTDF computed for ${Object.keys(ptdf).length} branches (slack ref ${String(body.slack_bus ?? "—")})`,
-        ...notes.slice(0, 3),
+        ...strList(body.notes),
+        ...strList(body.messages),
       ];
     }
     case "voltage_sensitivities": {
@@ -806,12 +913,12 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         if (entries.length >= 3) break;
       }
       const injBuses = Array.isArray(body.injection_buses) ? body.injection_buses.map(String) : [];
-      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
       return [
         entries.length
           ? `dV/dQ at injection buses: ${entries.slice(0, 3).join(" · ")}${injBuses.length ? ` (injection buses: ${injBuses.join(", ")})` : ""}`
           : "dV/dQ at injection buses: no sensitivities returned.",
-        ...notes.slice(0, 3),
+        ...strList(body.notes),
+        ...strList(body.messages),
       ];
     }
     case "pv_curve": {
@@ -821,6 +928,7 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       return [
         `${points.length} point(s); last converged factor ${last ? fmt(last.factor) : "—"}.`,
         last ? `At nose approach: min V ${fmt(last.min_vm_pu, 3)} p.u., max loading ${fmt(last.max_loading_percent, 1)}%.` : "No converged points.",
+        ...strList(body.messages),
       ];
     }
     case "qv_curve": {
@@ -830,14 +938,16 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       return [
         `QV at ${String(body.bus ?? "target bus")}: ${points.length} point(s).`,
         first && last ? `V ${fmt(first.vm_pu, 3)} → ${fmt(last.vm_pu, 3)} p.u. as capacitive injection rises.` : "No points returned.",
+        ...strList(body.messages),
       ];
     }
     case "run_dynamics": {
-      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
       return [
-        `Transient stability: ${body.stable ? "STABLE" : "UNSTABLE / no machines"}.`,
-        `Max rotor separation ${fmt(body.max_delta_separation_deg, 1)}°.`,
-        ...messages.slice(0, 4),
+        `Transient stability: ${body.stable ? "STABLE" : Array.isArray(body.t) && !body.t.length ? "no result" : "UNSTABLE"}.`,
+        ...(Array.isArray(body.events) ? body.events.map(rec) : []).map((event) =>
+          `Fault at ${String(event.bus)} from ${fmt(event.t_on)} s to ${fmt(event.t_off)} s, impedance ${fmt(event.z)} p.u.`),
+        ...(Array.isArray(body.t) && !body.t.length ? [] : [`Max rotor separation ${fmt(body.max_delta_separation_deg, 1)}°.`]),
+        ...strList(body.messages),
       ];
     }
     case "harmonic_scan": {
@@ -849,6 +959,7 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       return [
         `${entries.length} bus(es) scanned for orders ${Array.isArray(body.orders) ? body.orders.join(", ") : "?"}.`,
         worst ? `Worst THD: ${worst.id} at ${fmt(worst.thd)}%.` : "No harmonic results.",
+        ...strList(body.messages),
       ];
     }
     case "motor_starting":
@@ -865,6 +976,7 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       }, null);
       const is2018 = body.edition === "2018";
       return [
+        ...strList(body.messages),
         is2018
           ? `${rows.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
           : `${rows.length} bus(es) estimated (IEEE 1584-2002 screening model).`,
@@ -957,24 +1069,25 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `OpenDSS unbalanced LF ${body.converged ? "converged" : "did not converge"} · slack ${String(body.slack_bus ?? "—")} · solver ${String(body.solver ?? "opendss")}${iterations != null ? ` · ${iterations} iteration(s)` : ""}.`,
         `Losses ${fmt(body.losses_kw)} kW · ${busEntries.length} bus(es) reported.`,
         ...(phaseRanges.length ? phaseRanges : ["No per-phase bus voltages returned."]),
+        ...strList(body.messages),
       ];
     }
     case "dynamics_andes": {
       const known =
         body.stable != null || body.converged != null || body.max_angle_separation_deg != null;
-      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
+      const messages = strList(body.messages);
       const loss = Array.isArray(body.loss_of_synchronism) ? body.loss_of_synchronism.map(String) : [];
       if (!known) {
         return [
           "ANDES stability completed — see table / JSON below.",
-          ...messages.slice(0, 4),
+          ...messages,
         ];
       }
       return [
         `ANDES stability: ${body.stable ? "STABLE" : "UNSTABLE"} (converged: ${String(body.converged ?? "—")} · TDS: ${String(body.tds_converged ?? "—")} · solver ${String(body.solver ?? "andes")}).`,
         `Max angle separation ${fmt(body.max_angle_separation_deg, 1)}°.`,
         loss.length ? `Loss of synchronism: ${loss.join(", ")}.` : "No loss of synchronism.",
-        ...messages.slice(0, 4),
+        ...messages,
       ];
     }
     case "emt_smib": {
@@ -985,6 +1098,7 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `EMT SMIB: ${body.converged ? "converged" : "did not converge"} · solver ${String(body.solver ?? "emt-dq-flux-rk4")}.`,
         `Initial δ₀ ${fmt(initial.delta0_deg, 1)}°, E′ ${fmt(initial.e_prime_pu, 3)} p.u., Efd ${fmt(initial.efd_pu, 3)} p.u. · max δ ${fmt(deltaMax, 1)}°.`,
         "Balanced terminal fault 0.30–0.45 s (rf 0.02 p.u.); va/ia are instantaneous waveforms — see plots.",
+        ...strList(body.messages),
       ];
     }
     case "ieee519": {
@@ -1007,32 +1121,45 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         const entry = rec(v);
         return `${id}: charge ${fmt(entry.charge_mwh, 1)} MWh · discharge ${fmt(entry.discharge_mwh, 1)} MWh`;
       });
-      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
       return [
         `PyPSA DER dispatch ${body.optimal ? "optimal" : "not optimal"} over ${fmt(body.hours, 0)} h · objective ${fmt(body.objective_currency, 0)}.`,
         `Load ${fmt(body.load_mwh, 1)} MWh · renewable ${fmt(body.renewable_mwh, 1)} MWh · curtailed ${fmt(body.curtailed_mwh, 1)} MWh · peak loading ${fmt(body.peak_line_loading_percent, 1)}%.`,
         ...storageLines,
-        ...notes.slice(0, 3),
+        ...strList(body.messages),
+        ...strList(body.notes),
       ];
     }
     case "hosting_capacity": {
-      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      const motorsOff = num(body.hosting_mw_motors_off);
+      const motorsOffText = motorsOff != null ? `${fmt(motorsOff, 3)} MW with motors out of service; ` : "";
       return [
-        `Hosting capacity at ${String(body.bus_id ?? "target bus")}: ${fmt(body.hosting_mw, 3)} MW additional PV (existing ${fmt(body.existing_pv_mw, 3)} MW · ${fmt(body.hours, 0)} h horizon).`,
+        `Hosting capacity at ${String(body.bus_id ?? "target bus")}: ${fmt(body.hosting_mw, 3)} MW additional PV (${motorsOffText}existing ${fmt(body.existing_pv_mw, 3)} MW · ${fmt(body.hours, 0)} h horizon).`,
         body.binding_element ? `Binding element: ${String(body.binding_element)}.` : "No element at its limit in the final feasible solve.",
-        ...notes.slice(0, 3),
+        ...strList(body.notes),
+        ...strList(body.messages),
       ];
     }
     case "scopf": {
       const dispatch = rec(body.dispatch_mw);
       const dispatchEntries = Object.entries(dispatch).map(([id, mw]) => `${id} ${fmt(mw)} MW`);
       const iterations = Array.isArray(body.iterations) ? body.iterations : [];
-      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
-      return [
-        `SCOPF: ${body.secure ? "SECURE" : "not secure"} after ${iterations.length} corrective iteration(s).`,
-        dispatchEntries.length ? `Dispatch — ${dispatchEntries.join(" · ")}` : "No dispatch returned.",
-        ...messages.slice(0, 3),
-      ];
+      const messages = strList(body.messages);
+      const n11 = rec(body.n_minus_1_1);
+      const n11Notes = strList(n11.notes).filter((note) => !messages.includes(note));
+      const screening = rec(body.screening_after);
+      const lines = [`SCOPF: ${body.secure === true ? "Secure" : "Not secure"} after ${iterations.length} corrective iteration(s).`];
+      if (Object.keys(screening).length > 0) {
+        const { baseLine, worstLine, lowestVoltageLine, failedLine, violationLine } = contingencySummaryLines(screening);
+        if (baseLine) lines.push(baseLine);
+        lines.push(...messages, ...n11Notes);
+        if (failedLine) lines.push(failedLine);
+        if (worstLine) lines.push(worstLine);
+        if (lowestVoltageLine) lines.push(lowestVoltageLine);
+        if (violationLine) lines.push(violationLine);
+      }
+      lines.push(dispatchEntries.length ? `Dispatch — ${dispatchEntries.join(" · ")}` : "No dispatch returned.");
+      if (Object.keys(screening).length === 0) lines.push(...messages, ...n11Notes);
+      return lines;
     }
     case "explain": {
       const explanations = Array.isArray(body.explanations) ? body.explanations.map(rec) : [];
@@ -1074,8 +1201,12 @@ function toRows(value: unknown): Record<string, unknown>[] | null {
 /** Pick the first tabular array in a study payload for display. */
 export function extractTable(payload: unknown): AnalysisTable | null {
   const body = rec(payload);
-  for (const key of ["explanations", "checks", "rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu", "per_order"]) {
-    const rows = toRows(body[key]);
+  const candidates: unknown[] = [
+    ...["explanations", "checks", "rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu", "per_order"].map((key) => body[key]),
+    rec(body.screening_after).contingencies,
+  ];
+  for (const candidate of candidates) {
+    const rows = toRows(candidate);
     if (!rows) continue;
     const columns: string[] = [];
     for (const row of rows.slice(0, 10)) {

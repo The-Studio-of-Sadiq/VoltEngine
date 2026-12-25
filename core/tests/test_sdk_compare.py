@@ -116,7 +116,7 @@ class TestResultsExport:
         lf = load_flow(grid, pack_id="pack-iec-global")
         sc = short_circuit(grid, pack_id="pack-iec-global", standard="IEC")
         rows = results_to_rows({"lf": lf, "sc": sc})
-        assert set(rows) == {"buses_LF", "lines_LF", "transformers_LF", "buses_SC"}
+        assert set(rows) == {"buses_LF", "lines_LF", "transformers_LF", "transformers3w_LF", "buses_SC"}
         assert {r["id"] for r in rows["buses_LF"]} == {b.id for b in grid.buses}
         assert {r["id"] for r in rows["lines_LF"]} == {l.id for l in grid.lines}
         assert {r["id"] for r in rows["buses_SC"]} == {b.id for b in grid.buses}

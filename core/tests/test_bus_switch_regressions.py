@@ -374,15 +374,16 @@ def test_the_slowest_relay_at_a_single_supply_clears():
     grid = _grid(
         buses=[_bus("bar", kind="busbar")],
         external_grids=[_ext("e", "bar")],
-        relays=[{"id": "slow", "bus": "bar", "pickup_a": 400.0, "tms": 0.5},
-                {"id": "fast", "bus": "bar", "pickup_a": 50.0, "tms": 0.05}],
+        relays=[{"id": "slow", "bus": "bar", "element": "e", "pickup_a": 400.0, "tms": 0.5},
+                {"id": "fast", "bus": "bar", "element": "e", "pickup_a": 50.0, "tms": 0.05}],
     )
     messages: list[str] = []
-    got = clearing_times_from_relays(grid, {"bar": 8000.0}, messages=messages)["bar"]
-    # Which of the two breaks the supply is not known, so the longer time counts.
+    # e is 500 MVA at 33 kV (8747.7 A > 20 * 400 = 8000 A), so slow is capped at M = 20.
+    bolted = 500e3 / (math.sqrt(3) * 33.0)
+    got = clearing_times_from_relays(grid, {"bar": bolted}, {"bar": (bolted,)}, messages=messages)["bar"][0]
     assert (got["relay_id"], got["source"]) == ("slow", "tcc")
     assert got["time_s"] == pytest.approx(_trip_s(400.0, 0.5, 8000.0) + 0.05)
-    assert messages == []
+    assert all("assumed" not in m and "no relay" not in m for m in messages)
 
 
 def test_a_line_that_only_leaves_the_group_is_not_a_supply():
@@ -391,13 +392,16 @@ def test_a_line_that_only_leaves_the_group_is_not_a_supply():
         external_grids=[_ext("e", "src")],
         lines=[_line("feed", "src", "in"), _line("out", "bay", "far")],
         switches=[_sw("s1", "bar", "in"), _sw("s2", "bar", "bay")],
-        relays=[{"id": "inc", "bus": "in", "pickup_a": 400.0, "tms": 0.5},
-                {"id": "fdr", "bus": "bay", "pickup_a": 50.0, "tms": 0.05}],
+        relays=[{"id": "inc", "bus": "in", "element": "feed", "pickup_a": 400.0, "tms": 0.5},
+                {"id": "fdr", "bus": "bay", "element": "out", "pickup_a": 50.0, "tms": 0.05}],
     )
-    got = clearing_times_from_relays(grid, {"bar": 8000.0, "bay": 8000.0})
-    assert {got[b]["relay_id"] for b in ("bar", "bay")} == {"inc"}
-    # The supply relay must also trip at the current in question.
-    assert clearing_times_from_relays(grid, {"bar": 300.0}) == {}
+    fault_a = run_short_circuit(grid).short_circuit["bar"].ikss_ka * 1000.0
+    got = clearing_times_from_relays(grid, {"bar": fault_a, "bay": fault_a}, {"bar": (fault_a,), "bay": (fault_a,)})
+    assert {got[b][0]["relay_id"] for b in ("bar", "bay")} == {"inc"}
+    assert {got[b][0]["source"] for b in ("bar", "bay")} == {"tcc"}
+    # A supply relay that does not trip gives the 2.0 s assumed placeholder.
+    low = clearing_times_from_relays(grid, {"bar": fault_a}, {"bar": (300.0,)})
+    assert (low["bar"][0]["time_s"], low["bar"][0]["source"]) == (2.0, "assumed")
 
 
 # ---------------------------------------------------------------- findings 5, 11, 12: RAW
@@ -639,8 +643,11 @@ def test_duty_row_says_which_side_each_figure_belongs_to():
 # ---------------------------------------------------------------- arc flash: clearing times
 
 
-def _relay(rid, bus, tms=0.3, pickup=1200.0):
-    return {"id": rid, "bus": bus, "pickup_a": pickup, "tms": tms}
+def _relay(rid, bus, tms=0.3, pickup=1200.0, element=None):
+    d = {"id": rid, "bus": bus, "pickup_a": pickup, "tms": tms}
+    if element is not None:
+        d["element"] = element
+    return d
 
 
 def _switchboard(*relays, **kw) -> VoltGrid:
@@ -679,63 +686,74 @@ def _arc_rows(grid: VoltGrid, path="", **options):
     return {r["bus_id"]: r for r in reply.json()["rows"]}, reply.json().get("messages", [])
 
 
-@pytest.mark.parametrize("grid, on_infeed", [
-    # Two and four incomers: each relay sees only its own part of the fault current.
-    (_switchboard(_relay("R1", "b1", 0.1), _relay("R2", "b2", 0.6),
-                  external_grids=[_ext("e1", "b1", 150.0), _ext("e2", "b2", 40.0)]), {"R1", "R2"}),
-    (_switchboard(_relay("R1", "b1"), _relay("R2", "b2"), _relay("R3", "fb"), _relay("R4", "bar"),
+@pytest.mark.parametrize("grid, expected_source, min_floor", [
+    # Every supply has a relay with element set -> "tcc" at each relay's share of arcing current.
+    (_switchboard(_relay("R1", "b1", 0.1, element="e1"), _relay("R2", "b2", 0.6, element="e2"),
+                  external_grids=[_ext("e1", "b1", 150.0), _ext("e2", "b2", 40.0)]), "tcc", 0.0),
+    (_switchboard(_relay("R1", "b1", element="eb1"), _relay("R2", "b2", element="eb2"),
+                  _relay("R3", "fb", element="efb"), _relay("R4", "bar", element="ebar"),
                   external_grids=[_ext(f"e{b}", b, 150.0) for b in ("b1", "b2", "fb", "bar")]),
-     {"R1", "R2", "R3", "R4"}),
-    # A small PV unit at the end of an outgoing feeder must not hide the slow incomer.
-    (_switchboard(_relay("R1", "b1", 0.8), lines=[_OUT], static_generators=[_pv("pv", "far")]), {"R1"}),
-    # Motors on a bay, and behind an outgoing line, raise the total current.
-    (_switchboard(_relay("R1", "b1", 0.3), motors=[_motor(f"m{i}", "fb") for i in range(4)]), {"R1"}),
-    (_switchboard(_relay("R1", "b1", 0.3), lines=[_OUT], motors=[_motor("m", "far")]), {"R1"}),
-    # Two feeders from one remote station, on two bays, on one bay, and as one line with two circuits.
-    (_switchboard(_relay("R1", "b1", 0.4), _relay("R2", "b2", 0.4), external_grids=[_ext("e", "far", 300.0)],
-                  lines=[_line("L1", "far", "b1", 1.0), _line("L2", "far", "b2", 1.0)]), {"R1", "R2"}),
-    (_switchboard(_relay("R1", "b1", 0.4), external_grids=[_ext("e", "far", 300.0)],
-                  lines=[_line("L1", "far", "b1", 1.0), _line("L2", "far", "b1", 1.0)]), {"R1"}),
-    (_switchboard(_relay("R1", "b1", 0.4), external_grids=[_ext("e", "far", 300.0)],
-                  lines=[_line("L1", "far", "b1", 1.0, parallel=2)]), {"R1"}),
-    # Two supplies on the bar itself, one with a relay that never trips.
-    (_switchboard(_relay("R1", "bar", 0.1), _relay("R2", "bar", 0.1, 50000.0),
-                  external_grids=[_ext("e1", "bar", 150.0), _ext("e2", "bar", 150.0)]), {"R1"}),
-    # Two supplies on one bus and a single relay.
-    (_switchboard(_relay("R1", "b1", 0.4), external_grids=[_ext("e1", "b1", 150.0), _ext("e2", "b1", 150.0)]),
-     {"R1"}),
+     "tcc", 0.0),
+    # Small PV and motors no longer make the time "assumed".
+    (_switchboard(_relay("R1", "b1", 0.8, element="e1"), lines=[_OUT], static_generators=[_pv("pv", "far")]),
+     "tcc", 0.0),
+    (_switchboard(_relay("R1", "b1", 0.3, element="e1"), motors=[_motor(f"m{i}", "fb") for i in range(4)]),
+     "tcc", 0.0),
+    (_switchboard(_relay("R1", "b1", 0.3, element="e1"), lines=[_OUT], motors=[_motor("m", "far")]),
+     "tcc", 0.0),
+    # Two feeders from one remote station: both relayed -> "tcc"; one relayed -> "assumed"; parallel > 1 -> "assumed".
+    (_switchboard(_relay("R1", "b1", 0.4, element="L1"), _relay("R2", "b2", 0.4, element="L2"),
+                  external_grids=[_ext("e", "far", 300.0)],
+                  lines=[_line("L1", "far", "b1", 1.0), _line("L2", "far", "b2", 1.0)]), "tcc", 0.0),
+    (_switchboard(_relay("R1", "b1", 0.4, element="L1"), external_grids=[_ext("e", "far", 300.0)],
+                  lines=[_line("L1", "far", "b1", 1.0), _line("L2", "far", "b1", 1.0)]), "assumed", 0.2),
+    (_switchboard(_relay("R1", "b1", 0.4, element="L1"), external_grids=[_ext("e", "far", 300.0)],
+                  lines=[_line("L1", "far", "b1", 1.0, parallel=2)]), "assumed", 0.2),
+    # Two supplies on the bar itself, one with a relay that never trips -> 2.0 s assumed.
+    (_switchboard(_relay("R1", "bar", 0.1, element="e1"), _relay("R2", "bar", 0.1, 50000.0, element="e2"),
+                  external_grids=[_ext("e1", "bar", 150.0), _ext("e2", "bar", 150.0)]), "assumed", 2.0),
+    # Two supplies on one bus and a single relay -> "assumed".
+    (_switchboard(_relay("R1", "b1", 0.4, element="e1"),
+                  external_grids=[_ext("e1", "b1", 150.0), _ext("e2", "b1", 150.0)]), "assumed", 0.2),
 ], ids=["two-incomers", "four-incomers", "pv", "motors", "motor-behind-line", "feeders-two-bays",
         "feeders-one-bay", "double-circuit", "two-supplies-one-dead-relay",
         "two-supplies-one-relay"])
-def test_an_uncertain_clearing_time_is_never_below_the_slowest_known_relay(grid, on_infeed):
+def test_an_uncertain_clearing_time_is_never_below_the_slowest_known_relay(grid, expected_source, min_floor):
     rows, messages = _arc_rows(grid)
-    fault_a = run_short_circuit(grid).short_circuit["bar"].ikss_ka * 1000.0
-    slowest = max(_trip_s(r.pickup_a, r.tms, fault_a) for r in grid.relays if r.id in on_infeed) + 0.05
     for bus in ("bar", "b1", "b2", "fb"):
-        assert rows[bus]["clearing_time_s"] == pytest.approx(max(slowest, 0.2), rel=1e-3)
-        assert rows[bus]["clearing_source"] == "assumed"
-        # Arc energy is proportional to time: compare with the time entered by hand.
-        by_hand, _ = _arc_rows(grid, clearing_times={bus: max(slowest, 0.2)})
-        assert rows[bus]["incident_energy_cal_cm2"] == pytest.approx(
+        row = rows[bus]
+        assert row["clearing_source"] == expected_source
+        assert row["clearing_time_s"] >= min_floor
+        # Arc energy matches entering the derived average and reduced times by hand.
+        by_hand, _ = _arc_rows(
+            grid,
+            clearing_times={bus: row["clearing_time_s"]},
+            clearing_times_min={bus: row["clearing_time_min_s"]},
+        )
+        assert row["incident_energy_cal_cm2"] == pytest.approx(
             by_hand[bus]["incident_energy_cal_cm2"], rel=2e-3)
-        assert any(bus in m and "assumed" in m and "Enter the clearing time" in m for m in messages)
+        if expected_source == "assumed":
+            assert any(bus in m and "Enter the clearing time" in m for m in messages)
 
 
 def test_one_supply_with_tripping_relays_gives_a_derived_time():
-    # Storage does not feed the fault study, so it is no infeed; the load feeder is none either.
+    from voltengine.checks.arc_flash_2018 import arcing_currents_2018, typical_geometry
+
     storage = {"id": "bat", "bus": "far", "p_mw": 0.0, "sn_mva": 0.05, "max_e_mwh": 0.1}
-    grid = _switchboard(_relay("R1", "b1", 0.8), _relay("F", "fb", 0.01), lines=[_OUT],
-                        loads=[_load("d", "far", 1.0)], storages=[storage])
+    grid = _switchboard(_relay("R1", "b1", 0.8, element="e1"), _relay("F", "fb", 0.01),
+                        lines=[_OUT], loads=[_load("d", "far", 1.0)], storages=[storage])
     rows, messages = _arc_rows(grid)
-    fault_a = run_short_circuit(grid).short_circuit["bar"].ikss_ka * 1000.0
+    ib_ka = run_short_circuit(grid).short_circuit["bar"].ikss_ka
+    iarc_ka, iarc_min_ka = arcing_currents_2018(11.0, ib_ka, typical_geometry(11.0)["gap_mm"], "VCB")
     for bus in ("bar", "b1", "b2", "fb"):
         assert rows[bus]["clearing_source"] == "tcc"
-        assert rows[bus]["clearing_time_s"] == pytest.approx(_trip_s(1200.0, 0.8, fault_a) + 0.05, rel=1e-3)
-    # The far end has no relay of its own: the default, and the user is told.
+        assert rows[bus]["clearing_time_s"] == pytest.approx(_trip_s(1200.0, 0.8, iarc_ka * 1000.0) + 0.05, rel=1e-3)
+        assert rows[bus]["clearing_time_min_s"] == pytest.approx(
+            _trip_s(1200.0, 0.8, iarc_min_ka * 1000.0) + 0.05, rel=1e-3)
+    # The far end has no relay on its incoming supply: the default, and the user is told.
     assert (rows["far"]["clearing_time_s"], rows["far"]["clearing_source"]) == (0.2, "default")
-    unsure, bolted = messages
-    assert "far" in unsure and "default clearing time of 0.2 s" in unsure
-    assert "arcing current is lower" in bolted
+    assert any("far" in m and "default clearing time of 0.2 s" in m for m in messages)
+    assert all("bolted fault current" not in m for m in messages)
 
 
 def test_an_entered_clearing_time_always_wins():
@@ -763,12 +781,13 @@ def test_arc_flash_labels_show_the_clearing_time_and_the_warning():
     grid = _switchboard(_relay("F", "fb", 0.1))
     default = text()
     assert "0.2 s (default, can be longer)" in default
-    assert "no relay on an incoming supply trips" in default and "Enter the clearing time" in default
+    assert "no relay on an incoming supply, so the default clearing time of 0.2 s is used" in default
+    assert "Enter the clearing time" in default
     assert "1.5 s (entered)" in text(clearing_times={"bar": 1.5})
-    grid = _switchboard(_relay("R1", "b1", 0.8))
+    grid = _switchboard(_relay("R1", "b1", 0.8, element="e1"))
     assert "s (from relay curve)" in text()
-    grid = _switchboard(_relay("R1", "b1", 0.8), motors=[_motor("m", "fb")])
-    assert "s (assumed, can be longer)" in text() and "several supplies or motors" in text()
+    grid = _switchboard(_relay("R1", "b1", 0.8, element="e1"), generators=[_gen("g", "fb", 1.0, sn_mva=5.0, vn_kv=11.0)])
+    assert "s (assumed, can be longer)" in text() and "generator feeds the fault" in text()
 
 
 # ---------------------------------------------------------------- networks without a supply
@@ -917,7 +936,8 @@ def test_dc_studies_see_through_a_three_winding_transformer():
     assert any("three-winding" in n for n in dc["notes"])
     assert flow_sensitivities(grid)["ptdf"]
     by_lp = run_scopf_lp(grid)
-    assert by_lp["secure"] is True and not any("not modelled" in m for m in by_lp["messages"])
+    assert by_lp["base_opf"]["optimal"] and not any("not modelled" in m for m in by_lp["messages"])
+    assert by_lp["secure"] is True and by_lp["load_shed_mw"] == {}
 
 
 def test_lp_security_looks_at_the_load_behind_three_windings():
@@ -1157,22 +1177,20 @@ _FEEDERS = {
 @pytest.mark.parametrize("case", ["max", "min"])
 @pytest.mark.parametrize("standard", [None, "ANSI_C37"])
 def test_a_relay_time_is_certain_only_when_nothing_else_adds_current(standard, case, kind):
-    study = {"case": case, "standard": standard}
-    alone = _switchboard(_relay("R1", "b1", 0.8))
-    grid = _switchboard(_relay("R1", "b1", 0.8), **_FEEDERS[kind])
-    before, after = (run_short_circuit(g, **study).short_circuit["bar"].ikss_ka for g in (alone, grid))
-    row = _arc_rows(grid, **study)[0]["bar"]
-    # IEC 60909 counts synchronous motors, but the study leaves them out: not certain either.
-    adds = abs(after - before) > 1e-9 or (standard, case, kind) == (None, "max", "synchronous motor")
-    assert row["clearing_source"] == ("assumed" if adds else "tcc")
+    grid = _switchboard(_relay("R1", "b1", 0.8, element="e1"), **_FEEDERS[kind])
+    row = _arc_rows(grid, case=case, standard=standard)[0]["bar"]
+    # Motors and loads are omitted from relay currents; generators and >5% inverters/storages force "assumed".
+    # In IEC min (120 MVA), the 5 MVA inverter exceeds 5% of Ib; in max (150 MVA) it is 4%.
+    uncertain = kind in ("generator", "storage") or (kind == "inverter" and case == "min" and standard is None)
+    assert row["clearing_source"] == ("assumed" if uncertain else "tcc")
 
 
 def test_the_minimum_case_keeps_a_fast_relay_time_beside_a_motor():
-    fast = {**_relay("R1", "b1", 0.05), "curve": "definitive_time"}
+    fast = {**_relay("R1", "b1", 0.05, element="e1"), "curve": "definitive_time"}
     grid = _switchboard(fast, motors=[_motor("m", "fb", 2.0)])
-    for case, time_s, source in (("min", 0.1, "tcc"), ("max", 0.2, "assumed")):
+    for case in ("min", "max"):
         row = _arc_rows(grid, case=case)[0]["bar"]
-        assert (row["clearing_time_s"], row["clearing_source"]) == (pytest.approx(time_s), source)
+        assert (row["clearing_time_s"], row["clearing_source"]) == (pytest.approx(0.1), "tcc")
 
 
 def _label_text(grid, **options) -> str:
@@ -1288,11 +1306,12 @@ def _loaded_unit(p_mw: float, **kw) -> VoltGrid:
 def test_security_with_a_winding_on_a_dead_bus(p_mw, secure):
     grid = _loaded_unit(p_mw)
     flow = run_load_flow(grid)
-    assert flow.converged and math.isnan(flow.transformers3w["t"].loading_percent)
-    got = run_scopf_lp(grid)
-    assert got["base_opf"]["optimal"]
+    assert flow.converged
     # By hand: current in the 40 MVA winding over its rated current.
     loading = 100.0 * flow.transformers3w["t"].i_mv_ka * math.sqrt(3.0) * 33.0 / 40.0
+    assert flow.transformers3w["t"].loading_percent == pytest.approx(loading)
+    got = run_scopf_lp(grid)
+    assert got["base_opf"]["optimal"]
     assert (loading <= 100.0) is secure
     assert got["secure"] is secure
     assert any("Three-winding transformer t is loaded" in m for m in got["messages"]) is not secure

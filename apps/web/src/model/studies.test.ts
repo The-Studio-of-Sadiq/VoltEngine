@@ -90,6 +90,17 @@ describe("buildStudyRequest", () => {
     expect(andes.body).toMatchObject({ tf: 10.0, dt: 0.01 });
   });
 
+  it("applies a fault in the classical stability study and names it", () => {
+    const fault = { type: "fault" as const, bus: "bus-mcc", t_on: 1.0, t_off: 1.15, z: 0.05 };
+    const request = buildStudyRequest("run_dynamics", grid, "pack-iec-global", opts);
+    expect(request.body).toEqual({ grid, events: [fault], t_end_s: 5 });
+    const late = { ...fault, t_on: 4, t_off: 4.2 };
+    expect(buildStudyRequest("run_dynamics", grid, "pack-iec-global", { ...opts, dynamicsEvents: [late] }).body).toMatchObject({ events: [late], t_end_s: 7.2 });
+    expect(summarizeAnalysis("run_dynamics", { stable: true, events: [fault] }).join(" ")).toContain("Fault at bus-mcc from 1.00 s to 1.15 s");
+    expect(summarizeAnalysis("run_dynamics", { stable: false, t: [0, 1], max_delta_separation_deg: 400 })[0]).toBe("Transient stability: UNSTABLE.");
+    expect(summarizeAnalysis("run_dynamics", { stable: false, t: [], messages: ["No machines."] })).toEqual(["Transient stability: no result.", "No machines."]);
+  });
+
   it("passes saved dynamics events through to ANDES when provided", () => {
     const events = [
       { type: "fault" as const, bus: "bus-11kv", t_on: 0.5, t_off: 0.65, z: 0.1 },
@@ -116,30 +127,67 @@ describe("buildStudyRequest", () => {
     expect(STUDY_ACTIONS.map((a) => a.id)).toContain("emt_smib");
   });
 
-  it("derives IEEE 519 Isc/IL from short-circuit results and target-bus load", () => {
-    // Factory grid: no SC results yet, so Isc defaults to 25 kA;
-    // bus-mcc has a 0.25 MW load at 0.4 kV, pf 0.9.
-    const derived = buildStudyRequest("ieee519", grid, "pack-iec-global", opts);
-    expect(derived.endpoint).toBe("/studies/ieee519");
-    expect(derived.body.isc_ka).toBe(25);
-    expect(derived.body.il_ka).toBeCloseTo(0.25 / (Math.sqrt(3) * 0.4 * 0.9), 6);
-    expect(derived.body.harmonic_currents_pct).toEqual({ "5": 4.0, "7": 2.5, "11": 1.5 });
+  it("refuses IEEE 519 when short-circuit current at the target bus is not known", () => {
+    expect(() => buildStudyRequest("ieee519", grid, "pack-iec-global", opts)).toThrow(
+      /short circuit/i,
+    );
   });
 
-  it("uses stored short-circuit kA and falls back to total load for IEEE 519 IL", () => {
+  it("sums IEEE 519 loads across closed bus-switch groups", () => {
+    const makeGrid = (closed: boolean) => ({
+      buses: [
+        { id: "bus-a", vn_kv: 11 },
+        { id: "bus-b", vn_kv: 11 },
+      ],
+      loads: [
+        { id: "load-a", bus: "bus-a", p_mw: 2, q_mvar: 0 },
+        { id: "load-b", bus: "bus-b", p_mw: 6, q_mvar: 0 },
+      ],
+      switches: [{ id: "coupler", element_type: "bus", bus: "bus-a", element: "bus-b", closed, kind: "CB" }],
+      results: {
+        short_circuit: {
+          converged: true,
+          fault: "3ph",
+          short_circuit: { "bus-a": { ikss_ka: 15 }, "bus-b": { ikss_ka: 15 } },
+        },
+      },
+    }) as unknown as Grid;
+    const closed = makeGrid(true);
+    const atA = buildStudyRequest("ieee519", closed, "pack-iec-global", { ...opts, targetBusId: "bus-a" });
+    const atB = buildStudyRequest("ieee519", closed, "pack-iec-global", { ...opts, targetBusId: "bus-b" });
+    expect(atA.body.il_ka).toBeCloseTo(8 / (Math.sqrt(3) * 11 * 0.9), 6);
+    expect(atB.body.il_ka).toBeCloseTo(atA.body.il_ka as number, 6);
+
+    const open = makeGrid(false);
+    expect(buildStudyRequest("ieee519", open, "pack-iec-global", { ...opts, targetBusId: "bus-a" }).body.il_ka).toBeCloseTo(
+      2 / (Math.sqrt(3) * 11 * 0.9),
+      6,
+    );
+  });
+
+  it("uses stored short-circuit kA and includes in-service motors in IEEE 519 IL", () => {
     const fakeGrid = {
       buses: [
         { id: "bus-a", vn_kv: 11 },
         { id: "bus-b", vn_kv: 0.4 },
       ],
-      loads: [{ id: "load-a", bus: "bus-a", p_mw: 1.1, q_mvar: 0 }],
+      loads: [
+        { id: "load-a", bus: "bus-a", p_mw: 1.1, q_mvar: 0 },
+        { id: "load-b", bus: "bus-b", p_mw: 0.13, q_mvar: 0 },
+      ],
+      motors: [
+        // 0.224732 MW / 0.95 = 0.23656 MW electrical; 0.13 + 0.23656 = 0.36656 MW -> 0.588 kA at 0.4 kV
+        { id: "m-b", bus: "bus-b", kind: "induction", pn_mech_mw: 0.224732 },
+        { id: "m-zero", bus: "bus-b", kind: "induction", pn_mech_mw: 0.5, loading_percent: 0 },
+        { id: "m-off", bus: "bus-b", kind: "induction", pn_mech_mw: 0.5, in_service: false },
+      ],
       results: {
         short_circuit: {
           study: "short_circuit",
           converged: true,
           solver: "pandapower",
           solver_version: "test",
-          short_circuit: { "bus-a": { ikss_ka: 20 } },
+          short_circuit: { "bus-a": { ikss_ka: 20 }, "bus-b": { ikss_ka: 34.1 } },
         },
       },
     } as unknown as Grid;
@@ -149,12 +197,29 @@ describe("buildStudyRequest", () => {
     expect(atA.body.il_ka).toBeCloseTo(1.1 / (Math.sqrt(3) * 11 * 0.9), 6);
 
     const atB = buildStudyRequest("ieee519", fakeGrid, "pack-iec-global", { ...opts, targetBusId: "bus-b" });
-    expect(atB.body.isc_ka).toBe(25);
-    expect(atB.body.il_ka).toBeCloseTo(1.1 / (Math.sqrt(3) * 0.4 * 0.9), 6);
+    expect(atB.body.isc_ka).toBe(34.1);
+    expect(atB.body.il_ka).toBeCloseTo(0.588, 3);
 
-    const noLoad = { ...fakeGrid, loads: [] } as unknown as Grid;
-    const floored = buildStudyRequest("ieee519", noLoad, "pack-iec-global", { ...opts, targetBusId: "bus-a" });
-    expect(floored.body.il_ka).toBe(0.05);
+    const noScAtB = {
+      ...fakeGrid,
+      results: { short_circuit: { converged: true, short_circuit: { "bus-a": { ikss_ka: 20 } } } },
+    } as unknown as Grid;
+    const earth = { ...fakeGrid, results: { short_circuit: { ...(fakeGrid as never as { results: { short_circuit: object } }).results.short_circuit, fault: "1ph" } } } as never;
+    expect(() => buildStudyRequest("ieee519", earth, "pack-iec-global", { ...opts, targetBusId: "bus-a" })).toThrow("three-phase");
+    expect(() => buildStudyRequest("ieee519", noScAtB, "pack-iec-global", { ...opts, targetBusId: "bus-b" })).toThrow(
+      /short circuit/i,
+    );
+  });
+
+  it("sends clearing_from_tcc and optional max_exposure_s for arc flash", () => {
+    const req = buildStudyRequest("arc_flash", grid, "pack-iec-global", opts);
+    expect(req.endpoint).toBe("/checks/arc-flash");
+    expect(req.body.clearing_from_tcc).toBe(true);
+    expect(req.body.max_exposure_s).toBeUndefined();
+
+    const limited = buildStudyRequest("arc_flash", grid, "pack-iec-global", { ...opts, maxExposureS: 2.0 });
+    expect(limited.body.clearing_from_tcc).toBe(true);
+    expect(limited.body.max_exposure_s).toBe(2.0);
   });
 });
 
@@ -360,12 +425,16 @@ describe("summarizeAnalysis / extractTable", () => {
     const hostLines = summarizeAnalysis("hosting_capacity", {
       bus_id: "bus-b",
       hosting_mw: 1.545,
+      hosting_mw_motors_off: 0.42,
       existing_pv_mw: 0.12,
       hours: 168,
       binding_element: null,
+      notes: ["n1", "n2", "n3", "Motors note at index 4"],
     });
     expect(hostLines[0]).toContain("1.545 MW additional PV");
+    expect(hostLines[0]).toContain("0.420 MW with motors out of service");
     expect(hostLines[0]).toContain("bus-b");
+    expect(hostLines.join("\n")).toContain("Motors note at index 4");
 
     const dashLines = summarizeAnalysis("dashboard", {
       overall: "warning",
@@ -660,6 +729,31 @@ describe("dynamicsSeries / plotSeries", () => {
 });
 
 describe("contingency summary", () => {
+  it("does not show filler loading or voltage for failed outages", () => {
+    const allFailed = summarizeAnalysis("run_contingency", {
+      base: { converged: true, max_loading_percent: 32.7, min_vm_pu: 0.826 },
+      contingencies: [
+        { element_id: "L1", converged: false, max_loading_percent: 0, min_vm_pu: 0 },
+        { element_id: "L2", converged: false, max_loading_percent: 0, min_vm_pu: 0 },
+      ],
+      messages: [],
+    });
+    expect(allFailed).toContain("2 of 2 outages have no load flow result.");
+    expect(allFailed.join("\n")).not.toContain("0.0%");
+    expect(allFailed.join("\n")).not.toContain("Lowest voltage");
+
+    const partial = summarizeAnalysis("run_contingency", {
+      contingencies: [
+        { element_id: "L1", converged: false, max_loading_percent: 0, min_vm_pu: 0 },
+        { element_id: "L2", converged: true, max_loading_percent: 42.6, max_loading_element: "L2", min_vm_pu: 0.780, violation_count: 1 },
+      ],
+      messages: [],
+    });
+    expect(partial).toContain("1 of 2 outages have no load flow result.");
+    expect(partial).toContain("Lowest voltage after an outage: 0.780 pu (outage of L2).");
+    expect(partial).toContain("1 outage(s) break a voltage or loading limit.");
+  });
+
   it("names the worst outage, not the first one", () => {
     const summary = summarizeAnalysis("run_contingency", {
       contingencies: [
@@ -670,5 +764,65 @@ describe("contingency summary", () => {
     });
     expect(summary[1]).toBe("Worst post-contingency loading: 70.2% (pv-1).");
     expect(summary[2]).toContain("3 isolated-bus");
+  });
+
+  it("shows base case, worst element with outage, all messages, and table columns for N-1 and SCOPF", () => {
+    const n1Payload = {
+      base: { converged: true, max_loading_percent: 62.7, max_loading_element: "t1", min_vm_pu: 0.985 },
+      contingencies: [
+        { element_id: "t1", kind: "transformer3w", converged: true, isolated_buses: [], max_loading_percent: 126.5, max_loading_element: "t2", min_vm_pu: 0.94, max_vm_pu: 1.0 },
+      ],
+      cases_left_out: 2,
+      messages: ["2 outage(s) were not studied because of the limit on cases."],
+    };
+    const n1 = summarizeAnalysis("run_contingency", n1Payload);
+    expect(n1).toContain("Base case: 62.7 % on t1, min V 0.985 pu.");
+    expect(n1).toContain("Worst loading after an outage: 126.5 % on t2 (outage of t1).");
+    expect(n1).toContain("2 outage(s) were not studied because of the limit on cases.");
+    expect(extractTable(n1Payload)?.columns).toContain("max_loading_element");
+
+    const scopfInsecure = summarizeAnalysis("scopf", {
+      secure: false,
+      iterations: [],
+      dispatch_mw: { g1: 20 },
+      screening_after: n1Payload,
+      messages: ["m1", "m2", "m3", "Reason 4: t2 overloaded"],
+      n_minus_1_1: { notes: ["10 pair(s) were not studied because of the limit on pairs."] },
+    });
+    expect(scopfInsecure[0]).toContain("Not secure");
+    expect(scopfInsecure[0]).not.toContain("Secure");
+    expect(scopfInsecure).toContain("Base case: 62.7 % on t1, min V 0.985 pu.");
+    expect(scopfInsecure).toContain("Worst loading after an outage: 126.5 % on t2 (outage of t1).");
+    expect(scopfInsecure).toContain("Reason 4: t2 overloaded");
+    expect(scopfInsecure).toContain("10 pair(s) were not studied because of the limit on pairs.");
+    expect(extractTable({ screening_after: n1Payload })?.columns).toContain("max_loading_element");
+
+    const scopfSecure = summarizeAnalysis("scopf", { secure: true, iterations: [{}], dispatch_mw: {}, messages: [] });
+    expect(scopfSecure[0]).toContain("Secure");
+  });
+
+  it("puts arc-flash server messages first and surfaces messages for reliability, stability, DC LF and harmonics", () => {
+    const arc = summarizeAnalysis("arc_flash", {
+      edition: "2018",
+      rows: [{ bus_id: "b1", incident_energy_cal_cm2: 12.3, ppe_category: "3", arc_flash_boundary_mm: 900 }],
+      messages: ["b1: relay R1 does not say which circuit it is on."],
+    });
+    expect(arc[0]).toBe("b1: relay R1 does not say which circuit it is on.");
+    expect(arc[1]).toContain("1 bus(es) estimated");
+
+    expect(summarizeAnalysis("reliability", { saifi: 0.1, saidi: 0.5, ens_mwh: 1.0, messages: ["Motors count in ENS."] })).toContain("Motors count in ENS.");
+    expect(summarizeAnalysis("run_dynamics", { stable: true, max_delta_separation_deg: 5, messages: ["m1", "m2", "m3", "m4", "m5"] })).toContain("m5");
+    const dcFail = summarizeAnalysis("dc_load_flow", { converged: false, branch_flows: [], notes: ["No supply reaches any busbar."] });
+    expect(dcFail[0]).toContain("did not converge");
+    expect(dcFail).toContain("No supply reaches any busbar.");
+    expect(summarizeAnalysis("harmonic_scan", { orders: [5], buses: { b1: { thd_voltage_percent: 1.2 } }, messages: ["Motors are not modelled at harmonic frequencies: m1."] })).toContain(
+      "Motors are not modelled at harmonic frequencies: m1.",
+    );
+    const missingMotor = summarizeAnalysis("arc_flash", {
+      rows: [],
+      messages: ["Short-circuit calculation needs data that is not specified: synchronous motor m: xdss_pu, cos_phi."],
+    });
+    expect(missingMotor.join("\n")).toContain("subtransient reactance X''d");
+    expect(missingMotor.join("\n")).toContain("rated power factor");
   });
 });

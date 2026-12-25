@@ -21,7 +21,7 @@ from voltengine.packs.loader import list_packs as _list_packs, load_pack, DEFAUL
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report
 from voltengine.checks.model_check import check_model
-from voltengine.checks.arc_flash import NO_FAULT_CURRENT, arc_flash_at_buses, has_fault_current
+from voltengine.checks.arc_flash_study import arc_flash_study
 from voltengine.checks.harmonics import harmonic_scan
 from voltengine.checks.motor_start import motor_starting_at_bus
 from voltengine.reporting.duty import breaker_duty_table
@@ -232,6 +232,9 @@ TOOLS = [
                 "enclosure_mm": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
                 "clearing_times": {"type": "object"},
                 "clearing_times_min": {"type": "object"},
+                "clearing_from_tcc": {"type": "boolean", "default": False},
+                "tcc_breaker_time_s": {"type": "number", "default": 0.05},
+                "max_exposure_s": {"type": "number"},
             },
             "required": ["grid"],
         },
@@ -511,50 +514,7 @@ def handle_motor_starting(args: dict[str, Any]) -> dict[str, Any]:
 
 def handle_arc_flash(args: dict[str, Any]) -> dict[str, Any]:
     grid = VoltGrid.model_validate(args["grid"])
-    sc = _run_sc_for_check(grid, {**args, "fault": "3ph"})
-    if str(args.get("edition", "2002")).lower() == "2018":
-        from voltengine.checks.arc_flash_2018 import arc_flash_2018, typical_geometry
-
-        config = str(args.get("electrode_configuration", "VCB")).upper()
-        enclosure = args.get("enclosure_mm")
-        clearing = args.get("clearing_times") or {}
-        clearing_min = args.get("clearing_times_min") or {}
-        buses = {bus.id: bus for bus in grid.buses}
-        rows = []
-        for bus_id, sc_row in sorted((sc.short_circuit or {}).items()):
-            bus = buses.get(bus_id)
-            voc_kv = float(getattr(bus, "vn_kv", 0.0) or 0.0)
-            if voc_kv <= 0 or not has_fault_current(sc_row):
-                rows.append({"bus_id": bus_id, "edition": "2018", "error": NO_FAULT_CURRENT})
-                continue
-            typical = typical_geometry(voc_kv)
-            result = arc_flash_2018(
-                voc_kv=voc_kv,
-                bolted_fault_ka=float(sc_row.ikss_ka),
-                gap_mm=float(args.get("gap_mm") or typical["gap_mm"]),
-                working_distance_mm=float(args.get("working_distance_mm") or typical["working_distance_mm"]),
-                electrode_configuration=config,
-                enclosure_mm=tuple(float(v) for v in enclosure) if enclosure else typical["enclosure_mm"],
-                clearing_time_s=float(clearing.get(bus_id, args.get("default_time_s", 0.2))),
-                clearing_time_min_s=float(clearing_min[bus_id]) if bus_id in clearing_min else None,
-            )
-            source = "entered" if bus_id in clearing else "default"
-            row_out = {
-                "bus_id": bus_id,
-                **result,
-                "clearing_time_s": float(clearing.get(bus_id, args.get("default_time_s", 0.2))),
-                "clearing_source": source,
-            }
-            if "clearing_time_min_s" in result:
-                row_out["clearing_source_min"] = "entered" if bus_id in clearing_min else source
-            rows.append(row_out)
-        return {"rows": rows, "edition": "2018", "solver": sc.solver}
-    rows = arc_flash_at_buses(
-        grid, sc,
-        clearing_times=args.get("clearing_times"),
-        default_time_s=float(args.get("default_time_s", 0.2)),
-    )
-    return {"rows": rows, "edition": "2002", "solver": sc.solver}
+    return arc_flash_study(grid, args)
 
 
 def handle_breaker_duty(args: dict[str, Any]) -> dict[str, Any]:

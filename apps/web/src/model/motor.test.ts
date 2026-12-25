@@ -35,7 +35,7 @@ describe("motor checks", () => {
   it("warns when a synchronous motor has no xdss", () => {
     const { warnings } = checkMotor(makeMotor({ kind: "synchronous", xdss_pu: null }), buses);
     expect(warnings).toContain(
-      "Synchronous motor has no xdss_pu: it is left out of the ANSI short-circuit networks.",
+      "Synchronous motor has no X''d: the IEC maximum fault study will not run, and the ANSI study leaves the motor out.",
     );
   });
 

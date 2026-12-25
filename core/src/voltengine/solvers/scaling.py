@@ -27,10 +27,10 @@ def scale_grid(
 
     Args:
         grid: The base grid to scale.
-        load_factor: Multiplier for load p_mw and q_mvar (must be >= 0).
+        load_factor: Multiplier for load p_mw and q_mvar (total and per phase), and motor loading_percent (must be >= 0).
         generation_factor: Multiplier for generator/static_generator p_mw (must be >= 0 if provided).
         bus_ids: If provided, only scale elements connected to these buses.
-        element_ids: If provided, only scale these specific element IDs (loads or generators).
+        element_ids: If provided, only scale these specific element IDs (loads, motors or generators).
 
     Returns:
         A new VoltGrid with scaled values.
@@ -66,8 +66,17 @@ def scale_grid(
                 continue
             if element_set is not None and load.id not in element_set:
                 continue
-            load.p_mw = max(0.0, load.p_mw * load_factor)
-            load.q_mvar = load.q_mvar * load_factor
+            # The phase values too: the load flow reads them, and they must add up to the total.
+            for name in ("p_mw", "q_mvar", "p_a_mw", "p_b_mw", "p_c_mw", "q_a_mvar", "q_b_mvar", "q_c_mvar"):
+                if getattr(load, name) is not None:
+                    setattr(load, name, getattr(load, name) * load_factor)
+
+        for motor in new_grid.motors:
+            if bus_set is not None and motor.bus not in bus_set:
+                continue
+            if element_set is not None and motor.id not in element_set:
+                continue
+            motor.loading_percent = max(0.0, motor.loading_percent * load_factor)
 
     if generation_factor is not None and generation_factor != 1.0:
         for gen in new_grid.generators:

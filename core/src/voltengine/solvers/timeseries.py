@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from voltengine.cgm.models import VoltGrid, StudyResults
 from voltengine.solvers.studies import run_load_flow
 from voltengine.solvers.scaling import scale_grid
@@ -64,11 +66,8 @@ def _summarize_results(results: StudyResults) -> dict:
         if bus_result.vm_pu > max_vm:
             max_vm = bus_result.vm_pu
 
-    for branch_result in results.lines.values():
-        if branch_result.loading_percent > max_loading:
-            max_loading = branch_result.loading_percent
-    for branch_result in results.transformers.values():
-        if branch_result.loading_percent > max_loading:
+    for branch_result in (*results.lines.values(), *results.transformers.values(), *results.transformers3w.values()):
+        if math.isfinite(branch_result.loading_percent) and branch_result.loading_percent > max_loading:
             max_loading = branch_result.loading_percent
 
     if min_vm == float("inf"):
@@ -77,10 +76,9 @@ def _summarize_results(results: StudyResults) -> dict:
         max_vm = 0.0
 
     element_loading = {}
-    for element_id, result in results.lines.items():
-        element_loading[element_id] = result.loading_percent
-    for element_id, result in results.transformers.items():
-        element_loading[element_id] = result.loading_percent
+    for element_id, result in (*results.lines.items(), *results.transformers.items(), *results.transformers3w.items()):
+        if math.isfinite(result.loading_percent):
+            element_loading[element_id] = result.loading_percent
 
     return {
         "converged": converged,

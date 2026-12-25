@@ -16,6 +16,7 @@ STUDY_SHEETS: tuple[str, ...] = (
     "buses_LF",
     "lines_LF",
     "transformers_LF",
+    "transformers3w_LF",
     "buses_SC",
 )
 
@@ -69,11 +70,32 @@ def _sc_bus_rows(results: StudyResults) -> list[dict[str, Any]]:
     ]
 
 
+def _trafo3w_rows(t3_results: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": el_id,
+            "loading_percent": _finite_or_none(res.loading_percent),
+            "i_hv_ka": _finite_or_none(res.i_hv_ka),
+            "i_mv_ka": _finite_or_none(res.i_mv_ka),
+            "i_lv_ka": _finite_or_none(res.i_lv_ka),
+            "p_hv_mw": res.p_hv_mw,
+            "q_hv_mvar": res.q_hv_mvar,
+            "p_mv_mw": res.p_mv_mw,
+            "q_mv_mvar": res.q_mv_mvar,
+            "p_lv_mw": res.p_lv_mw,
+            "q_lv_mvar": res.q_lv_mvar,
+            "pl_mw": res.pl_mw,
+            "ql_mvar": res.ql_mvar,
+        }
+        for el_id, res in t3_results.items()
+    ]
+
+
 def results_to_rows(results_list: dict[str, StudyResults]) -> dict[str, list[dict]]:
     """Convert study results into plain-dict rows keyed by sheet name.
 
-    Load-flow results contribute ``buses_LF``, ``lines_LF``, ``transformers_LF``;
-    short-circuit results contribute ``buses_SC``.
+    Load-flow results contribute ``buses_LF``, ``lines_LF``, ``transformers_LF``,
+    and ``transformers3w_LF``; short-circuit results contribute ``buses_SC``.
     """
     rows: dict[str, list[dict]] = {name: [] for name in STUDY_SHEETS}
     for results in results_list.values():
@@ -81,6 +103,7 @@ def results_to_rows(results_list: dict[str, StudyResults]) -> dict[str, list[dic
             rows["buses_LF"] = _bus_rows(results)
             rows["lines_LF"] = _branch_rows(results.lines)
             rows["transformers_LF"] = _branch_rows(results.transformers)
+            rows["transformers3w_LF"] = _trafo3w_rows(results.transformers3w)
         elif results.study == "short_circuit":
             rows["buses_SC"] = _sc_bus_rows(results)
     return rows
@@ -159,6 +182,7 @@ def export_results_xlsx(
             "pack_id",
             "pack_version",
             "violations",
+            "messages",
         ]
     )
     for study_name, results in results_by_study.items():
@@ -171,6 +195,7 @@ def export_results_xlsx(
                 results.pack_id,
                 results.pack_version,
                 len(results.violations),
+                "; ".join(results.messages) if results.messages else None,
             ]
         )
     _autosize(ws)

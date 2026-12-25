@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from voltengine.solvers.bus_fusion import expand_bus_results, fuse_buses
+from voltengine.solvers.bus_fusion import expand_bus_results, fuse_buses, name_some
 
 if TYPE_CHECKING:
     from voltengine.cgm.models import VoltGrid
@@ -167,7 +167,15 @@ def _build_ybus_harmonic(
         if not line.in_service or ("line", line.id) in opened or line.c_nf_per_km == 0:
             continue
         vn_from = vn.get(line.from_bus, 1.0)
-        b_1 = (line.c_nf_per_km * 1e-9 * 2 * math.pi * 50.0 * line.length_km) / max(line.parallel, 1)
+        b_1 = (
+            line.c_nf_per_km
+            * 1e-9
+            * 2
+            * math.pi
+            * float(grid.frequency_hz or 50.0)
+            * line.length_km
+            * max(line.parallel, 1)
+        )
         b_h = b_1 * h
         y_shunt = 1j * b_h * (vn_from * vn_from) / _BASE_MVA
         if line.from_bus in index:
@@ -335,6 +343,13 @@ def harmonic_scan(
         "phases aligned worst-case, nominal prefault voltage, shunt capacitors "
         "scaled by h (grid shunt elements skipped). Conservative THD estimate."
     )
+    in_service_motors = [m for m in grid.motors if m.in_service]
+    if in_service_motors:
+        messages.append(
+            f"Motors are not modelled at harmonic frequencies: "
+            f"{name_some(grid, (m.id for m in in_service_motors))}. "
+            "They can shift a resonance, so the result is not always on the safe side."
+        )
 
     return {
         "orders": orders,
@@ -595,6 +610,13 @@ def harmonic_frequency_scan(
         "elements skipped). THD by quadrature sum of |V_h|. Resonance peaks are "
         "local maxima of |Z_dp| across swept orders only."
     )
+    in_service_motors = [m for m in grid.motors if m.in_service]
+    if in_service_motors:
+        messages.append(
+            f"Motors are not modelled at harmonic frequencies: "
+            f"{name_some(grid, (m.id for m in in_service_motors))}. "
+            "They can shift a resonance, so the result is not always on the safe side."
+        )
 
     return {
         "orders": orders,

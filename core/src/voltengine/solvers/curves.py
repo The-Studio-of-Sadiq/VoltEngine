@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from voltengine.cgm.models import VoltGrid
@@ -53,7 +54,16 @@ def pv_curve(
             "converged": result.converged,
             "min_vm_pu": min((b.vm_pu for b in result.buses.values()), default=1.0),
             "max_loading_percent": max(
-                (br.loading_percent for br in (*result.lines.values(), *result.transformers.values())), default=0.0
+                (
+                    br.loading_percent
+                    for br in (
+                        *result.lines.values(),
+                        *result.transformers.values(),
+                        *result.transformers3w.values(),
+                    )
+                    if math.isfinite(br.loading_percent)
+                ),
+                default=0.0,
             ),
         }
         points.append(point)

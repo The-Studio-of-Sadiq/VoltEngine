@@ -28,3 +28,15 @@ export function modelKey(grid: Grid): string {
   cache.set(grid, key);
   return key;
 }
+
+export function arcFlashKey(grid: Grid): string {
+  const relays = (grid.relays ?? []).map((relay) => ({
+    id: relay.id,
+    bus: relay.bus,
+    element: relay.element ?? null,
+    curve: relay.curve ?? null,
+    pickup_a: relay.pickup_a ?? null,
+    tms: relay.tms ?? null,
+  }));
+  return `${modelKey(grid)}|${JSON.stringify(relays)}`;
+}

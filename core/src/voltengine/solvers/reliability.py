@@ -33,6 +33,7 @@ from itertools import combinations
 from typing import Any
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.solvers.motor_loads import motors_as_loads
 
 DEFAULTS = {"line": (0.1, 5.0), "transformer": (0.01, 50.0), "transformer3w": (0.01, 50.0)}
 DEFAULT_SWITCHING_H = 1.0
@@ -142,8 +143,15 @@ class _Net:
 
 def run_reliability(grid: VoltGrid) -> dict[str, Any]:
     net = _Net(grid)
-    loads = [ld for ld in grid.loads if ld.in_service]
+    real_load_ids = {ld.id for ld in grid.loads if ld.in_service}
+    has_motors = any(m.in_service for m in grid.motors)
+    loads = [ld for ld in motors_as_loads(grid).loads if ld.in_service]
     messages: list[str] = []
+    if has_motors:
+        messages.append(
+            "Motors count in the energy not supplied, but not as customers (SAIFI, SAIDI). "
+            "Energy not supplied assumes each motor runs at its entered loading all year."
+        )
     elements = {e.id: e for seq in (grid.lines, grid.transformers, grid.transformers3w) for e in seq if e.in_service}
 
     data: dict[str, tuple[float, float, float]] = {}
@@ -216,8 +224,13 @@ def run_reliability(grid: VoltGrid) -> dict[str, Any]:
 
     customers = {ld.id: (ld.customers or 0) for ld in loads}
     if loads and not any(customers.values()):
-        customers = {ld.id: 1 for ld in loads}
-        messages.append("no customer counts given: each load counted as one customer")
+        if real_load_ids:
+            customers = {ld.id: (1 if ld.id in real_load_ids else 0) for ld in loads}
+            messages.append("no customer counts given: each load counted as one customer")
+        elif has_motors:
+            messages.append(
+                "SAIFI and SAIDI are not available: the network has motors but no loads with customers."
+            )
     total_customers = sum(customers.values())
     lp: dict[str, dict[str, float]] = {}
     saifi_n = saidi_n = ens = 0.0
@@ -225,7 +238,7 @@ def run_reliability(grid: VoltGrid) -> dict[str, Any]:
         fs = [m for m in modes if m["load_point"] == ld.id]
         lam = sum(m["lambda_per_year"] for m in fs)
         u = sum(m["lambda_per_year"] * m["interruption_h"] for m in fs)
-        p = max(ld.p_mw, 0.0)
+        p = max(ld.p_mw * ld.scaling, 0.0)
         lp[ld.id] = {"lambda_per_year": lam, "r_h": u / lam if lam else 0.0, "u_h_per_year": u, "ens_mwh_per_year": u * p}
         saifi_n += lam * customers[ld.id]
         saidi_n += u * customers[ld.id]

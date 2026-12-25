@@ -12,7 +12,7 @@ data (``Generator.xd_pu`` set, or ``detailed=True``) use ANDES ``GENROU``
 exciter and a steam ``TGOV1`` governor instead of classical ``GENCLS``.
 Mapping: xd/x'd/x''d/T'd0/T''d0 from ``xd_pu``/``xdp_pu``/``xdss_pu``/
 ``t_dp0_s``/``t_dpp0_s``; q-axis defaults xq = 0.9 xd, xq1 = 1.5 x'd,
-xq2 = x''d, Tq10 = T'd0/20, Tq20 = 0.05 s; leakage xl = min(0.15, x''d);
+xq2 = x''d, Tq10 = T'd0/20, Tq20 = 0.05 s; leakage xl = min(0.15, 0.8 x''d);
 ra = 0; no saturation (kp = kw = S10 = 0, S12 = 1). EXST1/TGOV1 defaults are
 the ANDES Kundur two-area case values. All overridable per generator via
 ``machine_params[gid]`` keys ``xd/xq/xd1/xd2/xq1/xq2/xl/ra/Td10/Td20/Tq10/Tq20``
@@ -41,9 +41,11 @@ andes 2.0.0 in the repo venv):
   system-base pu, ``v0`` = ``vm_pu``; ``q0`` from ``cos_phi`` when set,
   else 0) linked by a classical ``GENCLS``. GENCLS ``M = 2*H`` with
   ``H`` default 5.0 s, ``D`` default 1.0 (both on the machine base; ANDES
-  scales power-like parameters to the system base), ``xd1`` from
-  ``xdss_pu`` when set else 0.25 pu (machine base). Per-generator
-  ``H``/``D``/``xd1`` overrides via ``machine_params``.
+  scales power-like parameters to the system base), ``xd1`` from ``xdp_pu``,
+  else ``xdss_pu``, else 0.25 pu (machine base). Per-generator
+  ``H``/``D``/``xd1`` overrides via ``machine_params``. Messages name the
+  machines that got a default. A machine that only a three-winding
+  transformer connects to the slack bus is refused.
 - External grid -> ANDES ``Slack`` (``v0``/``a0`` from ``vm_pu``/``va_degree``).
   If no in-service external grid exists, the first generator's bus becomes
   the Slack (its ``p``/``q`` setpoints from schedule) and that machine's
@@ -53,7 +55,9 @@ andes 2.0.0 in the repo venv):
   linked GENCLS, while linking GENCLS to the Slack device works.
   Additional external grids become static ``PV`` voltage supports.
 - Loads -> ANDES ``PQ`` (``p0``/``q0`` in system-base pu, ``scaling``
-  applied). Static generators -> ``PQ`` with negative load (constant-power
+  applied). Motors -> ANDES ``PQ`` via ``motors_as_loads`` (no motor
+  dynamics; synchronous motors are not simulated as swinging machines).
+  Static generators -> ``PQ`` with negative load (constant-power
   injection, no inverter dynamics). Storage -> ``PQ`` (charging = load).
   VoltGrid ``Shunt`` -> ANDES ``Shunt`` (``g`` = p_pu, ``b`` = -q_pu).
   Open (``closed=False``) line/transformer switches take the element out
@@ -85,9 +89,10 @@ Returns a plain dict (same spirit as ``solvers/dynamics.py``):
 ``gen_speed_pu`` is the ANDES GENCLS/GENROU ``omega`` state (absolute pu of
 rated frequency, ~1.0 at synchronism). ``machine_models`` records the ANDES
 machine model used per generator (``GENCLS`` or ``GENROU``); series are
-downsampled to at most 2000 points. ``max_angle_separation_deg`` is, for >= 2 machines, the maximum over
-time of (max delta - min delta); for a single machine, the maximum absolute
-deviation of delta from its initial value. ``stable`` is
+downsampled to at most 2000 points. ``max_angle_separation_deg`` is the maximum over
+time of (max delta - min delta), with the angle of the external grid included when
+there is one; for a single machine without a grid, the maximum absolute deviation of
+delta from its initial value. ``stable`` is
 ``tds completed and separation < 180 deg``.
 """
 
@@ -98,12 +103,16 @@ import math
 import numpy as np
 
 from voltengine.cgm.models import VoltGrid
-from voltengine.solvers.bus_fusion import live_network, supply_buses
+from voltengine.solvers.bus_fusion import live_network, name_some, reachable_buses, supply_buses
+from voltengine.solvers.dynamics import FAULT_AT_GRID, cut_off_message, overrated_message
+from voltengine.solvers.motor_loads import motor_impedance_note, motors_as_loads
 
 _DEFAULT_H = 5.0
 _DEFAULT_D = 1.0
 _DEFAULT_XD1 = 0.25
 _MAX_POINTS = 2000
+_MIN_Z_FAULT = 1e-3
+_X_GRID_BUS = 1e-4  # pu, between the external grid and a machine on its bus
 
 # IEEE EXST1 exciter defaults (ANDES Kundur two-area case values).
 _EXST1_DEFAULTS = {
@@ -197,9 +206,10 @@ def run_andes(
     machine_params = machine_params or {}
     # ANDES reports 1.0 pu at a bus nothing reaches, so only the part around the
     # slack bus chosen below goes into the system.
-    part = live_network(grid, _slack_bus)
+    orig_grid = grid
+    part = live_network(motors_as_loads(orig_grid), _slack_bus)
     grid = part.grid
-    messages: list[str] = list(part.messages)
+    messages: list[str] = list(part.messages) + motor_impedance_note(orig_grid, part.live)
     freq = float(grid.frequency_hz)
 
     buses = [b for b in grid.buses if b.in_service]
@@ -228,11 +238,6 @@ def run_andes(
         slack_a0 = math.radians(float(ext_grid.va_degree))
         slack_p0_pu = 0.0
         slack_q0_pu = 0.0
-        on_slack = next((g for g in gens if g.bus == slack_bus_id), None)
-        if on_slack is not None:
-            slack_linked_gen_id = on_slack.id
-            slack_p0_pu = float(on_slack.p_mw) / base_mva
-            slack_q0_pu = _gen_q_mvar(on_slack.p_mw, on_slack.cos_phi) / base_mva
     else:
         first = next((g for g in gens if g.slack), gens[0])
         if not first.slack:
@@ -291,15 +296,48 @@ def run_andes(
             vmin=0.5,
         )
 
+    modelled = grid.model_copy(update={"transformers3w": []})
+    at_slack = reachable_buses(modelled, [slack_bus_id])
+    cut_off = [g.id for g in gens if g.bus not in at_slack]
+    if cut_off:
+        return _empty_result([*messages, cut_off_message(orig_grid, cut_off)])
+
+    assumed: dict[str, list[str]] = {}
+
+    def assume(text: str, gen_id: str) -> None:
+        assumed.setdefault(text, []).append(gen_id)
+
     gencls_idx_by_gen: dict[str, str] = {}
     machine_model_by_gen: dict[str, str] = {}
     for g in gens:
         bus = bus_by_id[g.bus]
-        mp = machine_params.get(g.id, {}) or {}
+        mp = {k: v for k, v in (machine_params.get(g.id) or {}).items() if v is not None}
         h_s = float(mp.get("H", g.h_s if g.h_s is not None else _DEFAULT_H))
+        if "H" not in mp and g.h_s is None:
+            assume(f"No inertia constant was entered, so {_DEFAULT_H:g} s was used", g.id)
         d_coeff = float(mp.get("D", g.d_pu if g.d_pu is not None else _DEFAULT_D))
-        xd_default = float(g.xdss_pu) if g.xdss_pu is not None else _DEFAULT_XD1
-        xd1 = float(mp.get("xd1", mp.get("xd_pu", xd_default)))
+        if "D" not in mp and g.d_pu is None:
+            assume(
+                f"No damping was entered, so {_DEFAULT_D:g} per unit power per unit speed "
+                "on the machine rating was used",
+                g.id,
+            )
+        gen_bus, v_set = bus_idx[g.bus], float(g.vm_pu)
+        p_pu, q_pu = float(g.p_mw) / base_mva, _gen_q_mvar(g.p_mw, g.cos_phi) / base_mva
+        if ext_grid is not None and g.bus == slack_bus_id:
+            # On the grid's own bus ANDES would put the machine in place of the grid. A bus of its
+            # own behind a negligible reactance keeps both; its voltage gives the entered Mvar.
+            gen_bus = len(buses) + 1 + len(gencls_idx_by_gen)
+            v_set = abs(slack_v0 + 1j * _X_GRID_BUS * complex(p_pu, -q_pu) / slack_v0)
+            ss.add(
+                "Bus", idx=gen_bus, name=f"{g.id}__bus", Vn=float(bus.vn_kv),
+                v0=v_set, a0=slack_a0, vmax=1.5, vmin=0.5,
+            )
+            ss.add(
+                "Line", idx=f"{g.id}__link", bus1=gen_bus, bus2=bus_idx[g.bus], Sn=float(base_mva),
+                Vn1=float(bus.vn_kv), Vn2=float(bus.vn_kv), fn=freq, r=0.0, x=_X_GRID_BUS, b=0.0,
+                g=0.0, trans=0, tap=1.0,
+            )
         if g.id == slack_linked_gen_id:
             gen_ref = "Slack_1"
         else:
@@ -307,28 +345,62 @@ def run_andes(
             ss.add(
                 "PV",
                 idx=gen_ref,
-                bus=bus_idx[g.bus],
+                bus=gen_bus,
                 Sn=float(g.sn_mva),
                 Vn=float(bus.vn_kv),
-                p0=float(g.p_mw) / base_mva,
-                q0=_gen_q_mvar(g.p_mw, g.cos_phi) / base_mva,
-                v0=float(g.vm_pu),
+                p0=p_pu,
+                q0=q_pu,
+                v0=v_set,
                 vmax=1.5,
                 vmin=0.5,
             )
         gen_detailed = bool(
             mp.get("detailed", detailed if detailed is not None else g.xd_pu is not None)
         )
+        # "xd_pu" is the transient reactance here, as in the classical study.
+        xdp = mp.get("xd1")
+        if xdp is None:
+            entered = (g.xdp_pu, mp.get("xd_pu")) if gen_detailed else (mp.get("xd_pu"), g.xdp_pu)
+            xdp = next((x for x in entered if x is not None), None)
+        if xdp is None and g.xdss_pu is not None:
+            xdp = g.xdss_pu
+            assume(
+                "No transient reactance was entered, so the subtransient reactance was used, "
+                "which can make the result too favourable",
+                g.id,
+            )
+        elif xdp is None:
+            xdp = _DEFAULT_XD1
+            assume(f"No transient reactance was entered, so {_DEFAULT_XD1:g} per unit was used", g.id)
+        xdp = float(xdp)
         if gen_detailed:
             dyn_idx = f"{g.id}__genrou"
-            xdp = float(mp.get("xd1", g.xdp_pu if g.xdp_pu is not None else xd1))
+            for key, value, text in (
+                ("xd", g.xd_pu, "No synchronous reactance was entered, so 6 times the transient reactance was used"),
+                ("xd2", g.xdss_pu, "No subtransient reactance was entered, so 0.85 times the transient reactance was used"),
+                ("Td10", g.t_dp0_s, "No transient time constant was entered, so 8 s was used"),
+                ("Td20", g.t_dpp0_s, "No subtransient time constant was entered, so 0.03 s was used"),
+            ):
+                if key not in mp and value is None:
+                    assume(text, g.id)
+            typical = [
+                name
+                for name, given in (
+                    ("quadrature axis", {"xq", "xq1", "xq2", "Tq10", "Tq20"} <= set(mp)),
+                    ("exciter", _EXST1_DEFAULTS.keys() <= (mp.get("exciter") or {}).keys()),
+                    ("governor", _TGOV1_DEFAULTS.keys() <= (mp.get("governor") or {}).keys()),
+                )
+                if not given
+            ]
+            if typical:
+                assume(f"Typical values were used for data not given on the {', '.join(typical)}", g.id)
             xd = float(mp.get("xd", g.xd_pu if g.xd_pu is not None else 6.0 * xdp))
             xd2 = float(mp.get("xd2", g.xdss_pu if g.xdss_pu is not None else 0.85 * xdp))
             td10 = float(mp.get("Td10", g.t_dp0_s if g.t_dp0_s is not None else 8.0))
             ss.add(
                 "GENROU",
                 idx=dyn_idx,
-                bus=bus_idx[g.bus],
+                bus=gen_bus,
                 gen=gen_ref,
                 Sn=float(g.sn_mva),
                 Vn=float(bus.vn_kv),
@@ -336,7 +408,7 @@ def run_andes(
                 D=d_coeff,
                 M=2.0 * h_s,
                 ra=float(mp.get("ra", 0.0)),
-                xl=float(mp.get("xl", min(0.15, xd2))),
+                xl=float(mp.get("xl", min(0.15, 0.8 * xd2))),
                 xq=float(mp.get("xq", 0.9 * xd)),
                 kp=float(mp.get("kp", 0.0)),
                 kw=float(mp.get("kw", 0.0)),
@@ -364,22 +436,24 @@ def run_andes(
             ss.add(
                 "GENCLS",
                 idx=dyn_idx,
-                bus=bus_idx[g.bus],
+                bus=gen_bus,
                 gen=gen_ref,
                 Sn=float(g.sn_mva),
                 Vn=float(bus.vn_kv),
                 fn=freq,
                 D=d_coeff,
                 M=2.0 * h_s,
-                xd1=xd1,
+                xd1=xdp,
             )
             machine_model_by_gen[g.id] = "GENCLS"
         gencls_idx_by_gen[g.id] = dyn_idx
+    messages += overrated_message(orig_grid, gens)
+    messages += [f"{text}: {name_some(orig_grid, ids)}." for text, ids in assumed.items()]
 
     for ld in grid.loads:
         if not ld.in_service or ld.bus not in bus_idx:
             continue
-        scale = float(ld.scaling or 1.0)
+        scale = float(ld.scaling)
         ss.add(
             "PQ",
             idx=ld.id,
@@ -394,7 +468,7 @@ def run_andes(
     for sg in grid.static_generators:
         if not sg.in_service or sg.bus not in bus_idx:
             continue
-        scale = float(sg.scaling or 1.0)
+        scale = float(sg.scaling)
         ss.add(
             "PQ",
             idx=f"{sg.id}__pq",
@@ -532,6 +606,14 @@ def run_andes(
             z_fault = float(ev.get("z", ev.get("impedance_pu", ev.get("xf", 0.05))))
             if z_fault <= 0:
                 raise ValueError("fault impedance z must be positive")
+            if ext_grid is not None and bus_id == slack_bus_id and FAULT_AT_GRID not in messages:
+                messages.append(FAULT_AT_GRID)
+            if z_fault < _MIN_Z_FAULT:
+                messages.append(
+                    f"The fault impedance was raised to {_MIN_Z_FAULT:g} per unit, because ANDES can "
+                    "fail to recover the voltage after a fault closer to zero."
+                )
+                z_fault = _MIN_Z_FAULT
             kwargs: dict = {}
             if t_off is not None:
                 t_off = float(t_off)
@@ -611,7 +693,16 @@ def run_andes(
         tds_ok = False
     separation = _separation_deg(gen_angle)
     loss: list[str] = []
-    if len(gen_angle) == 1:
+    if ext_grid is not None:
+        # The grid keeps its angle, so machines that slip together have lost synchronism too.
+        grid_deg = math.degrees(slack_a0)
+        separation = _separation_deg({**gen_angle, "": np.full(len(t_arr), grid_deg)})
+        loss = [
+            gid
+            for gid, series in gen_angle.items()
+            if len(series) and float(np.max(np.abs(np.asarray(series) - grid_deg))) > 180.0
+        ]
+    elif len(gen_angle) == 1:
         for gid, series in gen_angle.items():
             arr = np.asarray(series, dtype=float)
             if arr.size and float(np.max(np.abs(arr - arr[0]))) > 180.0:

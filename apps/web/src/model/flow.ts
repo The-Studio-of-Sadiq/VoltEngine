@@ -352,6 +352,31 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
         ? result.transformers3w?.some((transformer) => transformer.id === item.element)
         : result.transformers?.some((transformer) => transformer.id === item.element),
   );
+  const remainingBuses = new Set((result.buses ?? []).map((item) => item.id));
+  const remainingElements = new Set<string>([
+    ...(result.lines ?? []).map((item) => item.id),
+    ...(result.transformers ?? []).map((item) => item.id),
+    ...(result.transformers3w ?? []).map((item) => item.id),
+    ...(result.external_grids ?? []).map((item) => item.id),
+    ...(result.generators ?? []).map((item) => item.id),
+    ...(result.loads ?? []).map((item) => item.id),
+    ...(result.motors ?? []).map((item) => item.id),
+    ...(result.static_generators ?? []).map((item) => item.id),
+    ...(result.storages ?? []).map((item) => item.id),
+    ...(result.shunts ?? []).map((item) => item.id),
+  ]);
+  const relays = (grid.relays ?? [])
+    .filter((item) => item.id !== elementId && remainingBuses.has(item.bus))
+    .map((item) => (item.element && !remainingElements.has(item.element) ? { ...item, element: null } : item));
+  const remainingRelays = new Set(relays.map((item) => item.id));
+  const coordination_pairs = (grid.coordination_pairs ?? []).filter(
+    (pair) =>
+      pair.id !== elementId &&
+      remainingRelays.has(pair.upstream_relay) &&
+      remainingRelays.has(pair.downstream_relay),
+  );
+  if (grid.relays !== undefined) result.relays = relays;
+  if (grid.coordination_pairs !== undefined) result.coordination_pairs = coordination_pairs;
   return result;
 }
 

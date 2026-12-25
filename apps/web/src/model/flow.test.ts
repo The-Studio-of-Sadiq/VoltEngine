@@ -63,6 +63,34 @@ describe("flow model conversion", () => {
     expect(updated.switches?.some((item) => item.bus === "bus-04kv" || item.element === "tr-1")).toBe(false);
   });
 
+  it("deleting a circuit clears relay.element; deleting a busbar drops its relays and pairs", () => {
+    const withRelays: Grid = {
+      ...sample,
+      relays: [
+        { id: "r-tr", name: "R_TR", bus: "bus-11kv", element: "tr-1", ct_primary_a: 100, ct_secondary_a: 5, curve: "iec_standard_inverse", pickup_a: 100, tms: 0.2 },
+        { id: "r-04", name: "R_04", bus: "bus-04kv", element: "cbl-mcc", ct_primary_a: 600, ct_secondary_a: 5, curve: "iec_standard_inverse", pickup_a: 600, tms: 0.2 },
+        { id: "r-mcc", name: "R_MCC", bus: "bus-mcc", element: "cbl-mcc", ct_primary_a: 400, ct_secondary_a: 5, curve: "iec_standard_inverse", pickup_a: 400, tms: 0.1 },
+      ],
+      coordination_pairs: [
+        { id: "p-1", upstream_relay: "r-tr", downstream_relay: "r-04", required_cti_s: 0.3 },
+        { id: "p-2", upstream_relay: "r-04", downstream_relay: "r-mcc", required_cti_s: 0.3 },
+      ],
+    };
+
+    const withoutLine = deleteElement(withRelays, "cbl-mcc");
+    expect(withoutLine.relays).toHaveLength(3);
+    expect(withoutLine.relays?.find((r) => r.id === "r-tr")?.element).toBe("tr-1");
+    expect(withoutLine.relays?.find((r) => r.id === "r-04")?.element).toBeNull();
+    expect(withoutLine.relays?.find((r) => r.id === "r-mcc")?.element).toBeNull();
+    expect(withoutLine.coordination_pairs).toHaveLength(2);
+
+    const withoutBus = deleteElement(withRelays, "bus-04kv");
+    expect(withoutBus.relays?.map((r) => r.id)).toEqual(["r-tr", "r-mcc"]);
+    // Deleting bus-04kv also removed tr-1 and cbl-mcc, so remaining relays clear those element refs.
+    expect(withoutBus.relays?.every((r) => r.element === null)).toBe(true);
+    expect(withoutBus.coordination_pairs).toHaveLength(0);
+  });
+
   it("round trips annotations as draggable canvas nodes", () => {
     const withNote = addAnnotation(sample, { x: 130, y: 260 }, "Check cooler duty");
     expect(withNote.annotations).toHaveLength(1);

@@ -226,10 +226,39 @@ function LoadFlowSettings() {
   </>;
 }
 
+function ArcFlashOptionsSettings() {
+  const { arcMaxExposureS, setArcMaxExposureS } = useApp();
+  const display = arcMaxExposureS == null ? "" : String(arcMaxExposureS);
+  return (
+    <Group label="Longest exposure time (s)">
+      <input
+        type="number"
+        key={`exp${display}`}
+        min="0"
+        step="any"
+        placeholder="None"
+        aria-label="Longest exposure time (s)"
+        title="Exposure limit in seconds (empty = none)"
+        defaultValue={display}
+        onBlur={(e) => {
+          const raw = e.target.value.trim();
+          if (raw === "") {
+            setArcMaxExposureS(null);
+            return;
+          }
+          const next = Number(raw);
+          if (Number.isFinite(next) && next > 0) setArcMaxExposureS(next);
+          else e.target.value = display;
+        }}
+      />
+    </Group>
+  );
+}
+
 function StudySettings() {
   const app = useApp();
   const { activePack, busy, coordinationPairs, findSettings, mode, studyId, tccBusy, tccCurrents } = app;
-  if (mode === "arc") return <FaultSettings type={false} />;
+  if (mode === "arc") return <><FaultSettings type={false} /><ArcFlashOptionsSettings /></>;
   if (mode === "lf") return <LoadFlowSettings />;
   if (mode === "all" && (studyId === "breaker_duty" || studyId === "motor_starting")) return <FaultSettings />;
   if (mode === "sc") {

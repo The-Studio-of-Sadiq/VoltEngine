@@ -375,15 +375,31 @@ def build_docx_report(
     document.add_heading("Arc-flash results", level=1)
     arc_rows = arc_flash.get("rows") if isinstance(arc_flash, dict) else arc_flash
     if arc_rows:
-        table = document.add_table(rows=1, cols=4)
-        for idx, header in enumerate(["Bus", "Incident energy (cal/cm2)", "PPE category", "Working distance (mm)"]):
+        from voltengine.reporting.labels import _clearing_text
+
+        table = document.add_table(rows=1, cols=5)
+        for idx, header in enumerate(
+            ["Bus", "Incident energy (cal/cm2)", "Clearing time", "PPE category", "Working distance (mm)"]
+        ):
             table.rows[0].cells[idx].text = header
         for row in arc_rows:
             cells = table.add_row().cells
             cells[0].text = str(row.get("bus") or row.get("bus_id") or "")
             cells[1].text = str(row.get("incident_energy_cal_cm2", row.get("error", "")))
-            cells[2].text = str(row.get("ppe_category", ""))
-            cells[3].text = str(row.get("working_distance_mm", ""))
+            if row.get("error"):
+                cells[2].text = ""
+            else:
+                clearing_row = (
+                    row
+                    if row.get("clearing_time_s") is not None or row.get("arc_duration_s") is None
+                    else {**row, "clearing_time_s": row["arc_duration_s"]}
+                )
+                cells[2].text = _clearing_text(clearing_row)
+            cells[3].text = str(row.get("ppe_category", ""))
+            cells[4].text = str(row.get("working_distance_mm", ""))
+        arc_messages = arc_flash.get("messages") if isinstance(arc_flash, dict) else None
+        for msg in arc_messages or ():
+            document.add_paragraph(str(msg))
     else:
         document.add_paragraph("Arc-flash study not run for this report.")
 

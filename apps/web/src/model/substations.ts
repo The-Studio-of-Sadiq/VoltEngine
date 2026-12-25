@@ -2,7 +2,7 @@ import type { Mode, Overlays } from "../store";
 import { arcTone, breakerDuty, fixed, switchFault } from "./annotate";
 import { addToDiagram, createDiagram } from "./diagrams";
 import { allModelIds, gridToFlow, truncateCodePoints, type Grid } from "./flow";
-import { modelKey } from "./modelKey";
+import { arcFlashKey, modelKey } from "./modelKey";
 import { loadingTone, voltageTone } from "./results";
 import { routeOverview } from "./overviewRouting";
 import type { BoxNode, SldGeometry } from "./sldGeometry";
@@ -985,7 +985,7 @@ export function allSubstationStatuses(
       : studyMode === "arc"
         ? overlays.arc_flash
         : overlays.load_flow;
-  const key = modelKey(grid);
+  const key = studyMode === "arc" ? arcFlashKey(grid) : modelKey(grid);
   const stale = !!overlay && overlay.key !== key;
 
   // Index block memberships once (real substations first when `extraBlocks` puts them before ungrouped blocks).

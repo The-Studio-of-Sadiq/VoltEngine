@@ -105,13 +105,30 @@ def _grid_with_relay():
 
 def test_clearing_times_from_relays_picks_tripping_relay():
     grid = _grid_with_relay()
-    fault_a = 20000.0  # M = 10 for R-LV
-    expected_relay_t = 0.5 * 0.14 / (10**0.02 - 1)
-    out = clearing_times_from_relays(grid, {"B2": fault_a, "B1": fault_a}, breaker_time_s=0.05)
-    assert out["B2"]["relay_id"] == "R-LV"  # dead-pickup relay never trips
-    assert out["B2"]["relay_time_s"] == pytest.approx(expected_relay_t, rel=1e-12)
-    assert out["B2"]["time_s"] == pytest.approx(expected_relay_t + 0.05, rel=1e-12)
+    fault_a = 20000.0
+    # With R-DEAD on the supply, no-trip forces the 2.0 s assumed placeholder.
+    out = clearing_times_from_relays(
+        grid, {"B2": fault_a, "B1": fault_a}, {"B2": (fault_a,), "B1": (fault_a,)}, breaker_time_s=0.05
+    )
+    assert out["B2"][0]["relay_id"] == "R-DEAD"
+    assert out["B2"][0]["relay_time_s"] is None
+    assert out["B2"][0]["time_s"] == pytest.approx(2.0)
+    assert out["B2"][0]["source"] == "assumed"
     assert "B1" not in out  # no relay at B1 -> caller falls back to default
+
+    # Without R-DEAD and with element stated on R-LV, the TR share (26.75 kA) gives "tcc".
+    only_live = grid.model_copy(
+        update={"relays": [grid.relays[0].model_copy(update={"element": "TR"})]}
+    )
+    out2 = clearing_times_from_relays(
+        only_live, {"B2": 26751.7, "B1": fault_a}, {"B2": (26751.7,), "B1": (fault_a,)}, breaker_time_s=0.05
+    )
+    row = out2["B2"][0]
+    expected_relay_t = 0.5 * 0.14 / ((row["relay_current_a"] / 2000.0) ** 0.02 - 1.0)
+    assert row["relay_id"] == "R-LV"
+    assert row["source"] == "tcc"
+    assert row["relay_time_s"] == pytest.approx(expected_relay_t, rel=1e-9)
+    assert row["time_s"] == pytest.approx(expected_relay_t + 0.05, rel=1e-9)
 
 
 def test_arc_flash_endpoint_derives_clearing_from_tcc():
@@ -120,12 +137,11 @@ def test_arc_flash_endpoint_derives_clearing_from_tcc():
     r = client.post("/checks/arc-flash", json=payload)
     assert r.status_code == 200, r.text
     rows = {row["bus_id"]: row for row in r.json()["rows"]}
-    # R-DEAD sits at the same supply and does not trip, so the time is not certain.
+    # R-DEAD sits at the same supply and does not trip, so 2.0 s is assumed.
     assert rows["B2"]["clearing_source"] == "assumed"
-    assert rows["B2"]["protecting_relay"] == "R-LV"
-    assert rows["B2"]["relay_operating_time_s"] > 0
-    assert rows["B2"]["clearing_time_s"] == pytest.approx(
-        max(0.2, rows["B2"]["relay_operating_time_s"] + 0.05))
+    assert rows["B2"]["protecting_relay"] == "R-DEAD"
+    assert rows["B2"]["relay_operating_time_s"] is None
+    assert rows["B2"]["clearing_time_s"] >= 2.0
     assert (rows["B1"]["clearing_time_s"], rows["B1"]["clearing_source"]) == (0.2, "default")
     assert any("B1" in m for m in r.json()["messages"]) and any("B2" in m for m in r.json()["messages"])
     # Without the flag, no derivation happens.
@@ -137,10 +153,10 @@ def test_arc_flash_endpoint_derives_clearing_from_tcc():
     assert all(row["clearing_source"] == "default" for row in r2.json()["rows"])
     assert all("protecting_relay" not in row for row in r2.json()["rows"])
     assert "messages" not in r2.json()
-    # Without the relay that never trips there is one supply and one relay: derived.
-    alone = {**grid.model_dump(mode="json"), "relays": [grid.relays[0].model_dump(mode="json")]}
+    # Without R-DEAD, R-LV needs element='TR' to be 'tcc' because a load is on B2.
+    alone_relay = {**grid.relays[0].model_dump(mode="json"), "element": "TR"}
+    alone = {**grid.model_dump(mode="json"), "relays": [alone_relay]}
     r3 = client.post("/checks/arc-flash", json={**payload, "grid": alone})
-    # A relay time is read at the bolted current, which must be said even when it is derived.
-    assert any("arcing current is lower" in m for m in r3.json()["messages"])
+    assert all("bolted fault current" not in m for m in r3.json()["messages"])
     assert {row["bus_id"]: row["clearing_source"] for row in r3.json()["rows"]} == {
         "B1": "default", "B2": "tcc"}

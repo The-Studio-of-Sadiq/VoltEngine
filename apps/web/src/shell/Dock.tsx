@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../app/controller";
 import { useEditor } from "../store";
-import { arcTone } from "../model/annotate";
+import { arcClearingInfo, arcTone } from "../model/annotate";
 import type { Mode } from "../store";
 import { AnsiDuty } from "../panels/AnsiDuty";
 import { StudyResultTab } from "../panels/StudyResultTab";
@@ -45,13 +45,20 @@ export function Dock() {
           : activeTab === "Problems" ? <Problems />
           : mode === "lf" ? (overlays.load_flow ? <><BusVoltages /><BranchLoading /></> : <p className="empty">Voltages, loadings and losses appear here and on the drawing after a run.</p>)
           : mode === "sc" ? (overlays.short_circuit ? <><FaultCurrents /><BreakerDuties /><AnsiDuty /></> : <p className="empty">Fault currents and breaker duties appear here and on the drawing after a run.</p>)
-          : mode === "arc" ? <ArcTable />
+          : mode === "arc" ? <><ArcMessages /><ArcTable /></>
           : mode === "tcc" ? <CoordinationTable />
           : <StudyResultTab />}
       </div>}
       <ResizeHandle edge="top" size={workspace.dockHeight} onResize={(next) => setPanelSize("dock", next)} onReset={() => setPanelSize("dock", 204)} />
     </section>
   );
+}
+
+function ArcMessages() {
+  const { overlays } = useApp();
+  const messages = overlays.arc_flash?.messages ?? [];
+  if (!messages.length) return null;
+  return <ul className="analysis-summary">{messages.map((msg, i) => <li key={i}>{msg}</li>)}</ul>;
 }
 
 function ArcTable() {
@@ -65,6 +72,7 @@ function ArcTable() {
     { key: "ppe", label: "PPE category", render: (r) => r.ppe_category ?? "", text: (r) => String(r.ppe_category ?? ""), value: (r) => String(r.ppe_category ?? "") },
     { key: "boundary", label: "Boundary, m", render: (r) => num(boundary(r), 2), text: (r) => num(boundary(r), 2), value: (r) => finite(boundary(r)), numeric: true },
     { key: "current", label: "Arcing current, kA", render: (r) => num(r.arcing_current_ka, 1), text: (r) => num(r.arcing_current_ka, 1), value: (r) => finite(r.arcing_current_ka), numeric: true },
+    { key: "clearing", label: "Clearing time", render: (r) => arcClearingInfo(r).text, text: (r) => arcClearingInfo(r).text, value: (r) => finite(arcClearingInfo(r).timeS), numeric: true },
     { key: "distance", label: "Working distance, mm", render: (r) => num(r.working_distance_mm, 0), text: (r) => num(r.working_distance_mm, 0), value: (r) => finite(r.working_distance_mm), numeric: true },
     { key: "notes", label: "Notes", render: (r) => r.warnings?.join(" "), text: (r) => r.warnings?.join(" ") ?? "", value: (r) => r.warnings?.join(" ") ?? "" },
   ];

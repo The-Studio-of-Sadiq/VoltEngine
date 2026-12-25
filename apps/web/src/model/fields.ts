@@ -1148,7 +1148,7 @@ export const MOTOR_FIELDS: FieldDef[] = [
     kind: "number",
     min: 0,
     optional: true,
-    help: "Locked-rotor resistance-reactance ratio. If empty, the ANSI size default is used.",
+    help: "Resistance-to-reactance ratio. For induction motors, if empty, the ANSI size default is used. For synchronous motors, the IEC study never uses a value above the IEC limit (0.15 up to 1 kV, 0.07 below 100 MVA, 0.05 from 100 MVA).",
     usedIn: ["Short circuit"],
   },
   {
@@ -1159,7 +1159,7 @@ export const MOTOR_FIELDS: FieldDef[] = [
     kind: "number",
     above: 0,
     optional: true,
-    help: "Subtransient reactance for a synchronous motor.",
+    help: "Subtransient reactance for a synchronous motor. Required for IEC maximum fault studies; ANSI leaves the motor out if empty.",
     usedIn: ["Short circuit"],
   },
   {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../app/controller";
-import { checkPair, relayPickup, relayTime, relayTms } from "../model/coordination";
+import { checkPair, circuitsAtBusGroup, relayPickup, relayTime, relayTms } from "../model/coordination";
 import { fixed } from "../model/annotate";
 import { curveColour } from "./CoordinationPlot";
 import { RELAY_CURVES } from "../model/tcc";
@@ -13,16 +13,32 @@ export function CoordinationTable() {
   const busName = (id: string) => grid.buses?.find((bus) => bus.id === id)?.name || id;
   const relayName = (id: string) => relays.find((relay) => relay.id === id)?.name || id;
   const seconds = (value: number | null) => (value == null ? "No trip" : fixed(value, 3));
+  const selectedBus = app.relayBus || busChoices[0] || "";
+  const formCircuits = selectedBus ? circuitsAtBusGroup(grid, selectedBus) : [];
+  const formElement = app.relayElement === undefined
+    ? (formCircuits.length === 1 ? formCircuits[0].id : "")
+    : app.relayElement;
+  const circuitLabel = (busId: string, elementId: string | null | undefined) => {
+    if (!elementId) return "Not stated";
+    return circuitsAtBusGroup(grid, busId).find((c) => c.id === elementId)?.label ?? elementId;
+  };
+  const onBusSelect = (bus: string) => {
+    app.setRelayBus(bus);
+    const nextCircuits = circuitsAtBusGroup(grid, bus);
+    if (app.relayElement && nextCircuits.some((c) => c.id === app.relayElement)) return;
+    app.setRelayElement(nextCircuits.length === 1 ? nextCircuits[0].id : "");
+  };
   return (
     <div className="coordination-table">
       {relays.length > 0 && <table>
-        <thead><tr><th>Device</th><th>Protects</th><th>Curve</th><th className="r">Pickup, A</th><th className="r">Time dial</th><th className="r">Trips at its own fault, s</th><th /></tr></thead>
+        <thead><tr><th>Device</th><th>Busbar</th><th>Circuit</th><th>Curve</th><th className="r">Pickup, A</th><th className="r">Time dial</th><th className="r">Trips at its own fault, s</th><th /></tr></thead>
         <tbody>{relays.map((relay, index) => {
           const amps = tccCurrents.amps[relay.bus];
           return (
             <tr key={relay.id} className={`relay-row${selectedId === relay.id ? " on" : ""}`} onClick={() => select(relay.id)}>
               <td><i className="swatch" style={{ background: curveColour(index) }} />{relay.name || relay.id}</td>
               <td>{busName(relay.bus)}</td>
+              <td>{circuitLabel(relay.bus, relay.element)}</td>
               <td>{RELAY_CURVES.find((curve) => curve.id === (relay.curve ?? "iec_standard_inverse"))?.label}</td>
               <td className="r">{relayPickup(relay)}</td><td className="r">{fixed(relayTms(relay), 2)}</td>
               <td className="r">{amps ? seconds(relayTime(relay, amps)) : ""}</td>
@@ -51,12 +67,14 @@ export function CoordinationTable() {
         {relays.length >= 2 && <button type="button" className="toolbar-btn" aria-expanded={adding === "pair"} onClick={() => setAdding(adding === "pair" ? null : "pair")}>Add pair</button>}
       </div>
       {adding === "device" && <form className="inline-form device-form" onSubmit={(event) => { event.preventDefault(); addRelay(); }}>
-        <label>Protects<select value={app.relayBus || busChoices[0] || ""} onChange={(event) => app.setRelayBus(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{busName(id)}</option>)}</select></label>
+        <label>Busbar<select value={selectedBus} onChange={(event) => onBusSelect(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{busName(id)}</option>)}</select></label>
+        <label>Circuit<select value={formElement} onChange={(event) => app.setRelayElement(event.target.value)}><option value="">Not stated</option>{formCircuits.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
         <label>CT primary (A)<input type="number" step="any" min="1" value={app.relayCt} onChange={(event) => app.setRelayCt(event.target.value)} /></label>
         <label>Pickup (A)<input type="number" step="any" min="1" value={app.relayPickup} onChange={(event) => app.setRelayPickup(event.target.value)} /></label>
         <label>Curve<select value={app.relayCurve} onChange={(event) => app.setRelayCurve(event.target.value)}>{RELAY_CURVES.map((curve) => <option key={curve.id} value={curve.id}>{curve.label}</option>)}</select></label>
         <label>Time dial<input type="number" step="any" min="0.01" value={app.relayTms} onChange={(event) => app.setRelayTms(event.target.value)} /></label>
         <button className="toolbar-btn">Add this device</button>
+        {!formElement && <span className="empty">Arc-flash times stay "assumed" until the circuit is set.</span>}
       </form>}
       {adding === "pair" && relays.length >= 2 && <form className="inline-form pair-form" onSubmit={(event) => { event.preventDefault(); addCoordinationPair(); }}>
         <label>Downstream<select value={app.pairDownstream || relays[0].id} onChange={(event) => app.setPairDownstream(event.target.value)}>{relays.map((relay) => <option key={relay.id} value={relay.id}>{relay.name || relay.id}</option>)}</select></label>

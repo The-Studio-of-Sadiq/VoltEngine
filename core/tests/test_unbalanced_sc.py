@@ -259,3 +259,59 @@ def test_factory_example_unbalanced_faults_hand_checked():
     assert one["bus-mcc"].ikss_ka < three["bus-mcc"].ikss_ka
     # Minimum case at 11 kV: S''k min / (sqrt(3) * Un) = 150 / (sqrt(3) * 11).
     assert abs(results[("3ph", "min")].short_circuit["bus-11kv"].ikss_ka - 7.873) < 0.01
+
+
+def _lv_earth_fault(vector_group: str, feeder_group: str | None = None, **trafo):
+    """2 MVA unit with 6 % in all sequences on a stiff supply, or behind a second unit."""
+    unit = {"sn_mva": 2.0, "vk_percent": 6.0, "vkr_percent": 0.0, "vk0_percent": 6.0, "vkr0_percent": 0.0}
+    source, trafos = "hv", []
+    if feeder_group:
+        source = "s"
+        trafos = [{**unit, "id": "g", "hv_bus": "s", "lv_bus": "hv", "vn_hv_kv": 110.0, "vn_lv_kv": 20.0,
+                   "vector_group": feeder_group}]
+    trafos.append({**unit, "id": "t", "name": "T1", "hv_bus": "hv", "lv_bus": "lv", "vn_hv_kv": 20.0, "vn_lv_kv": 0.4,
+                   "vector_group": vector_group, **trafo})
+    grid = VoltGrid.model_validate(
+        {
+            "id": "lv-earth-fault",
+            "buses": [{"id": "s", "vn_kv": 110.0}, {"id": "hv", "vn_kv": 20.0}, {"id": "lv", "vn_kv": 0.4}],
+            "external_grids": [
+                {"id": "eg", "bus": source, "s_sc_max_mva": 1e7, "rx_max": 0.0, "x0x_max": 1.0, "r0x0_max": 0.0}
+            ],
+            "transformers": trafos,
+        }
+    )
+    result = run_short_circuit(grid, fault="1ph")
+    assert result.converged, result.messages
+    return result.short_circuit["lv"].ikss_ka, result.messages
+
+
+def _by_hand(z0_over_z1: float) -> float:
+    c = 1.1  # LV with +10 % tolerance
+    k_t = 0.95 * 1.1 / (1.0 + 0.6 * 0.06)
+    z1 = k_t * 0.06 * 0.4**2 / 2.0
+    return math.sqrt(3.0) * c * 0.4 / (z1 * (2.0 + z0_over_z1))
+
+
+@pytest.mark.parametrize("vector_group", ["Dyn11", "YNyn0"])
+def test_earth_fault_behind_an_earthed_star_star_unit_equals_the_hand_value(vector_group):
+    ikss, messages = _lv_earth_fault(vector_group)
+    assert ikss == pytest.approx(_by_hand(1.0), rel=1e-3)
+    assert not messages
+
+
+def test_earth_fault_that_magnetises_the_core_is_named_unless_the_value_was_entered():
+    _, messages = _lv_earth_fault("Yyn0")
+    assert any("T1 (Yyn0)" in m and "far lower" in m for m in messages)
+
+    # Entered: 10 times the 6 %. The correction factor applies to the 6 % only.
+    ikss, messages = _lv_earth_fault("Yyn0", tags={"mag0_percent": "1000"})
+    k_t = 0.95 * 1.1 / (1.0 + 0.6 * 0.06)
+    assert ikss == pytest.approx(_by_hand(1.0 + 10.0 / k_t), rel=2e-3)
+    assert not messages
+
+    # Fed from a delta winding, the neutral on the 20 kV side leads nowhere, so a YNyn unit acts like a Yyn.
+    ikss, messages = _lv_earth_fault("YNyn0", feeder_group="YNd11")
+    assert ikss > 0.0
+    assert any("T1 (YNyn0)" in m and "far lower" in m for m in messages)
+    assert not _lv_earth_fault("YNyn0", feeder_group="YNyn0")[1]

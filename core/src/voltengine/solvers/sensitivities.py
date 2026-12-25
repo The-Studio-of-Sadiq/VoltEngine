@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from voltengine.cgm.models import Load, StaticGenerator, VoltGrid
+from voltengine.cgm.models import Load, VoltGrid
 from voltengine.solvers.bus_fusion import NO_SUPPLY, no_supply_message, open_branches, supply_buses
 from voltengine.solvers.dc_load_flow import (
     _reduced_inverse,
@@ -70,25 +70,14 @@ def _perturbed(grid: VoltGrid, bus_id: str, dp_pu: float, dq_pu: float) -> VoltG
     """Grid copy with an extra injection (generation +, load −) at *bus_id*."""
     clone = VoltGrid.model_validate(copy.deepcopy(grid.model_dump(mode="json")))
     base = clone.sn_mva
-    for load in clone.loads:
-        if load.in_service and load.bus == bus_id:
-            load.p_mw -= dp_pu * base
-            load.q_mvar -= dq_pu * base
-            return clone
-    for sg in clone.static_generators:
-        if sg.in_service and sg.bus == bus_id:
-            sg.p_mw = max(0.0, sg.p_mw + dp_pu * base)
-            sg.q_mvar += dq_pu * base
-            return clone
-    # No existing element to adjust: add a small static generator/load pair element.
-    if dq_pu:
-        clone.loads.append(
-            Load(id=f"sens-load-{bus_id}", bus=bus_id, p_mw=-dp_pu * base, q_mvar=-dq_pu * base)
-        )
-    else:
-        clone.static_generators.append(
-            StaticGenerator(id=f"sens-gen-{bus_id}", bus=bus_id, p_mw=max(0.0, dp_pu * base), q_mvar=0.0)
-        )
+    # Always an element of its own: existing ones have a scaling, phase values or a zero limit.
+    load_id = f"sens-load-{bus_id}"[:120]
+    taken = {el.id for el in clone.all_elements()}
+    while load_id in taken:
+        load_id += "-"
+    clone.loads.append(
+        Load(id=load_id, bus=bus_id, p_mw=-dp_pu * base, q_mvar=-dq_pu * base, scaling=1.0)
+    )
     return clone
 
 
@@ -101,7 +90,11 @@ def voltage_sensitivities(
     base = run_load_flow(grid)
     if not base.converged:
         raise ValueError(f"Base AC load flow did not converge: {'; '.join(base.messages)}")
-    candidates = list(bus_ids) if bus_ids else [lg.bus for lg in grid.loads if lg.in_service]
+    candidates = (
+        list(bus_ids)
+        if bus_ids
+        else [el.bus for el in (*grid.loads, *grid.motors) if el.in_service]
+    )
     seen: list[str] = []
     for bid in candidates:
         if bid not in seen:

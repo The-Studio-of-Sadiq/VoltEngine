@@ -49,7 +49,7 @@ Switch: `element_type` gains `"transformer3w"`; the switch bus must be one of it
 | `hp_override` | Positive or None | ANSI size bracket override (else from `pn_mech_mw`) |
 | `layout` | NodeLayout | |
 
-Load flow: a PQ load of `pn_mech_mw * loading / efficiency` at `cos_phi`. IEC 60909: induction motors through pandapower `motor`; synchronous motors as a synchronous machine with negative P. ANSI C37.010: induction motors by size bracket (as `Load(kind="motor")` today), synchronous motors 1.0 first cycle / 1.5 interrupting.
+Load flow: a PQ load of `pn_mech_mw * loading / efficiency` at `cos_phi`. IEC 60909: induction motors through pandapower `motor`; synchronous motors as a synchronous machine that feeds the maximum fault (needs `xdss_pu`; the study stops with a message without it). In the load flow both kinds are a fixed P and Q; a synchronous motor does not hold the voltage. ANSI C37.010: induction motors by size bracket (as `Load(kind="motor")` today), synchronous motors 1.0 first cycle / 1.5 interrupting.
 
 ## 3. Generator additions (all optional)
 

@@ -490,6 +490,8 @@ test("pack rate editor enables Update rate once pack dir and item id are set", a
 
 test("new studies are listed and IEEE 519 / OpenDSS / ANDES run", async ({ page }) => {
   await gotoApp(page);
+  await page.keyboard.press("F6");
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
   await runStudyFromList(page, "ieee519");
   await expect(page.locator(".analysis-wrap")).toContainText("IEEE 519: PASS", { timeout: 60_000 });
 

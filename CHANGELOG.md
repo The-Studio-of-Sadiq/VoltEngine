@@ -3,6 +3,33 @@
 All notable changes to VoltEngine. Versions follow the package version in
 `core/pyproject.toml`; releases are tagged `vX.Y.Z-alpha.N` while in pre-alpha.
 
+## Unreleased
+
+### Fixed
+
+- **Arc flash**: clearing times come from each relay at its own share of the
+  arcing current. Relays can name the circuit they protect. A time that is not
+  certain is marked "assumed".
+- **Motors** are included in the DC load flow, OpenDSS, PyPSA, ANDES, security,
+  reliability and time-series studies. Synchronous motors draw their entered
+  power instead of holding the voltage at 1.0 p.u.
+- **IEC maximum fault**: synchronous motors feed the fault.
+- **Security study and N-1**: three-winding transformers, slack generator
+  ratings and generator outages are checked.
+- **Stability**: machines that lose synchronism together are reported, and the
+  entered inertia, damping and reactances are used. The app now applies a fault.
+- **OpenDSS and three-phase load flow**: vector groups, no-load losses and
+  several supplies are modelled; what cannot be modelled is refused.
+- **Harmonics (IEEE 519)** no longer assumes a fault current of 25 kA.
+- **PSS/E RAW**: load scaling, synchronous motors and transformer phase shifts
+  survive export and import.
+
+### Changed
+
+- Files that name the circuit of a relay cannot be opened by older versions.
+- Study results change for networks with motors. See
+  `docs/design/engineering-depth-plan.md`.
+
 ## 0.3.0-alpha.1 — 2026-12-15
 
 Third pre-alpha. Implements the feasible `remaining_task.md` gaps from the

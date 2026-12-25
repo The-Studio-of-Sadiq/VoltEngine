@@ -33,8 +33,8 @@ export function MotorEditor({ item }: { item: Motor }) {
       return (
         <p className="tr-note">
           {kind === "synchronous"
-            ? "Synchronous motors use X''d and X'd; R/X is used for the resistance ratio. Xd is stored, not read by any motor study."
-            : "Induction motors use locked-rotor current and R/X. X''d/X'd/Xd are stored for synchronous machines."}
+            ? "Synchronous motors use X''d and R/X in IEC maximum and ANSI fault studies (IEC never uses an R/X above the IEC limit of 0.15, 0.07 or 0.05; voltage regulation is assumed). X'd and Xd are stored, not read by fault studies."
+            : "Induction motors use locked-rotor current and R/X. X''d, X'd and Xd are stored for synchronous machines."}
         </p>
       );
     }
@@ -78,12 +78,16 @@ export function MotorEditor({ item }: { item: Motor }) {
           </p>
         ))}
         <p className="tr-note">
-          The starting current is the locked-rotor current multiplied by the rated current. In ANSI short-circuit
-          studies, induction motors contribute from lrc_pu and R/X, while synchronous motors contribute from X''d.
+          The starting current is the locked-rotor current multiplied by the rated current. In IEC maximum and ANSI
+          short-circuit studies, induction motors contribute from locked-rotor current and R/X, while synchronous motors
+          contribute from X''d and R/X (for IEC, R/X never exceeds the IEC limit of 0.15 up to 1 kV, 0.07 below
+          100 MVA, or 0.05 from 100 MVA; voltage regulation is assumed). Synchronous motors are left out of the IEC
+          minimum fault case.
         </p>
         <p className="tr-note">
-          Xd is stored for reference but is not read by any motor study. The ANSI size bracket uses the mechanical
-          power, or the horsepower override when set.
+          Load flow treats motors as absorbing reactive power (lagging), whereas fault studies treat synchronous motors
+          as overexcited. X'd and Xd are stored for reference, not read by fault studies. The ANSI size bracket uses the
+          mechanical power, or the horsepower override when set.
         </p>
       </>
     );

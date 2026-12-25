@@ -314,3 +314,37 @@ def test_slg_zero_sequence_grounded_and_delta_isolated():
     assert lv.x0_pu is None
     # HV2 via YNyn has finite Z0 and positive SLG duty
     assert hv2.x0_pu is not None and hv2.interrupting_ex_ka > 0.0
+
+
+def test_units_without_rated_power_are_named():
+    def run(**unit):
+        grid = VoltGrid.model_validate(
+            {
+                "id": "g",
+                "buses": [{"id": "bar", "vn_kv": 11.0}],
+                "external_grids": [{"id": "eg", "bus": "bar", "s_sc_max_mva": 100.0, "rx_max": 0.1}],
+                "static_generators": [{"id": "pv", "bus": "bar", "p_mw": 20.0, **unit}],
+                "storages": [{"id": "bat", "bus": "bar", "max_e_mwh": 1.0, **unit}],
+            }
+        )
+        res = run_c37010_short_circuit(grid, fault="3ph")
+        return [m for m in res.messages if "rated power is missing" in m]
+
+    assert run()[0].startswith("Left out of the fault current because the rated power is missing: pv, bat.")
+    assert run(sn_mva=20.0) == run(in_service=False) == []
+
+
+def test_unrated_unit_on_a_separate_busbar_is_not_said_to_raise_the_fault_current():
+    def run(bus):
+        grid = VoltGrid.model_validate(
+            {
+                "id": "g",
+                "buses": [{"id": "bar", "vn_kv": 11.0}, {"id": "z", "vn_kv": 11.0}],
+                "external_grids": [{"id": "eg", "bus": "bar", "s_sc_max_mva": 100.0, "rx_max": 0.1}],
+                "static_generators": [{"id": "pv", "bus": bus, "p_mw": 20.0}],
+            }
+        )
+        return [m for m in run_c37010_short_circuit(grid, fault="3ph").messages if "rated power" in m]
+
+    assert run("z") == []
+    assert len(run("bar")) == 1

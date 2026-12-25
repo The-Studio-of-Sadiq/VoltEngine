@@ -2,12 +2,17 @@ import json
 from pathlib import Path
 
 import pytest
+import pandas as pd
 
 pytest.importorskip("pypsa")
 pytest.importorskip("pandas")
 
 from voltengine.cgm.models import VoltGrid
-from voltengine.solvers.pypsa_opt import hosting_capacity, run_der_optimization
+from voltengine.solvers.pypsa_opt import (
+    _build_network,
+    hosting_capacity,
+    run_der_optimization,
+)
 
 
 def example_grid():
@@ -150,6 +155,98 @@ def test_storage_arbitrage_charges_midday_discharges_evening():
     assert result["curtailed_mwh"] > 0
 
 
+@pytest.mark.parametrize("max_e_mwh", [0.3, 4.0])
+def test_storage_capacity_limits_state_of_charge(max_e_mwh):
+    grid = VoltGrid.model_validate(
+        {
+            "id": "battery-case",
+            "buses": [{"id": "b1", "vn_kv": 0.4}],
+            "external_grids": [{"id": "grid", "bus": "b1", "s_sc_max_mva": 10.0}],
+            "loads": [{"id": "load-1", "bus": "b1", "p_mw": 3.0}],
+            "static_generators": [
+                {"id": "pv-1", "bus": "b1", "kind": "pv", "p_mw": 9.0}
+            ],
+            "storages": [
+                {
+                    "id": "ess-1",
+                    "bus": "b1",
+                    "p_mw": 1.0,
+                    "max_e_mwh": max_e_mwh,
+                    "soc_percent": 0.0,
+                    "sn_mva": 1.0,
+                }
+            ],
+        }
+    )
+
+    result = run_der_optimization(
+        grid,
+        hours=16,
+        load_profile=[1.0] * 16,
+        pv_profile=[1.0] * 8 + [0.0] * 8,
+        wind_profile=[0.0] * 16,
+    )
+
+    assert result["optimal"], result["messages"]
+    summary = result["storage"]["ess-1"]
+    assert summary["max_soc_mwh"] <= max_e_mwh + 1e-9
+    if max_e_mwh == 4.0:
+        assert summary["max_soc_mwh"] == pytest.approx(4.0, abs=1e-6)
+
+
+def test_expandable_storage_uses_max_hours_without_e_nom_max():
+    grid = VoltGrid.model_validate(
+        {
+            "id": "expandable-battery-case",
+            "buses": [{"id": "b1", "vn_kv": 0.4}],
+            "external_grids": [{"id": "grid", "bus": "b1", "s_sc_max_mva": 10.0}],
+            "loads": [{"id": "load-1", "bus": "b1", "p_mw": 3.0}],
+            "static_generators": [
+                {"id": "pv-1", "bus": "b1", "kind": "pv", "p_mw": 9.0}
+            ],
+            "storages": [
+                {
+                    "id": "ess-1",
+                    "bus": "b1",
+                    "p_mw": 1.0,
+                    "max_e_mwh": 4.0,
+                    "soc_percent": 0.0,
+                    "sn_mva": 1.0,
+                }
+            ],
+        }
+    )
+
+    result = run_der_optimization(
+        grid,
+        hours=16,
+        load_profile=[1.0] * 16,
+        pv_profile=[1.0] * 8 + [0.0] * 8,
+        wind_profile=[0.0] * 16,
+        expandable_storage=True,
+    )
+
+    assert result["optimal"], result["messages"]
+    assert any("p_nom_max set to 4x" in note for note in result["notes"])
+    assert any("energy capacity" in note and "follows p_nom_max * max_hours" in note for note in result["notes"])
+
+    index = pd.date_range("2026-01-01", periods=16, freq="h")
+    ctx = _build_network(
+        grid,
+        index,
+        load_profile=[1.0] * 16,
+        pv_profile=[1.0] * 8 + [0.0] * 8,
+        wind_profile=[0.0] * 16,
+        marginal_costs=None,
+        expandable_storage=True,
+    )
+    storage = ctx["network"].storage_units.loc["ess-1"]
+    assert storage["p_nom_extendable"]
+    assert storage["p_nom"] == pytest.approx(1.0)
+    assert storage["p_nom_max"] == pytest.approx(4.0)
+    assert storage["max_hours"] == pytest.approx(4.0)
+
+
 def test_hosting_capacity_tiny_grid_and_invalid_bus():
     grid = tiny_two_bus_grid()
     result = hosting_capacity(
@@ -195,3 +292,47 @@ def test_snapshots_list_and_custom_grid_cost():
     assert result["optimal"], result["messages"]
     assert result["snapshots"] == 24
     assert result["objective_currency"] == pytest.approx(24.0 * 100.0, rel=1e-6, abs=1e-3)
+
+
+def _loop_grid(lines, **elements):
+    line = {"length_km": 5.0, "r_ohm_per_km": 0.1, "x_ohm_per_km": 0.35}
+    return VoltGrid.model_validate(
+        {
+            "id": "loop",
+            "buses": [{"id": "a", "vn_kv": 20.0}, {"id": "b", "vn_kv": 20.0}, {"id": "c", "vn_kv": 10.0},
+                      {"id": "d", "vn_kv": 10.0}],
+            "external_grids": [{"id": "grid", "bus": "a"}],
+            "lines": [{**line, **ln} for ln in lines],
+            "loads": [{"id": "load", "bus": "b", "p_mw": 8.0}],
+            **elements,
+        }
+    )
+
+
+def _peak_loading(grid):
+    res = run_der_optimization(grid, hours=1, load_profile=[1.0], pv_profile=[0.0], wind_profile=[0.0])
+    assert res["optimal"]
+    return res["peak_line_loading_percent"]
+
+
+def test_parallel_paths_share_by_impedance_and_not_by_rating():
+    # Equal impedances carry 4 MW each, whatever their ratings.
+    equal = [
+        {"id": "l1", "from_bus": "a", "to_bus": "b", "max_i_ka": 0.3},
+        {"id": "l2", "from_bus": "a", "to_bus": "b", "max_i_ka": 0.9},
+    ]
+    assert _peak_loading(_loop_grid(equal)) == pytest.approx(100.0 * 4.0 / (3**0.5 * 0.3 * 20.0), rel=1e-4)
+
+    # 20 kV line against transformer - 10 kV line - transformer, in ohm at 20 kV.
+    unit = {"sn_mva": 10.0, "vn_hv_kv": 20.0, "vn_lv_kv": 10.0, "vk_percent": 8.0, "vkr_percent": 0.6}
+    ring = _loop_grid(
+        [
+            {"id": "l1", "from_bus": "a", "to_bus": "b", "max_i_ka": 0.25},
+            {"id": "l2", "from_bus": "c", "to_bus": "d", "max_i_ka": 0.9, "x_ohm_per_km": 0.1},
+        ],
+        transformers=[{"id": "t1", "hv_bus": "a", "lv_bus": "c", **unit}, {"id": "t2", "hv_bus": "b", "lv_bus": "d", **unit}],
+    )
+    x_direct = 5.0 * 0.35
+    x_around = 2.0 * (0.08**2 - 0.006**2) ** 0.5 * 20.0**2 / 10.0 + 5.0 * 0.1 * (20.0 / 10.0) ** 2
+    p_direct = 8.0 * x_around / (x_direct + x_around)
+    assert _peak_loading(ring) == pytest.approx(100.0 * p_direct / (3**0.5 * 0.25 * 20.0), rel=1e-4)

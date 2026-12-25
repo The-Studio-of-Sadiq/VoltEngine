@@ -259,10 +259,13 @@ def test_relays_coordination_reliability_and_model_check():
     ef_pair = next(p for p in report_1ph["pairs"] if p["id"] == "PAIR_SUB1_EF_MCC1")
     assert ef_pair["pass"] is True
 
-    # Reliability has zero defaulted elements and zero messages
+    # Reliability has zero defaulted elements and only the motor ENS note
     rel = run_reliability(grid)
     assert rel["defaulted_elements"] == []
-    assert rel["messages"] == []
+    assert rel["messages"] == [
+        "Motors count in the energy not supplied, but not as customers (SAIFI, SAIDI). "
+        "Energy not supplied assumes each motor runs at its entered loading all year."
+    ]
     assert rel["saifi"] > 0 and rel["saidi"] > 0
 
     # Model check has zero critical violations and no missing-data warnings on
@@ -320,16 +323,13 @@ def test_opendss_cross_check_supported_elements():
 
     ``voltengine.solvers.opendss_lf.run_opendss_load_flow`` currently does not
     model:
-    - ``Motor`` objects (``grid.motors`` is ignored),
     - ``Switch`` objects (including bus couplers ``CB_COUP``),
     - a second ``ExternalGrid`` (only the first in-service external grid gets
       a ``Vsource``, leaving Section 2 unenergized when called directly).
 
     We verify that documented gap directly, and compare bus voltage magnitudes
-    on Section 1 (supplied by ``grid1``) with Section 1 ``Motor`` objects
-    represented as equivalent constant-PQ ``Load`` elements so both solvers
-    solve the same supported network elements (lines, transformers, loads,
-    static_generators, shunts).
+    on Section 1 (supplied by ``grid1``), passing ``Motor`` objects directly
+    now that OpenDSS converts them via ``motors_as_loads``.
     """
     grid = _load_example_grid()
 
@@ -339,7 +339,7 @@ def test_opendss_cross_check_supported_elements():
     assert direct_dss["bus_voltages"]["G2_33"]["vm_pu"]["A"] == 0.0
     assert direct_dss["bus_voltages"]["B2_11"]["vm_pu"]["A"] == 0.0
 
-    # Project Section 1 (grid1-fed) with Motor objects mapped to equivalent PQ Loads.
+    # Project Section 1 (grid1-fed) keeping Motor objects directly.
     sec1_buses = {
         b.id
         for b in grid.buses
@@ -365,14 +365,7 @@ def test_opendss_cross_check_supported_elements():
     ]
     raw["relays"] = []
     raw["coordination_pairs"] = []
-    for m in raw["motors"]:
-        if m["bus"] in sec1_buses:
-            p_el = m["pn_mech_mw"] * (m["loading_percent"] / 100.0) / (m["efficiency_percent"] / 100.0)
-            q_el = p_el * math.tan(math.acos(m["cos_phi"]))
-            raw["loads"].append(
-                {"id": f"LD_{m['id']}", "name": m["name"], "bus": m["bus"], "p_mw": p_el, "q_mvar": q_el}
-            )
-    raw["motors"] = []
+    raw["motors"] = [m for m in raw["motors"] if m["bus"] in sec1_buses]
 
     sec1_grid = VoltGrid.model_validate(raw)
     pp_res = run_load_flow(sec1_grid)

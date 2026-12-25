@@ -140,15 +140,31 @@ results table and the raw JSON for the last run. Choose a **target bus**
   electrode configuration / enclosure / working-distance options via the
   API). **NFPA 70E labels**: after a 2018 run, generate the printable
   PDF label sheet (one label per bus row).
+  The clearing time comes from the relay settings when a relay protects
+  every supply to the busbar. It is read at the part of the **arcing**
+  current that flows through that relay, then the breaker time is added.
+  The table says where each time comes from:
+  - *from relay settings*: every supply has a relay that trips;
+  - *assumed*: something is uncertain, and a message says what. A relay
+    that does not trip at the arcing current gives 2 s;
+  - *default*: no usable relay, 0.2 s. The real time, and so the energy,
+    can be higher.
+
+  Set **Longest exposure time (s)** if people can move away from the arc;
+  leave it empty for no limit. Changing a relay marks the arc-flash result
+  as out of date.
 - **TCC / protection coordination**: the TCC drawer tab edits
-  relays (bus, CT ratio, primary pickup, curve, TMS — with sliders) and
+  relays (bus, circuit, CT ratio, primary pickup, curve, TMS — with
+  sliders) and
   upstream/downstream pairs, plots IEC 60255 SI/VI/EI and IEEE C37.112
   MI/VI/EI curves on log-log axes, and reports PASS/FAIL against the
   required CTI margin. If no fault currents are supplied, they come from
   an internal 3-phase short-circuit run. Simplification to know: the
   fault current at the downstream relay's bus is assumed to flow through
   both relays in the pair. TCC-derived clearing times can also feed the
-  arc-flash study.
+  arc-flash study. **Circuit** is the line, transformer or supply whose
+  current the relay measures. Set it: without it, arc flash cannot tell an
+  incomer relay from a feeder relay.
 - **Explainer**: rule-based explanations of violations and
   non-convergence, in English in the UI (Bangla/en via the API `lang`).
 
@@ -189,15 +205,18 @@ modelled.
   Treat it as a screening scan: replace injections with your converter's
   spectrum for a design study (API).
 - **IEEE 519 check**: per-order harmonic-current limits from Isc/IL at
-  the target bus (default 5th/7th/11th), TDD and overall PASS/FAIL.
+  the target bus (default 5th/7th/11th), TDD and overall PASS/FAIL. Run a
+  three-phase short circuit first: the limits depend on the fault current.
+  Busbars joined by closed breakers count as one connection point.
 
 ### 5.8 Dynamics and stability
 
 Three engines, all with rotor-angle / speed / voltage plots in the
 Studies tab:
 
-1. **Dynamics (classical)**: swing-equation transient stability (1 s in
-   the UI) using generator H and damping where set.
+1. **Dynamics (classical)**: swing-equation transient stability for a
+   fault at the target bus (1.0–1.15 s, z = 0.05 p.u.) or a saved
+   scenario, using generator H, damping and X'd where set.
 2. **ANDES detailed RMS**: fault at the target bus (UI default
    1.0–1.15 s, z = 0.05 p.u.). Generators with transient data set
    (`xd` present, or forced detailed) run as GENROU machines with EXST1
@@ -265,7 +284,7 @@ as the API, not a sandbox for untrusted scripts.
 
 | Format | Notes |
 |---|---|
-| PSS/E RAW (v33+) | Sequential RAW dialect; auto-layout (ELK) positions the imported SLD. RAW re-import does not recreate Motor elements from CIMIND records (a synchronous motor comes back as a zero-output generator). |
+| PSS/E RAW (v33+) | Sequential RAW dialect; auto-layout (ELK) positions the imported SLD. RAW re-import does not recreate induction motors from CIMIND records. A machine that draws power comes back as a synchronous motor, or as a load if it also supplies reactive power. |
 | CGMES | CIM XML import (IEC 61970) into VoltGrid |
 | DXF | Layered DXF import (also exported, below) |
 | VoltGrid `.volt.json` / `.volt/` | Native project files (§3) |
@@ -355,7 +374,16 @@ inspector or Data tab.
 - **LLM features need your own key/provider** (§6); there is no bundled model.
 - **Desktop sidecar excludes PyPSA** (DER/hosting studies, §5.9) **and
   ANDES** (optional runtime install, §5.8) by design.
-- RAW re-import does not recreate Motor elements from CIMIND records.
+- RAW re-import does not recreate induction motors from CIMIND records.
+- OpenDSS and the three-phase load flow refuse a network, with a message, when
+  a transformer connection cannot be modelled with loads that differ between
+  the phases.
+- The stability studies keep the voltage at the external grid constant, so a
+  fault on its own busbar gives a result that is too favourable.
+- A generator connected only through a three-winding transformer cannot be
+  simulated in the stability studies.
+- Motors are constant power in the load-flow studies and constant impedance
+  in the stability studies, where stalling is not checked.
 - ANSI SLG still has no zero-sequence path through 3-winding transformers;
   ANSI duty is documented screening accuracy in places (see
   `docs/validation/REPORT.md` for what is validated against PSS/E).

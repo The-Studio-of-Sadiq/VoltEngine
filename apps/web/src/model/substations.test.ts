@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import plant from "../../../../examples/industrial_plant.volt.json";
 import factory from "../../../../examples/factory_substation.volt.json";
 import type { Grid } from "./flow";
-import { modelKey } from "./modelKey";
+import { arcFlashKey, modelKey } from "./modelKey";
 import type { Overlays } from "../store";
 import type { StudyResults } from "./voltgrid";
 import {
@@ -341,7 +341,7 @@ describe("substations model", () => {
     // Arc-flash mode
     const stArc = substationStatus(
       base,
-      { arc_flash: { key, data: [{ bus_id: "b1", incident_energy_cal_cm2: 45 }, { bus_id: "b2", incident_energy_cal_cm2: 4 }] } },
+      { arc_flash: { key: arcFlashKey(base), data: [{ bus_id: "b1", incident_energy_cal_cm2: 45 }, { bus_id: "b2", incident_energy_cal_cm2: 4 }] } },
       "arc",
       sub1,
     );

@@ -4,9 +4,9 @@ import { useEditor } from "../store";
 import { elementName, palette, records, updateProperty, type PropertySpec } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { modelKey } from "../model/modelKey";
-import { arcTone, breakerDuty, fixed, power, switchFault, volts } from "../model/annotate";
+import { arcClearingInfo, arcTone, breakerDuty, fixed, power, switchFault, volts } from "../model/annotate";
 import { isConnectionPoint } from "../model/busbarTemplates";
-import { checkPair, relayPickup, relayTms } from "../model/coordination";
+import { checkPair, circuitsAtBusGroup, relayPickup, relayTms } from "../model/coordination";
 import type { ElementKind, Grid } from "../model/flow";
 import { TYPICAL_GENERATOR } from "../model/place";
 import type { Bus, Generator, Substation, Switch } from "../model/voltgrid";
@@ -230,6 +230,16 @@ function RelaySettings() {
   const { coordinationPairs, grid, relays, removeRelay, selectedId, tccCurrents, updateRelay } = useApp();
   const relay = relays.find((item) => item.id === selectedId);
   if (!relay) return null;
+  const circuits = circuitsAtBusGroup(grid, relay.bus);
+  const circuitOptions: string[][] = [["", "Not stated"], ...circuits.map((c) => [c.id, c.label])];
+  if (relay.element && !circuits.some((c) => c.id === relay.element)) {
+    circuitOptions.push([relay.element, `${relay.element} (not at this busbar)`]);
+  }
+  const handleBusChange = (bus: string) => {
+    const nextCircuits = circuitsAtBusGroup(grid, bus);
+    const keepElement = relay.element && nextCircuits.some((c) => c.id === relay.element);
+    updateRelay(relay.id, keepElement ? { bus } : { bus, element: null });
+  };
   const checks = coordinationPairs.filter((pair) => pair.upstream_relay === relay.id || pair.downstream_relay === relay.id).map((pair) => checkPair(grid, pair, tccCurrents.amps)).filter((check) => check !== null && check.current != null);
   const worst = checks.sort((a, b) => (a!.margin ?? -9) - a!.required - ((b!.margin ?? -9) - b!.required))[0];
   return <>
@@ -244,7 +254,9 @@ function RelaySettings() {
     <Field label="CT primary" unit="A" numeric value={String(relay.ct_primary_a ?? "")} onSave={(value) => { if (Number(value) > 0) updateRelay(relay.id, { ct_primary_a: Number(value) }); }} />
     <Field label="Time dial" numeric value={String(relayTms(relay))} onSave={(value) => { if (Number(value) > 0) updateRelay(relay.id, { tms: Number(value) }); }} />
     <Choice label="Curve" value={relay.curve ?? "iec_standard_inverse"} options={RELAY_CURVES.map((curve) => [curve.id, curve.label])} onSave={(curve) => updateRelay(relay.id, { curve })} />
-    <Choice label="Protects" value={relay.bus} options={(grid.buses ?? []).map((bus) => [bus.id, bus.name || bus.id])} onSave={(bus) => updateRelay(relay.id, { bus })} />
+    <Choice label="Busbar" value={relay.bus} options={(grid.buses ?? []).map((bus) => [bus.id, bus.name || bus.id])} onSave={handleBusChange} />
+    <Choice label="Circuit" value={relay.element ?? ""} options={circuitOptions} onSave={(element) => updateRelay(relay.id, { element: element || null })} />
+    {!relay.element && <p className="empty">Arc-flash times stay "assumed" until the circuit is set.</p>}
     <div className="property-actions"><button type="button" className="danger-button" onClick={() => removeRelay(relay.id)}>Delete</button></div>
   </>;
 }
@@ -380,8 +392,9 @@ function Reading({ id, kind }: { id: string; kind: ElementKind }) {
   }
   if (mode === "arc" && kind === "bus") {
     const row = overlays.arc_flash?.data.find((item) => item.bus_id === id);
+    const clearing = row ? arcClearingInfo(row) : null;
     if (row?.incident_energy_cal_cm2 != null) return wrap(<><div className={`num ${arcTone(row.incident_energy_cal_cm2)}`}>{fixed(row.incident_energy_cal_cm2, 1)}<small>cal/cm²</small></div><p>PPE category {row.ppe_category ?? "not given"}</p></>,
-      <>{row.arc_flash_boundary_mm != null && <Fact label="Arc flash boundary" value={fixed(row.arc_flash_boundary_mm / 1000, 2)} unit="m" />}{row.arcing_current_ka != null && <Fact label="Arcing current" value={fixed(row.arcing_current_ka, 1)} unit="kA" />}{row.working_distance_mm != null && <Fact label="Working distance" value={fixed(row.working_distance_mm, 0)} unit="mm" />}{row.clearing_time_s != null && <Fact label="Clearing time" value={fixed(row.clearing_time_s, 2)} unit="s" />}</>);
+      <>{row.arc_flash_boundary_mm != null && <Fact label="Arc flash boundary" value={fixed(row.arc_flash_boundary_mm / 1000, 2)} unit="m" />}{row.arcing_current_ka != null && <Fact label="Arcing current" value={fixed(row.arcing_current_ka, 1)} unit="kA" />}{row.working_distance_mm != null && <Fact label="Working distance" value={fixed(row.working_distance_mm, 0)} unit="mm" />}{clearing?.timeS != null && <Fact label="Clearing time" value={clearing.text} />}</>);
   }
   return null;
 }
@@ -408,7 +421,7 @@ function Connected({ bus }: { bus: string }) {
     {!list.length && <p className="empty">Nothing yet.</p>}</>;
   }
 
-  const USES_BUS: StudyActionId[] = ["qv_curve", "harmonic_scan", "motor_starting", "ieee519", "hosting_capacity", "dynamics_andes"];
+  const USES_BUS: StudyActionId[] = ["qv_curve", "harmonic_scan", "motor_starting", "ieee519", "hosting_capacity", "run_dynamics", "dynamics_andes"];
 
 function StudySettings() {
   const { busChoices, grid, lang, motorKva, resolvedTargetBusId, setMotorKva, setTargetBusId, studyId } = useApp();
@@ -419,7 +432,8 @@ function StudySettings() {
     {USES_BUS.includes(study.id) && <Choice label="Busbar" value={resolvedTargetBusId()} options={busChoices.map((id) => [id, grid.buses?.find((bus) => bus.id === id)?.name || id])} onSave={setTargetBusId} />}
     {study.id === "motor_starting" && <Field label="Motor size" unit="kVA" numeric value={String(motorKva)} onSave={setMotorKva} />}
     {study.id === "line_constants" && <LineConstantsPanel />}
-    {study.id === "dynamics_andes" && <><DynScenariosPanel /><AndesPanel /></>}
+    {(study.id === "dynamics_andes" || study.id === "run_dynamics") && <DynScenariosPanel />}
+    {study.id === "dynamics_andes" && <AndesPanel />}
     {!USES_BUS.includes(study.id) && study.id !== "line_constants" && <p className="empty">Uses the model as drawn. No settings needed.</p>}
   </>;
 }

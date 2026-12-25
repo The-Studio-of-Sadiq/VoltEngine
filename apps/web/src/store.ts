@@ -6,7 +6,7 @@ import type { ArrangementOptions } from "./model/busbarTemplates";
 import { applyDiagramNodeChanges, pruneDiagrams } from "./model/diagrams";
 import { isUngroupedBlockId, moveSubstation, overviewGrid, pruneSubstations } from "./model/substations";
 import type { StudyResults } from "./model/voltgrid";
-import { modelKey } from "./model/modelKey";
+import { arcFlashKey, modelKey } from "./model/modelKey";
 import type { SymbolStyle } from "./model/symbols";
 
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
@@ -46,8 +46,19 @@ export type ArcRow = {
   bolted_fault_ka?: number | null;
   working_distance_mm?: number | null;
   clearing_time_s?: number | null;
+  clearing_time_min_s?: number | null;
+  clearing_source?: string | null;
+  clearing_source_min?: string | null;
+  governing_case?: string | null;
+  exposure_limited?: boolean;
+  protecting_relay?: string | null;
+  relay_operating_time_s?: number | null;
+  relay_current_a?: number | null;
+  relay_operating_time_min_s?: number | null;
+  relay_current_min_a?: number | null;
   electrode_configuration?: string;
   warnings?: string[];
+  error?: string;
 };
 
 /** Last answer of each study drawn on the diagram, with the model it was solved for.
@@ -55,7 +66,7 @@ export type ArcRow = {
 export type Overlays = {
   load_flow?: { data: StudyResults; key: string };
   short_circuit?: { data: StudyResults; key: string };
-  arc_flash?: { data: ArcRow[]; key: string };
+  arc_flash?: { data: ArcRow[]; messages?: string[]; key: string };
 };
 
 export type WorkspaceTab = {
@@ -384,7 +395,7 @@ type EditorState = {
   revision: number;
   /** Which document is on screen; an answer for another document must be dropped. */
   doc: number;
-  setArcFlash: (rows: ArcRow[], solvedGrid?: Grid) => void;
+  setArcFlash: (rows: ArcRow[], solvedGrid?: Grid, messages?: string[]) => void;
   updateGrid: (updater: (grid: Grid) => Grid) => void;
   applyNodeChanges: (changes: NodeChange<FlowNode>[]) => void;
   replaceGrid: (grid: Grid, meta?: FileMeta) => void;
@@ -540,8 +551,13 @@ export const useEditor = create<EditorState>((set) => ({
     }),
   revision: 0,
   doc: 1,
-  setArcFlash: (rows, solvedGrid) =>
-    set((state) => ({ overlays: { ...state.overlays, arc_flash: { data: rows, key: modelKey(solvedGrid ?? state.grid) } } })),
+  setArcFlash: (rows, solvedGrid, messages) =>
+    set((state) => ({
+      overlays: {
+        ...state.overlays,
+        arc_flash: { data: rows, messages: messages ?? [], key: arcFlashKey(solvedGrid ?? state.grid) },
+      },
+    })),
   grid: initialGrid,
   results: null,
   resultKind: null,

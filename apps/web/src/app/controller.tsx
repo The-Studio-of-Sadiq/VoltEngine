@@ -123,8 +123,8 @@ import {
   saveGridFile,
   setWindowTitle,
 } from "../platform";
-import { gradeRelays, relaysFromBreakers } from "../model/coordination";
-import { modelKey } from "../model/modelKey";
+import { circuitsAtBusGroup, gradeRelays, relaysFromBreakers } from "../model/coordination";
+import { arcFlashKey, modelKey } from "../model/modelKey";
 import { placeElement, spotForBus, spotOnBus, transformerSpot, type Placement } from "../model/place";
 import { useEditor, type ArcRow, type Mode } from "../store";
 
@@ -221,8 +221,10 @@ export function useController() {
   const [lfEnforceQlims, setLfEnforceQlims] = useState(false);
   const [scContactPartingCycles, setScContactPartingCycles] = useState(3);
   const [scThermalTimeS, setScThermalTimeS] = useState(1);
-  /** Fault level the arc flash result on screen was solved with. */
+  /** Fault level and exposure limit the arc flash result on screen was solved with. */
   const [arcCase, setArcCase] = useState<FaultCase>("max");
+  const [arcMaxExposureS, setArcMaxExposureS] = useState<number | null>(null);
+  const [arcExposure, setArcExposure] = useState<number | null>(null);
   const [targetBusId, setTargetBusId] = useState("");
   const [motorKva, setMotorKva] = useState("100");
   const [lineConstants, setLineConstants] = useState<LineConstantsForm>(LINE_CONSTANT_PRESETS.overhead);
@@ -257,6 +259,7 @@ export function useController() {
   const [libraryKind, setLibraryKind] = useState("cables");
   const [tccBusy, setTccBusy] = useState(false);
   const [relayBus, setRelayBus] = useState("");
+  const [relayElement, setRelayElement] = useState<string | undefined>(undefined);
   const [relayPickup, setRelayPickup] = useState("200");
   const [relayCt, setRelayCt] = useState("400");
   const [relayCurve, setRelayCurve] = useState("iec_standard_inverse");
@@ -995,7 +998,14 @@ export function useController() {
       const response = await fetch(`${base}/checks/arc-flash/labels`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, case: faultCase, edition: "2018", electrode_configuration: "VCB" }),
+        body: JSON.stringify({
+          grid,
+          case: faultCase,
+          edition: "2018",
+          electrode_configuration: "VCB",
+          clearing_from_tcc: true,
+          ...(arcMaxExposureS != null && arcMaxExposureS > 0 ? { max_exposure_s: arcMaxExposureS } : {}),
+        }),
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadBlob(await response.blob(), "voltengine-arc-flash-labels.pdf");
@@ -1005,7 +1015,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [faultCase, grid, log, resolveApiBase]);
+  }, [arcMaxExposureS, faultCase, grid, log, resolveApiBase]);
 
   const diagramExportContext = useCallback(() => {
     if (!activeDiagram) {
@@ -1544,10 +1554,11 @@ export function useController() {
       const request = buildStudyRequest(action, withResults(grid, overlays), grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, {
         fault: faultType,
         faultCase: options?.faultCase ?? faultCase,
+        maxExposureS: arcMaxExposureS,
         targetBusId: resolvedTargetBusId(),
         motorKva: Number(motorKva) || 100,
         lineConstants,
-        dynamicsEvents: action === "dynamics_andes"
+        dynamicsEvents: action === "dynamics_andes" || action === "run_dynamics"
           ? dynScenarios.find((item) => item.name === activeDynScenario)?.events
           : undefined,
       });
@@ -1567,15 +1578,23 @@ export function useController() {
         log("success", "Loads scaled ×1.5 — use Undo (Ctrl Z) to revert.");
         return;
       }
+      if (action === "run_dynamics") payload.events = request.body.events;
       const summary = summarizeAnalysis(action, payload);
       setAnalysis({ title: label, action, payload, summary });
-      setAnalysisKey(modelKey(grid));
+      setAnalysisKey(action === "arc_flash" ? arcFlashKey(grid) : modelKey(grid));
       if (action === "arc_flash") {
         const level = options?.faultCase ?? faultCase;
-        setArcFlash(((payload as { rows?: ArcRow[] }).rows ?? []), grid);
+        const payloadMessages = Array.isArray((payload as { messages?: unknown }).messages)
+          ? (payload as { messages: unknown[] }).messages.map(String).filter(Boolean)
+          : [];
+        setArcFlash(((payload as { rows?: ArcRow[] }).rows ?? []), grid, payloadMessages);
         setArcCase(level);
+        setArcExposure(arcMaxExposureS);
+        for (const msg of payloadMessages) log("info", msg);
+        log("success", summary[payloadMessages.length] ?? summary[0] ?? `${label} finished.`);
+      } else {
+        log("success", summary[0] ?? `${label} finished.`);
       }
-      log("success", summary[0] ?? `${label} finished.`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       if (error instanceof TypeError) setSolverStatus("offline");
@@ -1585,7 +1604,7 @@ export function useController() {
     } finally {
       if (run.latest()) setBusy(false);
     }
-  }, [activeDynScenario, beginRun, dynScenarios, faultCase, faultType, grid, lineConstants, log, motorKva, resolveApiBase, resolvedTargetBusId, setArcFlash, setMode, updateGrid]);
+  }, [activeDynScenario, arcMaxExposureS, beginRun, dynScenarios, faultCase, faultType, grid, lineConstants, log, motorKva, overlays, resolveApiBase, resolvedTargetBusId, setArcFlash, setMode, updateGrid]);
 
   const relays = grid.relays ?? [];
   const coordinationPairs = grid.coordination_pairs ?? [];
@@ -1596,11 +1615,16 @@ export function useController() {
       log("error", "Add a busbar before adding a relay.");
       return;
     }
+    const circuits = circuitsAtBusGroup(grid, bus);
+    const chosenElement = relayElement === undefined
+      ? (circuits.length === 1 ? circuits[0].id : null)
+      : (relayElement && circuits.some((c) => c.id === relayElement) ? relayElement : null);
     const id = nextId(grid, "relay");
     const relay: Relay = {
       id,
       name: id,
       bus,
+      ...(chosenElement ? { element: chosenElement } : {}),
       ct_primary_a: Number(relayCt) || 400,
       ct_secondary_a: 5,
       curve: relayCurve,
@@ -1609,7 +1633,7 @@ export function useController() {
     };
     updateGrid((model) => ({ ...model, relays: [...(model.relays ?? []), relay] }));
     log("info", `Relay ${id} added at ${bus} (pickup ${relay.pickup_a} A, TMS ${relay.tms}).`);
-  }, [busChoices, grid, log, relayBus, relayCt, relayCurve, relayPickup, relayTms, updateGrid]);
+  }, [busChoices, grid, log, relayBus, relayCt, relayCurve, relayElement, relayPickup, relayTms, updateGrid]);
 
   const updateRelay = useCallback((relayId: string, patch: Partial<Relay>) => {
     updateGrid((model) => ({
@@ -2142,12 +2166,18 @@ export function useController() {
     setOpenPage(null);
     setActiveTab("Results");
     setRunError(null);
-    const solved = target === "lf" ? overlays.load_flow : target === "sc" ? overlays.short_circuit : target === "arc" ? overlays.arc_flash : true;
+    const solved = target === "lf"
+      ? overlays.load_flow
+      : target === "sc"
+        ? overlays.short_circuit
+        : target === "arc"
+          ? (overlays.arc_flash && overlays.arc_flash.key === arcFlashKey(grid) ? overlays.arc_flash : undefined)
+          : true;
     // Opened before the solver has started, or while another study runs: run once it is free.
     const free = solverStatus === "ready" && !busy && !tccBusy;
     waitingMode.current = !solved && !free ? target : null;
     if (!solved && free) runMode(target);
-  }, [busy, overlays, runMode, setMode, solverStatus, tccBusy]);
+  }, [busy, grid, overlays, runMode, setMode, solverStatus, tccBusy]);
   const showPage = useCallback((target: PageId) => { enterMode(pageMode(target)); setOpenPage(target); }, [enterMode]);
   /** The drawing, with the results of the study on screen if there is one. */
   const showDiagram = useCallback(() => setOpenPage(null), []);
@@ -2387,7 +2417,7 @@ export function useController() {
   /** Result the Problems list speaks for: the study on screen, or the last one run. Never an out-of-date one. */
   const checked = mode === "lf" ? fresh(overlays.load_flow) : mode === "sc" ? fresh(overlays.short_circuit) : results;
   const violations = checked?.violations ?? [];
-  const analysisStale = !!analysis && analysisKey !== key;
+  const analysisStale = !!analysis && analysisKey !== (analysis.action === "arc_flash" ? arcFlashKey(grid) : key);
   const analysisTable = analysis ? extractTable(analysis.payload) : null;
   const cableReport: CableSizingReport | null =
     analysis?.action === "cable_sizing" ? (analysis.payload as CableSizingReport) : null;
@@ -2812,6 +2842,8 @@ export function useController() {
     tccBusy,
     relayBus,
     setRelayBus,
+    relayElement,
+    setRelayElement,
     relayPickup,
     setRelayPickup,
     relayCt,
@@ -2963,6 +2995,9 @@ export function useController() {
     checked,
     analysisStale,
     arcCase,
+    arcMaxExposureS,
+    setArcMaxExposureS,
+    arcExposure,
     analysisTable,
     cableReport,
     runAllProgress,

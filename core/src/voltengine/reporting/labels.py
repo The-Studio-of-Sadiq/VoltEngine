@@ -37,7 +37,10 @@ def _clearing_text(row: dict[str, Any]) -> str:
         time_s = reduced_s
     if time_s is None:
         return "not stated"
-    return f"{float(time_s):.3g} s ({_CLEARING_SOURCE.get(str(source), 'source not stated')})"
+    text = f"{float(time_s):.3g} s ({_CLEARING_SOURCE.get(str(source), 'source not stated')})"
+    if row.get("exposure_limited"):
+        text += ", limited to the exposure time"
+    return text
 
 
 def _category_key(category: str) -> str:

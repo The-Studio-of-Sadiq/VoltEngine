@@ -118,3 +118,42 @@ if __name__ == "__main__":
     test_pv_curve_factory()
     test_qv_curve_factory()
     print("All tests passed!")
+
+
+def test_load_scaling_reaches_loads_entered_per_phase():
+    from voltengine.solvers.scaling import scale_grid
+    from voltengine.solvers.studies import run_load_flow
+    from voltengine.solvers.timeseries import run_time_series
+
+    def grid(**load):
+        return VoltGrid.model_validate(
+            {
+                "id": "phases",
+                "buses": [{"id": "a", "vn_kv": 20.0}, {"id": "b", "vn_kv": 20.0}],
+                "external_grids": [{"id": "eg", "bus": "a"}],
+                "lines": [
+                    {"id": "l", "from_bus": "a", "to_bus": "b", "length_km": 1.0, "r_ohm_per_km": 1.0,
+                     "x_ohm_per_km": 2.0, "max_i_ka": 1.0}
+                ],
+                "loads": [{"id": "ld", "bus": "b", "p_mw": 6.0, "q_mvar": 1.5, **load}],
+            }
+        )
+
+    total = grid()
+    phases = grid(p_a_mw=1.0, p_b_mw=2.0, p_c_mw=3.0, q_a_mvar=1.5)
+    for factor in (0.0, 1.0, 2.0, 3.0):
+        # Constant power behind 1 + j2 ohm at 20 kV
+        p, q = 6.0 * factor / 400.0, 1.5 * factor / 400.0
+        b = 1.0 - 2.0 * (p + 2.0 * q)
+        by_hand = ((b + (b**2 - 20.0 * (p**2 + q**2)) ** 0.5) / 2.0) ** 0.5
+        for base in (total, phases):
+            scaled = scale_grid(base, factor)
+            VoltGrid.model_validate(scaled.model_dump())  # phase values still add up to the total
+            assert abs(run_load_flow(scaled).buses["b"].vm_pu - by_hand) < 1e-6
+    steps = [{"load_scale": 1.0}, {"load_scale": 3.0}]
+    assert run_time_series(phases, steps)["max_loading_percent"] == run_time_series(total, steps)["max_loading_percent"]
+    nose = [pv_curve(g, step=0.5, max_factor=40.0)["nose_factor"] for g in (total, phases)]
+    assert nose[0] == nose[1] and nose[0] > 1.0
+
+    # An injection entered as a negative load is scaled as well, not set to zero.
+    assert scale_grid(grid(p_mw=-6.0), 2.0).loads[0].p_mw == -12.0

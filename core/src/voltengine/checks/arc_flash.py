@@ -31,9 +31,12 @@ least certain -- stated explicitly so it can be removed or revised):
 * Default working distances d (NFPA 70E-style, stated): <= 1 kV -> 455 mm;
   1-5 kV -> 610 mm; > 5 kV -> 910 mm
 
-Arc duration equals the caller-supplied clearing/device operating time: there is
-no TCC solver, no arcing-time calculation and no 2 s cut-off. The arc-flash
-boundary is the distance where E = 1.2 cal/cm^2, solved analytically.
+Arc duration equals the supplied clearing/device operating time. When
+``clearing_from_tcc`` is enabled via :func:`arc_flash_study`, relay times are
+derived at each relay's share of the IEEE 1584-2002 arcing current (using the
+lower 85 % current below 1 kV); direct calls to :func:`arc_flash_estimate`
+use the caller-supplied ``clearing_time_s``. Above 15 kV the Lee method is
+used. The arc-flash boundary is the distance where E = 1.2 cal/cm^2.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from __future__ import annotations
 import math
 
 from voltengine.cgm.models import Bus, ShortCircuitBusResult, StudyResults, VoltGrid
+from voltengine.checks.arc_flash_2018 import lee_energy_and_boundary
 
 _K1_OPEN_AIR = -0.792
 _K1_BOX = -0.555
@@ -89,6 +93,40 @@ def _distance_exponent(v_kv: float, electrode_config: str) -> float:
     return 1.641 if electrode_config == "box" else 2.0
 
 
+def arcing_current_2002(
+    v_kv: float,
+    ik_ka: float,
+    gap_mm: float | None = None,
+    electrode_config: str = "box",
+) -> tuple[float, ...]:
+    """IEEE 1584-2002 arcing current(s) in kA.
+
+    Below 1 kV returns ``(Ia, 0.85 * Ia)``; for 1-15 kV returns ``(Ia,)``;
+    above 15 kV returns ``(Ib,)``.
+    """
+    v_kv = float(v_kv)
+    ik_ka = float(ik_ka)
+    if v_kv <= 0.0:
+        raise ValueError("v_kv must be positive")
+    if ik_ka <= 0.0:
+        raise ValueError("ik_ka must be positive")
+    cfg = electrode_config.strip().lower()
+    if cfg not in ("box", "open"):
+        raise ValueError("electrode_config must be 'box' or 'open'")
+    if v_kv > 15.0:
+        return (ik_ka,)
+    if v_kv >= 1.0:
+        return (10.0 ** (0.00402 + 0.983 * math.log10(ik_ka)),)
+    gap = _default_gap_mm(v_kv) if gap_mm is None else float(gap_mm)
+    if gap <= 0.0:
+        raise ValueError("gap_mm must be positive")
+    k = -0.097 if cfg == "box" else -0.153
+    lg_ik = math.log10(ik_ka)
+    lg_ia = k + 0.662 * lg_ik + 0.0966 * v_kv + 0.000526 * gap + 0.5588 * v_kv * lg_ik - 0.00304 * gap * lg_ik
+    ia = 10.0 ** lg_ia
+    return (ia, 0.85 * ia)
+
+
 def arc_flash_estimate(
     v_kv: float,
     ik_ka: float,
@@ -98,7 +136,7 @@ def arc_flash_estimate(
     grounded: bool = True,
     gap_mm: float | None = None,
 ) -> dict:
-    """IEEE 1584-2002 incident-energy estimate at a bus.
+    """IEEE 1584-2002 incident-energy estimate at a bus (Lee method above 15 kV).
 
     Parameters
     ----------
@@ -108,8 +146,7 @@ def arc_flash_estimate(
         Bolted 3-phase short-circuit duty in kA rms symmetrical (e.g.
         ``ShortCircuitBusResult.ikss_ka``).
     clearing_time_s:
-        Device operating / clearing time in seconds (caller-supplied; no TCC
-        solver is available yet). This is returned as ``arc_duration_s``.
+        Device operating / clearing time in seconds. Returned as ``arc_duration_s``.
     working_distance_mm:
         Distance from arc to worker in mm. Defaults by voltage class
         (<=1 kV: 455 mm; 1-5 kV: 610 mm; >5 kV: 910 mm).
@@ -125,8 +162,7 @@ def arc_flash_estimate(
     -------
     dict with ``incident_energy_cal_cm2``, ``arc_duration_s``,
     ``boundary_distance_m`` (distance where E = 1.2 cal/cm^2), ``ik_ka``,
-    ``v_kv``, ``model`` (``"IEEE 1584-2002"``), ``standard`` note, and
-    ``assumptions`` (list of strings).
+    ``v_kv``, ``model``, ``standard`` note, and ``assumptions`` (list of strings).
     """
     v_kv = float(v_kv)
     ik_ka = float(ik_ka)
@@ -150,6 +186,29 @@ def arc_flash_estimate(
     d_mm = _default_working_distance_mm(v_kv) if working_distance_mm is None else float(working_distance_mm)
     if d_mm <= 0.0:
         raise ValueError("working_distance_mm must be positive")
+
+    if v_kv > 15.0:
+        energy_j, afb_mm = lee_energy_and_boundary(v_kv, ik_ka, clearing_time_s, d_mm)
+        return {
+            "incident_energy_cal_cm2": energy_j / J_PER_CAL,
+            "arc_duration_s": clearing_time_s,
+            "boundary_distance_m": afb_mm / 1000.0,
+            "ik_ka": ik_ka,
+            "v_kv": v_kv,
+            "model": "Lee (above 15 kV; IEEE 1584-2002 model not valid)",
+            "standard": "IEEE_1584_2018 pack-declared; Voc above 15 kV uses the Lee method",
+            "electrode_config": electrode_config,
+            "grounded": grounded,
+            "gap_mm": gap,
+            "working_distance_mm": d_mm,
+            "assumptions": [
+                "Voc above 15 kV: Lee method used; IEEE 1584-2002 empirical model is not valid above 15 kV",
+                f"working distance d={d_mm:g} mm (NFPA 70E-style default for >5 kV class)",
+                "1 cal/cm^2 = 4.184 J/cm^2",
+                "arc_duration_s equals the supplied clearing time; no automatic cut-off unless max_exposure_s is set",
+            ],
+        }
+
     nf = _distance_exponent(v_kv, electrode_config)
     cf = _calculation_factor(v_kv)
 
@@ -169,7 +228,7 @@ def arc_flash_estimate(
         f"electrode gap G={gap:g} mm (voltage-table default; source uncertain)",
         f"working distance d={d_mm:g} mm (NFPA 70E-style default for {'<=' if v_kv <= 1 else ''}1 kV / 1-5 kV / >5 kV classes)",
         "1 cal/cm^2 = 4.184 J/cm^2",
-        "arc_duration_s equals the caller-supplied clearing time; no TCC/arcing-time calculation or 2 s cut-off",
+        "arc_duration_s equals the supplied clearing time; no automatic cut-off unless max_exposure_s is set",
     ]
 
     return {
@@ -202,6 +261,9 @@ def arc_flash_at_buses(
     sc_result,
     clearing_times: dict[str, float] | None = None,
     default_time_s: float = 0.2,
+    *,
+    derived: dict[str, list[dict]] | None = None,
+    max_exposure_s: float | None = None,
     **kw,
 ) -> list[dict]:
     """IEEE 1584-2002 incident-energy estimate per bus with short-circuit duty.
@@ -210,9 +272,10 @@ def arc_flash_at_buses(
     mapping of bus id -> object with ``ikss_ka``. Rows are returned only for
     buses that have a duty entry; buses without duty are skipped entirely, and an
     entry without a usable current gives a row with ``error`` and no energy.
-    ``clearing_times`` maps bus id -> device operating time in seconds
-    (caller-supplied; no TCC solver yet); ``default_time_s`` applies elsewhere.
-    Additional keyword arguments are forwarded to :func:`arc_flash_estimate`.
+    ``clearing_times`` maps bus id -> device operating time in seconds;
+    ``derived`` holds per-bus TCC relay entries from :func:`clearing_times_from_relays`;
+    ``default_time_s`` applies elsewhere. Additional keyword arguments are
+    forwarded to :func:`arc_flash_estimate`.
     """
     sc_map = getattr(sc_result, "short_circuit", None)
     if sc_map is None:
@@ -226,17 +289,40 @@ def arc_flash_at_buses(
         if not has_fault_current(fault):
             rows.append({"bus_id": bus_id, "bus_name": bus.name, "error": NO_FAULT_CURRENT})
             continue
-        time_s, source = float(default_time_s), "default"
+        ias = arcing_current_2002(
+            float(bus.vn_kv),
+            float(fault.ikss_ka),
+            gap_mm=kw.get("gap_mm"),
+            electrode_config=kw.get("electrode_config", "box"),
+        )
+        gov = None
+        exposure_limited = False
         if clearing_times and bus_id in clearing_times:
             time_s, source = float(clearing_times[bus_id]), "entered"
+        elif derived and bus_id in derived:
+            gov = derived[bus_id][-1]
+            time_s, source = float(gov["time_s"]), gov["source"]
+            exposure_limited = bool(gov.get("exposure_limited", False))
+        else:
+            time_s, source = float(default_time_s), "default"
+            if max_exposure_s is not None and time_s > max_exposure_s:
+                time_s = float(max_exposure_s)
+                exposure_limited = True
         row = arc_flash_estimate(float(bus.vn_kv), float(fault.ikss_ka), time_s, **kw)
-        rows.append(
-            {
-                "bus_id": bus_id,
-                "bus_name": bus.name,
-                **row,
-                "clearing_time_s": time_s,
-                "clearing_source": source,
-            }
-        )
+        out = {
+            "bus_id": bus_id,
+            "bus_name": bus.name,
+            **row,
+            "arcing_current_ka": round(ias[0], 3),
+            "clearing_time_s": time_s,
+            "clearing_source": source,
+            "exposure_limited": exposure_limited,
+        }
+        if len(ias) > 1:
+            out["reduced_arcing_current_ka"] = round(ias[1], 3)
+        if gov is not None:
+            out["protecting_relay"] = gov["relay_id"]
+            out["relay_operating_time_s"] = gov["relay_time_s"]
+            out["relay_current_a"] = gov["relay_current_a"]
+        rows.append(out)
     return rows

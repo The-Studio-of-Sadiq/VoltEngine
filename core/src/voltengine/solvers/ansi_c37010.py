@@ -309,7 +309,7 @@ def _motor_default_xr(hp: float) -> float:
 
 def _parse_motor_load(load: Load) -> tuple[AnsiMotorContribution | None, list[str]]:
     assumptions: list[str] = []
-    scale = float(load.scaling or 1.0)
+    scale = float(load.scaling)
     p_mw = abs(float(load.p_mw)) * scale
     q_mvar = float(load.q_mvar) * scale
 
@@ -1067,6 +1067,16 @@ def run_c37010_short_circuit(
     bus_ids, reachable, errors = _source_buses_and_reachable(work_grid, case, include_motors, motors)
     if errors:
         result.messages.extend(errors)
+    unrated = [
+        (u.name or "").strip() or u.id
+        for u in (*work_grid.static_generators, *work_grid.storages)
+        if u.in_service and not u.sn_mva and u.bus in (reachable or bus_ids)
+    ]
+    if unrated:
+        result.messages.append(
+            f"Left out of the fault current because the rated power is missing: {', '.join(unrated)}. "
+            "The real fault current is higher. Enter the rated power."
+        )
     if not reachable:
         result.messages.append(
             "ANSI short-circuit calculation requires an in-service source "

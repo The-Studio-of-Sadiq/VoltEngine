@@ -2,9 +2,9 @@
 
 Linearised model: flat voltage profile, ``P = B * theta`` with branch
 susceptances from series reactance only (resistance, shunts, taps and
-phase shifters neglected; losses ignored). Injections: loads/storages
-draw (storage ``p_mw > 0`` = charging), static generators and synchronous
-generators inject at fixed P. The slack bus (first in-service external
+phase shifters neglected; losses ignored). Injections: loads, motors and
+storages draw (storage ``p_mw > 0`` = charging), static generators and
+synchronous generators inject at fixed P. The slack bus (first in-service external
 grid, else a ``slack`` generator) holds angle 0 and absorbs the power
 balance; without one the load flow is not solved. Three-winding transformers
 enter through their star reactances, but their flows are not listed.
@@ -29,6 +29,7 @@ from voltengine.solvers.bus_fusion import (
     reachable_buses,
     supply_buses,
 )
+from voltengine.solvers.motor_loads import motors_as_loads
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,7 @@ def _injections_pu(grid: VoltGrid, bus_ids: list[str]) -> np.ndarray:
     base = float(grid.sn_mva)
     index = {bid: i for i, bid in enumerate(bus_ids)}
     injections = np.zeros(len(bus_ids))
-    for load in grid.loads:
+    for load in motors_as_loads(grid).loads:
         if load.in_service and load.bus in index:
             injections[index[load.bus]] -= load.p_mw * load.scaling / base
     for sg in grid.static_generators:

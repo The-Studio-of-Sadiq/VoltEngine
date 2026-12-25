@@ -14,6 +14,7 @@ Rules of the contract (v1.1 is strictly additive over v1.0):
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -288,7 +289,7 @@ class Generator(_Element):
     earthing_r_ohm: NonNeg | None = None
     earthing_x_ohm: NonNeg | None = None
     h_s: NonNeg | None = Field(default=None, description="Inertia constant H (s, machine base)")
-    d_pu: NonNeg | None = Field(default=None, description="Damping coefficient D (pu)")
+    d_pu: NonNeg | None = Field(default=None, description="Damping coefficient D (pu power per pu speed, machine base)")
     t_dp0_s: Positive | None = Field(default=None, description="d-axis transient open-circuit time constant T'd0 (s)")
     t_dpp0_s: Positive | None = Field(default=None, description="d-axis subtransient open-circuit time constant T''d0 (s)")
     layout: NodeLayout = Field(default_factory=NodeLayout)
@@ -312,6 +313,16 @@ class Motor(_Element):
     xd_pu: Positive | None = None
     hp_override: Positive | None = Field(default=None, description="ANSI C37.010 horsepower bracket override")
     layout: NodeLayout = Field(default_factory=NodeLayout)
+
+    def electrical_power(self) -> tuple[float, float]:
+        """Electrical active and reactive power drawn by the motor (MW, Mvar)."""
+        p_mw = (
+            float(self.pn_mech_mw)
+            * (float(self.loading_percent) / 100.0)
+            / (float(self.efficiency_percent) / 100.0)
+        )
+        q_mvar = p_mw * math.tan(math.acos(float(self.cos_phi))) if self.cos_phi < 1.0 else 0.0
+        return p_mw, q_mvar
 
 
 class Storage(_Element):
@@ -743,14 +754,22 @@ class Relay(_Base):
     """Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
 
     ``pickup_a`` is the primary-referred pickup current in amperes (i.e. the
-    setting seen on the primary side). ``tms`` is the time multiplier setting
-    for inverse-time curves, or the definite time delay in seconds for
-    ``definitive_time`` curves.
+    setting seen on the primary side, at the voltage of ``bus``). ``tms`` is
+    the time multiplier setting for inverse-time curves, or the definite time
+    delay in seconds for ``definitive_time`` curves.
     """
 
     id: Id
     name: str = ""
     bus: Id
+    element: Id | None = Field(
+        default=None,
+        description=(
+            "Circuit the relay measures: a line, transformer or supply at `bus`. "
+            "Relays are treated as phase overcurrent relays; an earth-fault relay "
+            "does not see a three-phase arc."
+        ),
+    )
     ct_primary_a: float = Field(default=100.0, gt=0)
     ct_secondary_a: float = Field(default=5.0, gt=0)
     curve: str = "iec_standard_inverse"
@@ -1000,6 +1019,8 @@ class VoltGrid(_Base):
             relay_ids.add(relay.id)
             if relay.bus not in bus_ids:
                 raise ValueError(f"relay {relay.id!r} references unknown bus {relay.bus!r}")
+            if relay.element is not None and relay.element not in element_ids:
+                raise ValueError(f"relay {relay.id!r} references unknown element {relay.element!r}")
         for pair in self.coordination_pairs:
             if pair.id in seen:
                 raise ValueError(f"duplicate coordination pair id: {pair.id!r}")

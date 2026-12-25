@@ -389,12 +389,15 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         )
 
     for load in grid.loads:
-        emit_load(load.bus, load.p_mw, load.q_mvar, 1 if load.in_service else 0,
-                  float(load.scaling or 1.0), load.name)
+        # SCALE in the record is a yes/no flag, so the scaling factor goes into the power.
+        scale = float(load.scaling)
+        emit_load(load.bus, load.p_mw * scale, load.q_mvar * scale,
+                  1 if load.in_service else 0, 1.0, load.name)
     n_sg = 0
     for sg in grid.static_generators:
         n_sg += 1
-        emit_load(sg.bus, -sg.p_mw * float(sg.scaling or 1.0), -sg.q_mvar,
+        scale = float(sg.scaling)
+        emit_load(sg.bus, -sg.p_mw * scale, -sg.q_mvar * scale,
                   1 if sg.in_service else 0, 1.0, sg.name)
     n_st = 0
     for st in grid.storages:
@@ -508,10 +511,17 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         ident = _ckt(gen_counters[motor.bus])
         lines.append(
             f"{numbers[motor.bus]:>6},{ident},{-p_in:10.3f},{-q_in:10.3f},"
-            f"  9999.000, -9999.000,1.00000,{numbers[motor.bus]:>6},   0,"
+            f"{-q_in:10.3f},{-q_in:10.3f},1.00000,{numbers[motor.bus]:>6},   0,"
             f"{s_rated:10.3f},{zr:11.5E},{zx:11.5E},0.00000E+00,0.00000E+00,1.00000,"
             f"{1 if motor.in_service else 0},  100.0,  9999.000, -9999.000,0,"
             f" 11,0.6667,   1,0.3333"
+        )
+
+    sync = [m.id for m in grid.motors if m.kind == "synchronous"]
+    if sync:
+        notes.append(
+            "Synchronous motors written as machines with negative output and fixed reactive power: "
+            f"{name_some(grid, sync)}."
         )
 
     # ---- switching device ratings + branches -------------------------------
@@ -549,8 +559,8 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         circuits[key] = circuits.get(key, 0) + 1
         par = max(int(trafo.parallel or 1), 1)
         sn = float(trafo.sn_mva) * par
-        r_pu = float(trafo.vkr_percent) / 100.0 / par
-        x_pu = math.sqrt(max(float(trafo.vk_percent) ** 2 - float(trafo.vkr_percent) ** 2, 0.0)) / 100.0 / par
+        r_pu = float(trafo.vkr_percent) / 100.0
+        x_pu = math.sqrt(max(float(trafo.vk_percent) ** 2 - float(trafo.vkr_percent) ** 2, 0.0)) / 100.0
         bus_hv_vn = bus_by_id[trafo.hv_bus].vn_kv
         bus_lv_vn = bus_by_id[trafo.lv_bus].vn_kv
         vn_hv = float(trafo.vn_hv_kv)

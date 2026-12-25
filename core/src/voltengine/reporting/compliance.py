@@ -24,15 +24,22 @@ def _build_load_flow_rows(
 
     for line_id, branch_result in lf_result.lines.items():
         line = next((ln for ln in grid.lines if ln.id == line_id), None)
-        if line:
+        if line and math.isfinite(branch_result.loading_percent):
             for bus_id in (line.from_bus, line.to_bus):
                 current = bus_loadings.get(bus_id, 0.0)
                 bus_loadings[bus_id] = max(current, branch_result.loading_percent)
 
     for trafo_id, branch_result in lf_result.transformers.items():
         trafo = next((t for t in grid.transformers if t.id == trafo_id), None)
-        if trafo:
+        if trafo and math.isfinite(branch_result.loading_percent):
             for bus_id in (trafo.hv_bus, trafo.lv_bus):
+                current = bus_loadings.get(bus_id, 0.0)
+                bus_loadings[bus_id] = max(current, branch_result.loading_percent)
+
+    for t3_id, branch_result in lf_result.transformers3w.items():
+        t3 = next((t for t in grid.transformers3w if t.id == t3_id), None)
+        if t3 and math.isfinite(branch_result.loading_percent):
+            for bus_id in (t3.hv_bus, t3.mv_bus, t3.lv_bus):
                 current = bus_loadings.get(bus_id, 0.0)
                 bus_loadings[bus_id] = max(current, branch_result.loading_percent)
 

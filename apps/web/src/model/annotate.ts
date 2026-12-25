@@ -2,8 +2,8 @@
  *  drawing, the model list and the inspector so they can never disagree. */
 
 import type { Grid } from "./flow";
-import type { Load } from "./voltgrid";
-import { modelKey } from "./modelKey";
+import type { Load, Motor } from "./voltgrid";
+import { arcFlashKey, modelKey } from "./modelKey";
 import { loadingTone, voltageTone, type ResultTone } from "./results";
 import type { ArcRow, Mode, Overlays } from "../store";
 
@@ -28,6 +28,15 @@ export function loadPower(item: Load): number {
   const phases = [item.p_a_mw, item.p_b_mw, item.p_c_mw, item.q_a_mvar, item.q_b_mvar, item.q_c_mvar];
   const total = phases.some((value) => value != null) ? (item.p_a_mw ?? 0) + (item.p_b_mw ?? 0) + (item.p_c_mw ?? 0) : item.p_mw;
   return total * (item.scaling ?? 1);
+}
+
+/** Electrical active power (MW) a motor draws from the network. */
+export function motorPower(item: Pick<Motor, "pn_mech_mw" | "loading_percent" | "efficiency_percent">): number {
+  const pn = item.pn_mech_mw ?? 0;
+  const loading = item.loading_percent ?? 100;
+  const efficiency = item.efficiency_percent ?? 95;
+  if (efficiency <= 0) return 0;
+  return (pn * (loading / 100)) / (efficiency / 100);
 }
 
 export type ShortCircuitFault = { ikss_ka?: number | null; ip_ka?: number | null; ith_ka?: number | null; skss_mw?: number | null };
@@ -82,6 +91,29 @@ export const volts = (kv: number) => (kv < 1 ? `${+(kv * 1000).toFixed(0)} V` : 
 export type VoltageClass = "ehv" | "hv" | "lv";
 export const voltageClass = (kv: number): VoltageClass => (kv > 36 ? "ehv" : kv > 1 ? "hv" : "lv");
 
+const CLEARING_SOURCES: Record<string, string> = {
+  tcc: "from relay settings",
+  assumed: "assumed",
+  default: "default",
+  entered: "entered",
+};
+
+/** Governing clearing time and plain-English source for an arc-flash row. */
+export function arcClearingInfo(row: ArcRow): { timeS: number | null; source: string | null; text: string } {
+  let timeS = row.clearing_time_s ?? null;
+  let source = row.clearing_source ?? null;
+  if (row.governing_case === "reduced" && row.clearing_time_min_s != null) {
+    source = row.clearing_source_min ?? (row.clearing_time_min_s === row.clearing_time_s ? source : null);
+    timeS = row.clearing_time_min_s;
+  }
+  if (timeS == null || !Number.isFinite(timeS)) {
+    return { timeS: null, source, text: "" };
+  }
+  const sourceLabel = source ? (CLEARING_SOURCES[source] ?? source) : "";
+  const parts = [sourceLabel, row.exposure_limited ? "limited to the exposure time" : ""].filter(Boolean);
+  const text = `${fixed(timeS, 3)} s${parts.length ? ` (${parts.join(", ")})` : ""}`;
+  return { timeS, source, text };
+}
 /** Above 8 cal/cm² everyday arc-rated clothing (PPE category 2) is not enough; above 40 no category covers live work. */
 export const arcTone = (energy: number): ResultTone => (energy > 40 ? "critical" : energy > 8 ? "warning" : "normal");
 
@@ -90,7 +122,8 @@ const overlayFor: Record<Mode, keyof Overlays | null> = { build: null, lf: "load
 export function overlayState(grid: Grid, overlays: Overlays, mode: Mode): { solved: boolean; stale: boolean } {
   const field = overlayFor[mode];
   const overlay = field ? overlays[field] : undefined;
-  return { solved: !!overlay, stale: !!overlay && overlay.key !== modelKey(grid) };
+  const key = mode === "arc" ? arcFlashKey(grid) : modelKey(grid);
+  return { solved: !!overlay, stale: !!overlay && overlay.key !== key };
 }
 
 export function annotate(grid: Grid, overlays: Overlays, mode: Mode, faultBus: string | null): Annotations {
@@ -167,7 +200,7 @@ export function annotate(grid: Grid, overlays: Overlays, mode: Mode, faultBus: s
     if (lf && Math.abs(mega) > 1e-6) flow.set(`connection-${id}`, (mega > 0) === supplies ? "back" : "ahead");
   };
   (grid.loads ?? []).forEach((item) => terminal(item, loadPower(item), "W", false));
-  (grid.motors ?? []).forEach((item) => terminal(item, ((item.pn_mech_mw ?? 0) * ((item.loading_percent ?? 100) / 100)) / ((item.efficiency_percent || 100) / 100), "W", false));
+  (grid.motors ?? []).forEach((item) => terminal(item, motorPower(item), "W", false));
   (grid.static_generators ?? []).forEach((item) => terminal(item, item.p_mw * (item.scaling ?? 1), "W", true));
   (grid.generators ?? []).forEach((item) => terminal(item, item.p_mw, "W", true));
   (grid.storages ?? []).forEach((item) => terminal(item, item.p_mw ?? 0, "W", false));

@@ -294,5 +294,47 @@ class TestHarmonicsEndpoint:
         assert isinstance(body["resonance_peaks"], list)
 
 
+@pytest.mark.parametrize("freq_hz", [50, 60])
+def test_phasor_scan_parallel_capacitance_and_frequency(freq_hz: int):
+    """Fault 6 (phasor scan): shunt charging scales with parallel and grid.frequency_hz."""
+    def _grid(parallel: int, split_lines: bool = False) -> VoltGrid:
+        lines = (
+            [
+                {
+                    "id": f"L{k}", "from_bus": "bus-1", "to_bus": "bus-2",
+                    "length_km": 5.0, "r_ohm_per_km": 0.03, "x_ohm_per_km": 0.15,
+                    "c_nf_per_km": 5000.0, "max_i_ka": 2.0, "parallel": 1,
+                }
+                for k in range(parallel)
+            ]
+            if split_lines
+            else [
+                {
+                    "id": "L1", "from_bus": "bus-1", "to_bus": "bus-2",
+                    "length_km": 5.0, "r_ohm_per_km": 0.03, "x_ohm_per_km": 0.15,
+                    "c_nf_per_km": 5000.0, "max_i_ka": 2.0, "parallel": parallel,
+                }
+            ]
+        )
+        return VoltGrid.model_validate(
+            {
+                "id": f"phasor-par-{freq_hz}",
+                "frequency_hz": freq_hz,
+                "buses": [{"id": "bus-1", "vn_kv": 11.0}, {"id": "bus-2", "vn_kv": 11.0}],
+                "external_grids": [{"id": "grid", "bus": "bus-1", "vm_pu": 1.0, "s_sc_max_mva": 250.0, "rx_max": 0.1}],
+                "lines": lines,
+            }
+        )
+
+    res_par2 = harmonic_frequency_scan(_grid(2, False), {"bus-2": {13: 10.0}}, orders=[13])
+    res_two = harmonic_frequency_scan(_grid(2, True), {"bus-2": {13: 10.0}}, orders=[13])
+    assert res_par2["buses"]["bus-2"]["v_harmonics"][13]["magnitude_v"] == pytest.approx(
+        res_two["buses"]["bus-2"]["v_harmonics"][13]["magnitude_v"], rel=1e-6
+    )
+    assert res_par2["impedance_sweeps"]["bus-2"][13]["z_dp_mag_pu"] == pytest.approx(
+        res_two["impedance_sweeps"]["bus-2"][13]["z_dp_mag_pu"], rel=1e-6
+    )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

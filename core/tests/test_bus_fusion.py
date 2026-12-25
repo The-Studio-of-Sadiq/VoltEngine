@@ -468,8 +468,8 @@ def test_lp_scopf_matches_plain_network(arr: str):
     assert r_t["secure"] == r_p["secure"]
     assert r_t["base_opf"]["optimal"] and r_p["base_opf"]["optimal"]
     assert r_t["dispatch_mw"] == pytest.approx(r_p["dispatch_mw"], rel=1e-6)
-    assert r_t["base_opf"]["total_cost_per_hour"] == pytest.approx(
-        r_p["base_opf"]["total_cost_per_hour"], rel=1e-6
+    assert r_t["base_opf"]["lp_objective"] == pytest.approx(
+        r_p["base_opf"]["lp_objective"], rel=1e-6
     )
 
 
@@ -922,18 +922,28 @@ def test_clearing_times_from_relays_crosses_bus_switches():
     def times(*relays: dict) -> tuple[dict, list[str]]:
         g = VoltGrid.model_validate({**d, "relays": list(relays)})
         messages: list[str] = []
-        return clearing_times_from_relays(g, {"bar1": 8000.0, "bay3": 8000.0}, messages=messages), messages
+        return (
+            clearing_times_from_relays(
+                g, {"bar1": 8000.0, "bay3": 8000.0}, {"bar1": (8000.0,), "bay3": (8000.0,)}, messages=messages
+            ),
+            messages,
+        )
 
     # Relays on the bar or on the outgoing bay 3 do not clear either supply.
     got, messages = times(relay("R1", "bar1", 0.1), relay("FDR", "bay3", 0.01))
     assert got == {}
-    assert len(messages) == 1 and "the default clearing time of 0.2 s is used" in messages[0]
-    # Two supplies: no relay sees the whole current, so the slowest known one is only a lower limit.
-    for relays in ([relay("IN1", "bay1", 0.5)],
-                   [relay("IN1", "bay1", 0.5), relay("IN2", "bay4", 0.2), relay("FDR", "bay3", 0.01)]):
+    assert any("the default clearing time of 0.2 s is used" in m for m in messages)
+    # Two supplies: a generator feeds through T1, so the time is always assumed.
+    # With only IN1 on eg1, IN1 governs at M=20; with IN2 on T1 too, IN2 sees only T1's smaller share and is slower.
+    for relays, exp_relay, exp_t in (
+        ([relay("IN1", "bay1", 0.5)], "IN1", 0.14 * 0.5 / (20**0.02 - 1) + 0.05),
+        ([relay("IN1", "bay1", 0.5), relay("IN2", "bay4", 0.2), relay("FDR", "bay3", 0.01)], "IN2", None),
+    ):
         got, messages = times(*relays)
-        assert len(messages) == 1 and "assumed" in messages[0]
+        assert any("Enter the clearing time" in m for m in messages)
         for bus in ("bar1", "bay3"):
-            assert (got[bus]["relay_id"], got[bus]["source"]) == ("IN1", "assumed")
-            # 0.14 * TMS / (20^0.02 - 1) + 0.05 s
-            assert got[bus]["time_s"] == pytest.approx(0.14 * 0.5 / (20**0.02 - 1) + 0.05)
+            assert (got[bus][0]["relay_id"], got[bus][0]["source"]) == (exp_relay, "assumed")
+            if exp_t is not None:
+                assert got[bus][0]["time_s"] == pytest.approx(exp_t)
+            else:
+                assert got[bus][0]["time_s"] > 0.14 * 0.5 / (20**0.02 - 1) + 0.05

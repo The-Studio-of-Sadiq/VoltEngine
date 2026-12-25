@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from voltengine.cgm.models import VoltGrid, StudyResults
+from voltengine.solvers.motor_loads import motors_as_loads
 
 
 def area_summary(
@@ -21,8 +22,8 @@ def area_summary(
         Dict mapping area name to summary dict with keys:
         - buses: list of bus IDs in the area
         - bus_count: number of buses
-        - load_mw: sum of in-service load p_mw in area
-        - load_mvar: sum of in-service load q_mvar in area
+        - load_mw: sum of in-service load and motor p_mw in area
+        - load_mvar: sum of in-service load and motor q_mvar in area
         - generation_mw: sum of in-service generator + static_generator p_mw in area
         - storage_mw: sum of in-service storage p_mw in area
         - line_count: number of in-service lines with both ends in area
@@ -55,13 +56,14 @@ def area_summary(
         if area is not None:
             bus_count[area] += 1
 
-    for load in grid.loads:
+    for load in motors_as_loads(grid).loads:
         if not load.in_service:
             continue
         area = bus_to_area.get(load.bus)
         if area is not None:
-            load_mw[area] += load.p_mw
-            load_mvar[area] += load.q_mvar
+            scale = float(load.scaling)
+            load_mw[area] += load.p_mw * scale
+            load_mvar[area] += load.q_mvar * scale
 
     for gen in grid.generators:
         if not gen.in_service:
@@ -75,7 +77,7 @@ def area_summary(
             continue
         area = bus_to_area.get(sgen.bus)
         if area is not None:
-            generation_mw[area] += sgen.p_mw
+            generation_mw[area] += sgen.p_mw * float(sgen.scaling)
 
     for storage in grid.storages:
         if not storage.in_service:

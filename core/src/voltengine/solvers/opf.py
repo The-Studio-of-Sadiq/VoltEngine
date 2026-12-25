@@ -8,6 +8,8 @@ from typing import Any
 import pandapower as pp
 
 from voltengine.cgm.models import BusResult, BranchResult, StudyResults, VoltGrid
+from voltengine.solvers.bus_fusion import switch_off_dead_parts
+from voltengine.solvers.motor_loads import motors_as_loads
 from voltengine.solvers.pandapower_bridge import IdMap, to_pandapower
 from voltengine.solvers.studies import _isolated_buses
 
@@ -36,10 +38,10 @@ def _apply_costs_and_bounds(net, ids: IdMap, grid: VoltGrid, costs: dict[str, An
         net.ext_grid.at[idx, "controllable"] = True
 
     for i, gen in enumerate(grid.generators):
-        if not gen.in_service or gen.slack:
+        if not gen.in_service:
             continue
         idx = ids.pp_ref(gen.id)
-        price = gen_costs.get(gen.id, gen_base_cost + i * 10.0)
+        price = gen_costs.get(gen.id, ext_grid_cost if gen.slack else gen_base_cost + i * 10.0)
         pp.create_poly_cost(net, idx, "gen", cp1_eur_per_mw=price, cq1_eur_per_mvar=0.0)
         sn = gen.sn_mva
         net.gen.at[idx, "min_p_mw"] = 0.0
@@ -68,7 +70,8 @@ def _apply_costs_and_bounds(net, ids: IdMap, grid: VoltGrid, costs: dict[str, An
             pp.create_poly_cost(net, idx, "sgen", cp1_eur_per_mw=price, cq1_eur_per_mvar=0.0)
             sn = sgen.sn_mva if sgen.sn_mva is not None else sgen.p_mw * 1.2
             net.sgen.at[idx, "min_p_mw"] = 0.0
-            net.sgen.at[idx, "max_p_mw"] = float(sn)
+            # Sun and wind limit the unit to its present output, not to its rating.
+            net.sgen.at[idx, "max_p_mw"] = float(sgen.p_mw) * float(sgen.scaling)
             net.sgen.at[idx, "min_q_mvar"] = -float(sn)
             net.sgen.at[idx, "max_q_mvar"] = float(sn)
             net.sgen.at[idx, "controllable"] = True
@@ -149,6 +152,48 @@ def _extract_load_flow_summary(net, ids: IdMap, grid: VoltGrid) -> StudyResults:
     return results
 
 
+def _names(ids: list[str]) -> str:
+    return ", ".join(ids[:5]) + (f" and {len(ids) - 5} more" if len(ids) > 5 else "")
+
+
+def _no_solution_reason(grid: VoltGrid, costs: dict[str, Any] | None) -> str | None:
+    """Why the slack generator cannot balance the network, from a sum of MW and Mvar without losses."""
+    live = switch_off_dead_parts(motors_as_loads(grid))
+    gens = [g for g in live.generators if g.in_service]
+    slack = [g.id for g in gens if g.slack]
+    if not slack or any(e.in_service for e in live.external_grids):
+        return None
+    loads = [ld for ld in live.loads if ld.in_service]
+    stores = [st for st in live.storages if st.in_service]
+    sgens = [sg for sg in live.static_generators if sg.in_service]
+    priced = (costs or {}).get("static_generators", {})
+    load_mw = sum(ld.p_mw * ld.scaling for ld in loads) + sum(max(st.p_mw, 0.0) for st in stores)
+    fixed = {sg.id: sg.p_mw * sg.scaling for sg in sgens if sg.id not in priced}
+    fixed |= {st.id: -st.p_mw for st in stores if st.p_mw < 0.0}
+    fixed_mw = sum(fixed.values())
+    if fixed_mw > load_mw:
+        units = [uid for uid, p_mw in fixed.items() if p_mw > 0.0]
+        return (
+            f"{_names(units)} {'gives' if len(units) == 1 else 'give'} {fixed_mw:.4g} MW but the load is "
+            f"only {load_mw:.4g} MW. Slack generator {_names(slack)} cannot take in the rest."
+        )
+    most_mw = (
+        fixed_mw
+        + sum(g.sn_mva for g in gens)
+        + sum(sg.p_mw * sg.scaling for sg in sgens if sg.id in priced)
+    )
+    if load_mw > most_mw:
+        return f"The load needs {load_mw:.4g} MW but the generators can give only {most_mw:.4g} MW."
+    load_mvar = sum(ld.q_mvar * ld.scaling for ld in loads)
+    load_mvar += sum(sh.q_mvar for sh in live.shunts if sh.in_service)
+    most_mvar = sum(g.sn_mva if g.max_q_mvar is None else g.max_q_mvar for g in gens) + sum(
+        sg.sn_mva or sg.p_mw * 1.2 if sg.id in priced else sg.q_mvar * sg.scaling for sg in sgens
+    )
+    if load_mvar > most_mvar:
+        return f"The load needs {load_mvar:.4g} Mvar but the generators can give only {most_mvar:.4g} Mvar."
+    return None
+
+
 def run_opf(
     grid: VoltGrid,
     costs: dict[str, Any] | None = None,
@@ -161,7 +206,8 @@ def run_opf(
         grid: The VoltGrid to optimize.
         costs: Optional cost specification with keys:
             - "ext_grid": $/MWh for all external grids (default 50.0)
-            - "generators": {gen_id: $/MWh} for synchronous generators (default 10, 20, 30... in document order)
+            - "generators": {gen_id: $/MWh} for synchronous generators (default 10, 20, 30... in document order;
+              a slack generator costs as much as an external grid)
             - "static_generators": {sgen_id: $/MWh} for inverter-based generation (default 1.0)
         algorithm: Load flow algorithm for OPF inner loop ("nr", "bfsw", etc.).
         enforce_q_lims: Enforce generator Q limits during OPF.
@@ -170,7 +216,7 @@ def run_opf(
         Dict with keys:
         - "optimal": bool, True if OPF solved to optimality
         - "converged": bool, inner load flow convergence
-        - "total_cost_per_hour": float or None
+        - "total_cost_per_hour": price x MW summed over all priced sources, None without a solution
         - "dispatch_mw": {element_id: p_mw} for controllable elements
         - "load_flow": StudyResults summary (only if converged)
         - "messages": list[str]
@@ -209,6 +255,7 @@ def run_opf(
         opf_converged = bool(getattr(net, "OPF_converged", False))
         if opf_converged:
             optimal = True
+            total_cost = float(net.res_cost)
             # Update element setpoints from OPF results for final load flow
             for idx in net.res_gen.index:
                 net.gen.at[idx, "p_mw"] = net.res_gen.at[idx, "p_mw"]
@@ -216,6 +263,8 @@ def run_opf(
                 net.ext_grid.at[idx, "p_mw"] = net.res_ext_grid.at[idx, "p_mw"]
             for idx in net.res_sgen.index:
                 net.sgen.at[idx, "p_mw"] = net.res_sgen.at[idx, "p_mw"]
+                net.sgen.at[idx, "q_mvar"] = net.res_sgen.at[idx, "q_mvar"]
+                net.sgen.at[idx, "scaling"] = 1.0
             # Restore transformer phase shifts for final load flow
             for trafo in grid.transformers:
                 if not trafo.in_service:
@@ -227,16 +276,14 @@ def run_opf(
             # Run final load flow to ensure convergence and get correct voltages/flows
             pp.runpp(net, algorithm=algorithm, enforce_q_lims=enforce_q_lims)
             converged = bool(net.converged)
-            try:
-                total_cost = float(pp.get_cost(net))
-            except Exception:
-                total_cost = None
             dispatch = _extract_dispatch(net, ids, grid)
             load_flow_summary = _extract_load_flow_summary(net, ids, grid)
         else:
             messages.append("OPF optimization did not converge")
     except Exception as exc:
         messages.append(f"OPF failed: {exc}")
+    if not optimal and (reason := _no_solution_reason(grid, costs)):
+        messages.insert(0, reason)
 
     return {
         "optimal": optimal,

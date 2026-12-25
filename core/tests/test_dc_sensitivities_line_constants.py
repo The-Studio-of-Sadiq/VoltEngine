@@ -136,3 +136,34 @@ def test_dc_and_line_constant_endpoints():
     assert r.status_code == 200 and r.json()["kind"] == "overhead"
     r = client.post("/studies/line-constants", json={"kind": "overhead", "positions": [[0, 0]]})
     assert r.status_code == 400
+
+
+def test_voltage_sensitivity_does_not_depend_on_how_the_power_is_entered():
+    def sensitivity(**elements):
+        raw = _two_bus().model_dump(mode="json")
+        raw.update({"loads": [], **elements})
+        res = voltage_sensitivities(VoltGrid.model_validate(raw), bus_ids=["B2"])
+        return res["dv_dp_pu_per_pu"]["B2"]["B2"], res["dv_dq_pu_per_pu"]["B2"]["B2"]
+
+    def volts(p, q):
+        # 1 + j1 ohm at 11 kV, 1 MVA base
+        b = 1.0 - 2.0 * (p + q) / 121.0
+        return math.sqrt((b + math.sqrt(b**2 - 8.0 / 121.0**2 * (p**2 + q**2))) / 2.0)
+
+    drawn = ((volts(1.99, 0.0) - volts(2.0, 0.0)) / 0.01, (volts(2.0, -0.01) - volts(2.0, 0.0)) / 0.01)
+    for load in (
+        {"p_mw": 4.0, "scaling": 0.5},
+        {"p_mw": 2.0},
+        {"p_mw": 1.0, "scaling": 2.0},
+        {"p_mw": 2.0, "p_a_mw": 1.0, "p_b_mw": 0.5, "p_c_mw": 0.5},
+    ):
+        assert sensitivity(loads=[{"id": "LD", "bus": "B2", **load}]) == pytest.approx(drawn, rel=1e-4)
+
+    idle = ((volts(-0.01, 0.0) - 1.0) / 0.01, (volts(0.0, -0.01) - 1.0) / 0.01)
+    assert sensitivity(loads=[{"id": "sens-load-B2", "bus": "B2", "p_mw": 2.0, "scaling": 0.0}]) == pytest.approx(
+        idle, rel=1e-4
+    )
+
+    fed = ((volts(-2.01, 0.0) - volts(-2.0, 0.0)) / 0.01, (volts(-2.0, -0.01) - volts(-2.0, 0.0)) / 0.01)
+    for sgen in ({"p_mw": 4.0, "scaling": 0.5}, {"p_mw": 1.0, "scaling": 2.0}):
+        assert sensitivity(static_generators=[{"id": "PV", "bus": "B2", **sgen}]) == pytest.approx(fed, rel=1e-4)

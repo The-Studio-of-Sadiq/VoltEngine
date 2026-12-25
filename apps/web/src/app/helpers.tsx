@@ -87,6 +87,17 @@ export function formatCell(value: unknown): string {
 export function errorDetail(payload: unknown, fallback: string): string {
   const detail = (payload as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
+  // The engine sends {errors: [...]}, request checks send a list; an item is a text or {msg, loc}.
+  const list = Array.isArray(detail) ? detail : (detail as { errors?: unknown } | null | undefined)?.errors;
+  if (Array.isArray(list) && list.length) {
+    return list.map((item) => {
+      if (typeof item === "string") return item;
+      const { msg, loc } = (item ?? {}) as { msg?: unknown; loc?: unknown };
+      if (typeof msg !== "string") return JSON.stringify(item);
+      const place = Array.isArray(loc) ? loc.filter((part) => part !== "body").join(" › ") : "";
+      return place ? `${place}: ${msg}` : msg;
+    }).join(" ");
+  }
   if (detail != null) return JSON.stringify(detail);
   return fallback;
 }

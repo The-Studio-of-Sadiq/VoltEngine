@@ -7,6 +7,7 @@ import math
 
 from voltengine.cgm.models import Violation
 from voltengine.solvers.bus_fusion import fuse_buses
+from voltengine.solvers.motor_loads import motors_as_loads
 
 
 def _violation(rule: str, element: str, severity: str, value: float, limit: float, message: str):
@@ -73,6 +74,7 @@ def evaluate_load_flow(grid, results, rules: dict) -> list[Violation]:
     for collection, warning_key, critical_key in (
         (results.lines, "cable_warning", "cable_critical"),
         (results.transformers, "transformer_warning", "transformer_critical"),
+        (getattr(results, "transformers3w", {}), "transformer_warning", "transformer_critical"),
     ):
         warning = thermal.get(warning_key)
         critical = thermal.get(critical_key)
@@ -182,7 +184,7 @@ def _evaluate_total_lv_drop(grid, results, limit: float, violations: list[Violat
     """Walk the closed in-service LV graph from transformer LV terminals."""
     buses = {bus.id: bus for bus in grid.buses}
     loads_by_bus = defaultdict(list)
-    for load in grid.loads:
+    for load in motors_as_loads(grid).loads:
         if load.in_service:
             loads_by_bus[load.bus].append(load.id)
 

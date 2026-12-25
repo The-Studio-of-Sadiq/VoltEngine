@@ -239,6 +239,61 @@ def ppe_category(energy_cal: float) -> str:
     return ">4 (dangerous, above 40)"
 
 
+def lee_energy_and_boundary(
+    voc_kv: float,
+    bolted_fault_ka: float,
+    clearing_time_s: float,
+    working_distance_mm: float,
+) -> tuple[float, float]:
+    """Lee method incident energy (J/cm^2) and arc-flash boundary (mm) above 15 kV."""
+    energy_j = 2.142e6 * voc_kv * bolted_fault_ka * clearing_time_s / working_distance_mm**2
+    afb_mm = math.sqrt(2.142e6 * voc_kv * bolted_fault_ka * clearing_time_s / (1.2 * 4.184))
+    return energy_j, afb_mm
+
+
+def _arcing_details_2018(
+    voc_kv: float,
+    bolted_fault_ka: float,
+    gap_mm: float,
+    electrode_configuration: str = "VCB",
+) -> tuple[float, float, dict[float, float], float | None, float]:
+    config = electrode_configuration.upper()
+    if config not in CONFIGS:
+        raise ValueError(
+            f"Unknown electrode configuration: {electrode_configuration!r} (expected one of {CONFIGS})"
+        )
+    if voc_kv > 15.0:
+        return float(bolted_fault_ka), float(bolted_fault_ka), {}, None, 1.0
+    ibf = float(bolted_fault_ka)
+    var_cf = variation_factor(config, voc_kv)
+    reduction = 1.0 - 0.5 * var_cf
+    if voc_kv <= 0.6:
+        i600 = intermediate_arcing_current(config, 0.6, ibf, gap_mm)
+        inner = (1.0 / i600**2) - (0.6**2 - voc_kv**2) / (0.6**2 * ibf**2)
+        iarc = 1.0 / math.sqrt((0.6 / voc_kv) ** 2 * inner)
+        iarc_min = iarc * reduction
+        return iarc, iarc_min, {0.6: i600}, var_cf, reduction
+    anchors = {a: intermediate_arcing_current(config, a, ibf, gap_mm) for a in ANCHORS_KV}
+    iarc = interpolate_anchors(anchors[0.6], anchors[2.7], anchors[14.3], voc_kv)
+    iarc_min = interpolate_anchors(
+        anchors[0.6] * reduction, anchors[2.7] * reduction, anchors[14.3] * reduction, voc_kv
+    )
+    return iarc, iarc_min, anchors, var_cf, reduction
+
+
+def arcing_currents_2018(
+    voc_kv: float,
+    bolted_fault_ka: float,
+    gap_mm: float,
+    electrode_configuration: str = "VCB",
+) -> tuple[float, float]:
+    """Unrounded (Iarc, Iarc_min) in kA for IEEE 1584-2018; above 15 kV returns (Ib, Ib)."""
+    iarc, iarc_min, *_ = _arcing_details_2018(
+        voc_kv, bolted_fault_ka, gap_mm, electrode_configuration
+    )
+    return iarc, iarc_min
+
+
 def arc_flash_2018(
     *,
     voc_kv: float,
@@ -258,13 +313,13 @@ def arc_flash_2018(
     Above 15 kV the Lee method is returned, flagged in ``method``.
     """
     config = electrode_configuration.upper()
-    if config not in CONFIGS:
-        raise ValueError(f"Unknown electrode configuration: {electrode_configuration!r} (expected one of {CONFIGS})")
+    iarc, iarc_min, intermediates, var_cf, reduction = _arcing_details_2018(
+        voc_kv, bolted_fault_ka, gap_mm, config
+    )
     warnings: list[str] = []
     if voc_kv > 15.0:
         t_s = clearing_time_s
-        energy_j = 2.142e6 * voc_kv * bolted_fault_ka * t_s / working_distance_mm**2
-        afb_mm = math.sqrt(2.142e6 * voc_kv * bolted_fault_ka * t_s / (1.2 * 4.184))
+        energy_j, afb_mm = lee_energy_and_boundary(voc_kv, bolted_fault_ka, t_s, working_distance_mm)
         return {
             "method": "Lee (above 15 kV; IEEE 1584-2018 model not valid)",
             "edition": "2018",
@@ -299,27 +354,19 @@ def arc_flash_2018(
         warnings.append("Working distance below 305 mm (12 in): outside model range, extrapolated.")
 
     ibf = bolted_fault_ka
-    var_cf = variation_factor(config, voc_kv)
-    reduction = 1.0 - 0.5 * var_cf
     cf, box_type, ees = enclosure_correction_factor(config, voc_kv, enclosure_mm)
     t_ms = clearing_time_s * 1000.0
     t_min_ms = (clearing_time_min_s if clearing_time_min_s is not None else clearing_time_s) * 1000.0
 
     if voc_kv <= 0.6:
-        i600 = intermediate_arcing_current(config, 0.6, ibf, gap_mm)
-        inner = (1.0 / i600**2) - (0.6**2 - voc_kv**2) / (0.6**2 * ibf**2)
-        iarc = 1.0 / math.sqrt((0.6 / voc_kv) ** 2 * inner)
-        iarc_min = iarc * reduction
+        i600 = intermediates[0.6]
         x, k12 = _energy_x(config, 0.6, ibf_ka=ibf, gap_mm=gap_mm, iarc_anchor_ka=i600, iarc_final_ka=iarc, cf=cf)
         energy, afb = _energy_and_boundary(x, k12, t_ms, working_distance_mm)
         x_min, _ = _energy_x(config, 0.6, ibf_ka=ibf, gap_mm=gap_mm, iarc_anchor_ka=i600, iarc_final_ka=iarc_min, cf=cf)
         energy_min, afb_min = _energy_and_boundary(x_min, k12, t_min_ms, working_distance_mm)
-        intermediates = {0.6: i600}
     else:
-        anchors = {a: intermediate_arcing_current(config, a, ibf, gap_mm) for a in ANCHORS_KV}
+        anchors = intermediates
         reduced = {a: v * reduction for a, v in anchors.items()}
-        iarc = interpolate_anchors(anchors[0.6], anchors[2.7], anchors[14.3], voc_kv)
-        iarc_min = interpolate_anchors(reduced[0.6], reduced[2.7], reduced[14.3], voc_kv)
         energies, boundaries, energies_min, boundaries_min = [], [], [], []
         for anchor in ANCHORS_KV:
             x_a, k12_a = _energy_x(config, anchor, ibf_ka=ibf, gap_mm=gap_mm, iarc_anchor_ka=anchors[anchor], iarc_final_ka=anchors[anchor], cf=cf)
@@ -334,7 +381,6 @@ def arc_flash_2018(
         afb = interpolate_anchors(*boundaries, voc_kv)
         energy_min = interpolate_anchors(*energies_min, voc_kv)
         afb_min = interpolate_anchors(*boundaries_min, voc_kv)
-        intermediates = anchors
 
     governing = "average" if energy >= energy_min else "reduced"
     final_energy = max(energy, energy_min)

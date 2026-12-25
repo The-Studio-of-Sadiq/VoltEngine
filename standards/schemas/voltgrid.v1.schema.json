@@ -1915,7 +1915,7 @@
             }
           ],
           "default": null,
-          "description": "Damping coefficient D (pu)",
+          "description": "Damping coefficient D (pu power per pu speed, machine base)",
           "title": "D Pu"
         },
         "t_dp0_s": {
@@ -2654,7 +2654,7 @@
     },
     "Relay": {
       "additionalProperties": false,
-      "description": "Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).\n\n``pickup_a`` is the primary-referred pickup current in amperes (i.e. the\nsetting seen on the primary side). ``tms`` is the time multiplier setting\nfor inverse-time curves, or the definite time delay in seconds for\n``definitive_time`` curves.",
+      "description": "Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).\n\n``pickup_a`` is the primary-referred pickup current in amperes (i.e. the\nsetting seen on the primary side, at the voltage of ``bus``). ``tms`` is\nthe time multiplier setting for inverse-time curves, or the definite time\ndelay in seconds for ``definitive_time`` curves.",
       "properties": {
         "id": {
           "maxLength": 128,
@@ -2674,6 +2674,22 @@
           "pattern": "^[A-Za-z0-9_.:-]+$",
           "title": "Bus",
           "type": "string"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Circuit the relay measures: a line, transformer or supply at `bus`. Relays are treated as phase overcurrent relays; an earth-fault relay does not see a three-phase arc.",
+          "title": "Element"
         },
         "ct_primary_a": {
           "default": 100.0,

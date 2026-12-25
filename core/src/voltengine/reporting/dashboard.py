@@ -342,7 +342,7 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
     thermal_cfg = load_flow_cfg.get("thermal_loading_percent")
     branch_loadings: dict[str, float] = {}
     if lf is not None and lf_unavailable is None:
-        for mapping_name in ("lines", "transformers"):
+        for mapping_name in ("lines", "transformers", "transformers3w"):
             for element_id, result in _operating_map(lf, mapping_name).items():
                 loading = _num(_field(result, "loading_percent"))
                 if loading is not None:
@@ -477,6 +477,26 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
         if scaling is None:
             scaling = 1.0
         total_load_kw += p_mw * scaling
+    motors = _field(grid, "motors", []) or []
+    try:
+        motor_list = list(motors)
+    except Exception:
+        motor_list = []
+    for motor in motor_list:
+        if _field(motor, "in_service", True) is False:
+            continue
+        if hasattr(motor, "electrical_power"):
+            p_mw = motor.electrical_power()[0]
+        else:
+            pn_mech = _num(_field(motor, "pn_mech_mw", 0.0)) or 0.0
+            loading = _num(_field(motor, "loading_percent"))
+            if loading is None:
+                loading = 100.0
+            eff = _num(_field(motor, "efficiency_percent"))
+            if eff is None or eff <= 0.0:
+                eff = 95.0
+            p_mw = pn_mech * (loading / 100.0) / (eff / 100.0)
+        total_load_kw += p_mw
     total_load_kw *= 1000.0
 
     triggers = rules.get("conditional_triggers")
@@ -582,12 +602,13 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
                     )
                 )
                 continue
-            trafo_results = _operating_map(lf, "transformers") if lf is not None else {}
             trafo_loadings: dict[str, float] = {}
-            for element_id, result in trafo_results.items():
-                loading = _num(_field(result, "loading_percent"))
-                if loading is not None:
-                    trafo_loadings[str(element_id)] = loading
+            for mapping_name in ("transformers", "transformers3w"):
+                trafo_results = _operating_map(lf, mapping_name) if lf is not None else {}
+                for element_id, result in trafo_results.items():
+                    loading = _num(_field(result, "loading_percent"))
+                    if loading is not None:
+                        trafo_loadings[str(element_id)] = loading
             if not trafo_loadings:
                 checks.append(
                     _check(

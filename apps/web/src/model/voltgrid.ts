@@ -255,7 +255,7 @@ export type EarthingXOhm = number | null;
  */
 export type HS = number | null;
 /**
- * Damping coefficient D (pu)
+ * Damping coefficient D (pu power per pu speed, machine base)
  */
 export type DPu = number | null;
 /**
@@ -490,6 +490,10 @@ export type Annotations = Annotation[];
 export type Id21 = string;
 export type Name19 = string;
 export type Bus10 = string;
+/**
+ * Circuit the relay measures: a line, transformer or supply at `bus`. Relays are treated as phase overcurrent relays; an earth-fault relay does not see a three-phase arc.
+ */
+export type Element1 = string | null;
 export type CtPrimaryA = number;
 export type CtSecondaryA = number;
 export type Curve = string;
@@ -602,7 +606,7 @@ export type DelayedSymKa = number | null;
  * Dotted rules.yaml path, e.g. load_flow.bus_voltage_pu
  */
 export type Rule = string;
-export type Element1 = string;
+export type Element2 = string;
 export type Severity = "info" | "warning" | "critical";
 export type Value = number;
 export type Limit = number;
@@ -1210,14 +1214,15 @@ export interface Annotation {
  * Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
  *
  * ``pickup_a`` is the primary-referred pickup current in amperes (i.e. the
- * setting seen on the primary side). ``tms`` is the time multiplier setting
- * for inverse-time curves, or the definite time delay in seconds for
- * ``definitive_time`` curves.
+ * setting seen on the primary side, at the voltage of ``bus``). ``tms`` is
+ * the time multiplier setting for inverse-time curves, or the definite time
+ * delay in seconds for ``definitive_time`` curves.
  */
 export interface Relay {
   id: Id21;
   name?: Name19;
   bus: Bus10;
+  element?: Element1;
   ct_primary_a?: CtPrimaryA;
   ct_secondary_a?: CtSecondaryA;
   curve?: Curve;
@@ -1355,7 +1360,7 @@ export interface ShortCircuitBusResult {
 }
 export interface Violation {
   rule: Rule;
-  element: Element1;
+  element: Element2;
   severity: Severity;
   value: Value;
   limit: Limit;

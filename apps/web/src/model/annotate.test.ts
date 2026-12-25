@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { updateProperty } from "../app/helpers";
-import { annotate, breakerDuty, faultPath, loadPower } from "./annotate";
+import { annotate, arcClearingInfo, breakerDuty, faultPath, loadPower, motorPower, overlayState } from "./annotate";
 import { needsLayout, withLayout } from "./elkLayout";
 import type { Grid } from "./flow";
-import { modelKey } from "./modelKey";
+import { arcFlashKey, modelKey } from "./modelKey";
 import { placeElement } from "./place";
 
 const grid = {
@@ -29,6 +29,33 @@ describe("numbers on the drawing", () => {
 
   it("shows the load the solver uses: the phases, scaled", () => {
     expect(loadPower(grid.loads![1])).toBeCloseTo(0.3);
+  });
+
+  it("computes motor electrical power with 95 % default efficiency and keeps 0 % loading at 0", () => {
+    expect(motorPower({ pn_mech_mw: 0.06 })).toBeCloseTo(0.06 / 0.95, 6);
+    expect(motorPower({ pn_mech_mw: 0.224732 })).toBeCloseTo(0.23656, 5);
+    expect(motorPower({ pn_mech_mw: 0.1, loading_percent: 0 })).toBe(0);
+    expect(motorPower({ pn_mech_mw: 0.1, loading_percent: 50, efficiency_percent: 80 })).toBeCloseTo(0.0625, 6);
+    const withMotor = { ...grid, motors: [{ id: "m1", bus: "lv", kind: "induction", pn_mech_mw: 0.095 }] } as unknown as Grid;
+    const { notes } = annotate(withMotor, {}, "build", null);
+    expect(notes.get("m1")?.sub).toBe("100 kW");
+  });
+
+  it("formats governing arc-flash clearing time and plain-English source", () => {
+    expect(arcClearingInfo({ bus_id: "b1", incident_energy_cal_cm2: 10, clearing_time_s: 0.837, clearing_time_min_s: 1.08, clearing_source: "tcc", clearing_source_min: "tcc", governing_case: "reduced" })).toMatchObject({
+      timeS: 1.08,
+      source: "tcc",
+      text: "1.080 s (from relay settings)",
+    });
+    expect(arcClearingInfo({ bus_id: "b1", incident_energy_cal_cm2: 10, clearing_time_s: 2.0, clearing_source: "assumed", exposure_limited: true }).text).toBe(
+      "2.000 s (assumed, limited to the exposure time)",
+    );
+    expect(arcClearingInfo({ bus_id: "b1", incident_energy_cal_cm2: 10, clearing_time_s: 0.2, clearing_source: "default" }).text).toBe(
+      "0.200 s (default)",
+    );
+    expect(arcClearingInfo({ bus_id: "b1", incident_energy_cal_cm2: 10, clearing_time_s: 0.5, clearing_source: "entered" }).text).toBe(
+      "0.500 s (entered)",
+    );
   });
 
   it("keeps the total and the phases of a load in step when either is edited", () => {
@@ -75,6 +102,23 @@ describe("numbers on the drawing", () => {
     expect(notes.get("sw-fuse")).toMatchObject({ tone: "critical", readings: [{ value: "188", unit: "% of Icu", tone: "critical" }] });
     expect(notes.get("sw-lbs")?.readings).toEqual([]);
     expect(notes.get("sw-ds")?.readings).toEqual([]);
+  });
+});
+
+describe("arc-flash relay fingerprint", () => {
+  it("changes for relay settings and circuit, while load-flow and short-circuit fingerprints stay current", () => {
+    const base = { ...grid, relays: [{ id: "r1", bus: "lv", element: "ln", curve: "iec_standard_inverse", pickup_a: 100, tms: 0.1 }] } as Grid;
+    const changed = { ...base, relays: [{ ...base.relays![0], tms: 0.8 }] } as Grid;
+    const lfKey = modelKey(base);
+    expect(modelKey(changed)).toBe(lfKey);
+    expect(arcFlashKey(changed)).not.toBe(arcFlashKey(base));
+
+    const overlay = { arc_flash: { data: [], key: arcFlashKey(base), messages: [] } };
+    expect(overlayState(changed, overlay as never, "arc")).toEqual({ solved: true, stale: true });
+    expect(overlayState(base, overlay as never, "arc")).toEqual({ solved: true, stale: false });
+
+    changed.relays![0].tms = 0.1;
+    expect(arcFlashKey(changed)).toBe(arcFlashKey(base));
   });
 });
 

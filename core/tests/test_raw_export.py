@@ -417,3 +417,153 @@ def test_export_roundtrip_preserves_short_circuit_factory_nominal_mismatch():
         got = after.short_circuit[f"bus-{numbers[bus_id]}"]
         rel_diff = abs(got.ikss_ka - res.ikss_ka) / res.ikss_ka
         assert rel_diff <= 1e-3, (bus_id, res.ikss_ka, got.ikss_ka)
+
+
+def test_export_roundtrip_parallel_transformer_preserves_fault_level_and_seq():
+    """Fault 7: parallel=2 transformer exports impedance once (on Sn*parallel), matching 1x double-MVA."""
+    from voltengine.cgm.models import Bus, ExternalGrid, Transformer2W, VoltGrid
+    from voltengine.solvers.raw_export import grid_to_seq_text
+
+    def _make(sn_mva: float, parallel: int) -> VoltGrid:
+        return VoltGrid(
+            id=f"par-{parallel}",
+            sn_mva=100.0,
+            buses=[Bus(id="bus-1", vn_kv=33.0), Bus(id="bus-2", vn_kv=11.0)],
+            external_grids=[
+                ExternalGrid(
+                    id="ext-1",
+                    bus="bus-1",
+                    vm_pu=1.0,
+                    s_sc_max_mva=5000.0,
+                    s_sc_min_mva=5000.0,
+                    rx_max=0.1,
+                    rx_min=0.1,
+                    x0x_max=1.0,
+                    r0x0_max=0.1,
+                )
+            ],
+            transformers=[
+                Transformer2W(
+                    id="tr-1",
+                    hv_bus="bus-1",
+                    lv_bus="bus-2",
+                    sn_mva=sn_mva,
+                    vn_hv_kv=33.0,
+                    vn_lv_kv=11.0,
+                    vk_percent=8.0,
+                    vkr_percent=0.5,
+                    parallel=parallel,
+                )
+            ],
+        )
+
+    g_par2 = _make(sn_mva=20.0, parallel=2)
+    g_double = _make(sn_mva=40.0, parallel=1)
+
+    before = run_short_circuit(g_par2, fault="3ph", case="max")
+    equiv_sc = run_short_circuit(g_double, fault="3ph", case="max")
+    assert before.converged and equiv_sc.converged
+    assert before.short_circuit["bus-2"].ikss_ka == pytest.approx(
+        equiv_sc.short_circuit["bus-2"].ikss_ka, rel=1e-6
+    )
+
+    raw_par2, _ = grid_to_raw_text(g_par2)
+    raw_double, _ = grid_to_raw_text(g_double)
+    rt_par2, _ = parse_raw_text(raw_par2, grid_id="par2-rt")
+    after = run_short_circuit(rt_par2, fault="3ph", case="max")
+    assert after.converged, after.messages
+    assert after.short_circuit["bus-2"].ikss_ka == pytest.approx(
+        before.short_circuit["bus-2"].ikss_ka, rel=1e-3
+    )
+
+    # SEQ output for parallel=2 20 MVA must agree with 1x 40 MVA
+    seq_par2 = grid_to_seq_text(g_par2)
+    seq_double = grid_to_seq_text(g_double)
+    assert seq_par2 == seq_double
+    assert rt_par2.transformers[0].sn_mva == pytest.approx(40.0)
+    assert rt_par2.transformers[0].vk_percent == pytest.approx(8.0, rel=1e-4)
+    assert rt_par2.transformers[0].vkr_percent == pytest.approx(0.5, rel=1e-4)
+    # Exported 2W impedance record (CW=2/CZ=2) matches the equivalent 40 MVA unit
+    imp_par2 = [ln for ln in raw_par2.splitlines() if "5.00000E-03" in ln]
+    imp_double = [ln for ln in raw_double.splitlines() if "5.00000E-03" in ln]
+    assert imp_par2 and imp_par2 == imp_double
+
+
+def _plant(**kw):
+    return VoltGrid.model_validate(
+        {
+            "id": "plant",
+            "sn_mva": 100,
+            "buses": [{"id": "bus-1", "vn_kv": 20.0}, {"id": "bus-2", "vn_kv": 0.4}],
+            "external_grids": [{"id": "g", "bus": "bus-1", "s_sc_max_mva": 200.0, "rx_max": 0.1}],
+            "transformers": [
+                {"id": "t", "hv_bus": "bus-1", "lv_bus": "bus-2", "sn_mva": 1.6, "vn_hv_kv": 20.0,
+                 "vn_lv_kv": 0.4, "vk_percent": 6.0, "vkr_percent": 1.0, "vector_group": "Dyn11"}
+            ],
+            **kw,
+        }
+    )
+
+
+@pytest.mark.parametrize("loading", [100.0, 60.0])
+def test_synchronous_motor_keeps_its_power_and_fault_data(loading):
+    grid = _plant(
+        motors=[{"id": "m", "bus": "bus-2", "kind": "synchronous", "pn_mech_mw": 0.8, "cos_phi": 0.9,
+                 "loading_percent": loading, "xdss_pu": 0.2, "rx": 0.05}]
+    )
+    text, notes = grid_to_raw_text(grid)
+    assert any("Synchronous motors" in n and "m" in n for n in notes)
+    back, _ = parse_raw_text(text)
+    assert back.generators == []
+    motor = back.motors[0]
+    assert motor.electrical_power() == pytest.approx(grid.motors[0].electrical_power(), abs=1e-3)
+    assert motor.loading_percent == pytest.approx(loading, abs=0.2)
+    assert (motor.xdss_pu, motor.rx) == pytest.approx((0.2, 0.05), rel=1e-4)
+    want = run_load_flow(grid).buses["bus-2"].vm_pu
+    assert want < 0.99
+    assert run_load_flow(back).buses["bus-2"].vm_pu == pytest.approx(want, abs=1e-4)
+
+
+@pytest.mark.parametrize("scaling", [0.0, 0.5, 2.0])
+def test_load_scaling_goes_into_the_power_not_the_scale_flag(scaling):
+    grid = _plant(loads=[{"id": "l", "bus": "bus-2", "p_mw": 0.4, "q_mvar": 0.1, "scaling": scaling}])
+    text, _ = grid_to_raw_text(grid)
+    record = text.split("BEGIN LOAD DATA\n")[1].splitlines()[0].split(",")
+    assert float(record[5]) == pytest.approx(0.4 * scaling)
+    assert float(record[12]) == 1.0
+    load = parse_raw_text(text)[0].loads[0]
+    assert load.p_mw * load.scaling == pytest.approx(0.4 * scaling)
+
+
+def test_machine_that_draws_power_and_supplies_reactive_power_becomes_a_load():
+    grid = _plant(motors=[{"id": "m", "bus": "bus-2", "kind": "synchronous", "pn_mech_mw": 0.8}])
+    text, _ = grid_to_raw_text(grid)
+    p, q = grid.motors[0].electrical_power()
+    text = text.replace(f"{-q:10.3f}", f"{q:10.3f}")
+    back, info = parse_raw_text(text)
+    assert back.motors == []
+    assert (back.loads[0].p_mw, back.loads[0].q_mvar) == pytest.approx((p, -q), abs=1e-3)
+    assert any("supplies reactive power" in w for w in info["warnings"])
+
+
+def test_transformer_record_that_starts_at_the_lv_bus():
+    grid = _plant(loads=[{"id": "l", "bus": "bus-2", "p_mw": 1.0, "q_mvar": 0.3}])
+    twin = grid.transformers[0].model_copy(update={"id": "t2"})
+    grid = grid.model_copy(update={"transformers": [grid.transformers[0], twin]})
+    text, _ = grid_to_raw_text(grid)
+    lines = text.splitlines()
+    k = next(i for i, ln in enumerate(lines) if "BEGIN TRANSFORMER DATA" in ln) + 5
+    head = lines[k].split(",")
+    head[0], head[1] = head[1], head[0]
+    lines[k] = ",".join(head)
+    first, second = lines[k + 2].split(","), lines[k + 3].split(",")
+    angle = float(first[2])
+    assert angle % 360.0 != 0.0
+    lines[k + 2] = ",".join([*second[:2], f"{-angle}", *first[3:]])
+    lines[k + 3] = ",".join(first[:2])
+    back, _ = parse_raw_text("\n".join(lines))
+    assert {t.hv_bus for t in back.transformers} == {"bus-1"}
+    assert len({t.shift_degree for t in back.transformers}) == 1
+    result = run_load_flow(back)
+    assert result.converged
+    assert result.buses["bus-2"].vm_pu == pytest.approx(run_load_flow(grid).buses["bus-2"].vm_pu, abs=1e-4)

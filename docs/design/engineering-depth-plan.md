@@ -16,7 +16,7 @@ Last updated 2026-12-25.
 6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
 7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
 8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
-9. [Fix stage](#fix-stage) (F1 to F49)
+9. [Fix stage](#fix-stage) (F1 to F61)
 10. [Who does what](#who-does-what)
 11. [Not in this plan](#not-in-this-plan)
 12. [Risks](#risks)
@@ -24,7 +24,7 @@ Last updated 2026-12-25.
 
 ## Status
 
-**All 24 build tasks are built.** Everything up to E4 is in `main` (pull requests 19 to 21). E5 is on the branch `feat/busbar-templates`. The fix stage is next.
+**All 24 build tasks are built.** Everything is in `main` (pull requests 19 to 21 and 23). The fix stage has started: the release blockers are fixed on the branch `fix/release-blockers`, which still has to be merged.
 
 ### Built
 
@@ -48,8 +48,9 @@ Last updated 2026-12-25.
 
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | F31, F32, F41, F42, F47 | Wrong or too favourable results | E5 merged | Open, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) covers F31 |
-| 2 | F9 to F12, F19 to F29, F33 to F40, F43 to F46, F48, F49 | Rest of the fix stage | | Open |
+| 1 | F31, F32, F35, F41, F42 to F47 | Wrong or too favourable results | E5 merged | Fixed on `fix/release-blockers`, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) covers F31 |
+| 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Open |
+| 3 | F9 to F12, F19 to F29, F33, F34, F36 to F40, F48, F49, F55 to F61 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -451,7 +452,7 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F11 | Have a Bengali speaker check the new explanations |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
 | F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Since E3, an older file keeps its version until it gets an extra diagram. Decide whether that is enough |
-| F20 | The OpenDSS load-flow check ignores motors (F41) and a second infeed (F46), so it can only check part of the example plant. Switches and out-of-service branches are respected since E5 |
+| F20 | The OpenDSS load-flow check now includes motors, every supply and the vector group. Three-winding transformers are still missing (F36), so it can only check part of the example plant |
 | F21 | Model check: it asks for a catalogue type on generators, motors and shunts, which have no catalogue, and calls a bus with only a motor unused |
 | F22 | Drawing: choose several values at once, save label sets, take colour limits from the standards pack |
 | F23 | Paste from Excel: offer to create equipment from extra rows |
@@ -462,25 +463,56 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F28 | The PDF, DXF and Word drawings are made by their own code and look different from the screen. Since E5 their wires keep clear of busbars, connection points and each other, but names still overlap in dense drawings such as the example plant. Draw them like the SVG export |
 | F29 | Export the Substations tab as a drawing; today its exports contain the whole network |
 | F30 | Done in E5: the engine judges fuses as well as circuit breakers |
-| F31 | Eight wrong results in stability, OpenDSS, harmonics and PSS/E RAW, see [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) |
-| F32 | Arc flash: read relay times at the arcing current instead of the bolted fault current, and at each relay's own share when there are several supplies. Today the time can be too short; a message says so. Store which circuit a relay protects, so a feeder relay is not taken for an incomer relay |
+| F31 | Done: the eight wrong results in stability, OpenDSS, harmonics and PSS/E RAW, see [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) |
+| F32 | Done: each relay is read at its own share of the arcing current, relays can name the circuit they protect, and a time that is not certain is marked "assumed" |
 | F33 | Calculate the current through busbar breakers and disconnectors and compare it with their rating |
 | F34 | Reliability and N-1 do not include busbar or breaker faults, so all four arrangements look equally reliable |
-| F35 | Security study (LP): a generator can still be used after its own outage, and the grid does not help balance the load |
-| F36 | Three-winding transformers are not modelled in OpenDSS, ANDES, PyPSA and classical stability. Those studies say so |
+| F35 | Done: a generator that is out can no longer help after its own outage, and the grid balances the load |
+| F36 | Three-winding transformers are not modelled in OpenDSS, ANDES, PyPSA and classical stability. Those studies say so. A generator connected only through one is refused in the stability studies |
 | F37 | Unbalanced load flow gives no result when the network has a synchronous generator |
 | F38 | CGMES import leaves out breakers and disconnectors, with a warning |
 | F39 | The catalogue has no breakers above 40.5 kV, and the US pack only has 0.48 kV |
 | F40 | Arrangements: transfer bar and earthing switches; change the voltage of the whole board at once; let Feeder and Transformer dragged from the ribbon ask for their busbars |
-| F41 | Motors are missing from the DC load flow, OpenDSS, PyPSA and ANDES, and nothing says so. In the example plant T1 carries 2.2 MW in the DC load flow and 8.6 MW in the full one |
-| F42 | The standard security study and N-1 do not look at three-winding transformers, so they report "secure" with one at 136 % |
-| F43 | PyPSA splits power wrongly between parallel branches of different rating and can call a healthy network infeasible |
-| F44 | Security study (LP): the number of parallel transformers is left out of their limit |
-| F45 | Voltage sensitivity is wrong by the scaling factor of a load |
-| F46 | OpenDSS uses 1.0 pu instead of the voltage set on a slack generator, and models only the first of several connected supplies without a message |
-| F47 | The IEC maximum fault study adds no current for synchronous motors, so the fault current is too low |
+| F41 | Done: motors draw their power in the DC load flow, OpenDSS, PyPSA, ANDES and every study built on them |
+| F42 | Done: the security study and N-1 check three-winding transformers |
+| F43 | Done: PyPSA splits power between parallel branches by their impedance |
+| F44 | Done: the security study (LP) counts parallel transformers in their limit |
+| F45 | Done: voltage sensitivity allows for the scaling factor of a load |
+| F46 | Done: OpenDSS uses the voltage set on a slack generator and models every connected supply |
+| F47 | Done: synchronous motors feed the IEC maximum fault. One without a subtransient reactance is refused |
 | F48 | Dragging is slow when an arrangement sits in the middle of hundreds of long cables (about 50 ms a step), or with many boards joined by many cables |
 | F49 | Drawing: the tags at the top left and the legend can cover busbar names, loads and substation blocks after a study; a wire can cross a voltage reading after Tidy layout |
+| F50 | IEC fault study: several generators on one busbar give a result that depends on their order, and a peak current up to 4.7 % too low. A message says so |
+| F51 | IEC fault study: a motor with an R/X of 0 gives a peak current that is too low; a minimum study without cable end temperature shows an unclear message |
+| F52 | OpenDSS: benchmark networks without a vector group are read as Dyn11 without a phase shift, so meshed ones are wrong or find no solution. Entered zero-sequence impedances are ignored |
+| F53 | Stability: benchmark generators load with a rating of 1 MVA, so the fault case is always unstable. Two equal machines without a grid must be a full turn apart before they count as out of step |
+| F54 | Arc flash: check the distance exponents of the 2002 method; the 2018 method stops with a "math domain error" on very strong supplies (about 500 kA) |
+| F55 | Coordination report: both relays are read at the current of the downstream busbar, without converting it across a transformer |
+| F56 | PSS/E RAW: check the codes of the induction motor record; a motor at 0 % load is written as 100 %. CGMES import leaves out motor ratings |
+| F57 | Stability: the external grid is a perfectly stiff source, so a fault on its own busbar has almost no effect. A message says so. Use the entered fault level instead |
+| F58 | Harmonics leaves motors out, with a message |
+| F59 | Security study (LP): a branch at exactly 100.0 % can be called overloaded; prices entered for solar and storage are ignored |
+| F60 | Saved study cases do not keep the longest exposure time of the arc-flash study |
+| F61 | Python tests sometimes print "Windows fatal exception 0xe0465043" although they pass. Find the cause |
+
+### Results that changed with the release blockers
+
+| Study | Before | Now |
+|---|---|---|
+| Arc flash, busbar SUB1_04 of the industrial plant | 13.7 cal/cm2 | 83.2 cal/cm2, from the relay settings |
+| DC load flow of the industrial plant, transformer T1 | 2.18 MW | 8.47 MW, motors included |
+| Reliability of the industrial plant, energy not supplied | 1.47 MWh a year | 3.36 MWh a year |
+| OpenDSS, overloaded feeder, lowest voltage | 0.866 pu | 0.828 pu |
+| Synchronous motors in the load flow | Held the voltage at 1.0 pu | Draw their entered power |
+| Harmonics limits (IEEE 519) | Assumed 25 kA when no fault level was known | Asks for a three-phase short-circuit study first |
+
+Choices made on the way, which the owner can change:
+
+- A relay that does not trip gives 2 seconds, marked "assumed".
+- The security study says "not secure" when it has to cut load or move generation after an outage. An outage that only cuts busbars off does not count.
+- "Scale loads" also scales motors.
+- Solar and storage cannot be raised above their present output in the security study and the optimal power flow.
+- A generator without a damping value gets 1 per unit on its own rating.
 
 ---
 

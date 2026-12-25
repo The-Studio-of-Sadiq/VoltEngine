@@ -170,12 +170,25 @@ describe("summarizeAnalysis / extractTable", () => {
   it("summarises duty rows and extracts them as a table", () => {
     const payload = {
       solver: "pandapower",
-      rows: [{ switch_id: "cb-mcc", ikss_ka: 27.0, ok: true }],
+      rows: [{ switch_id: "cb-mcc", ikss_ka: 27.0, status: "ok" }],
     };
-    expect(summarizeAnalysis("breaker_duty", payload)[0]).toContain("1 switch");
+    expect(summarizeAnalysis("breaker_duty", payload)[1]).toContain("All within");
     const table = extractTable(payload);
-    expect(table?.columns).toEqual(["switch_id", "ikss_ka", "ok"]);
+    expect(table?.columns).toEqual(["switch_id", "ikss_ka", "status"]);
     expect(table?.rows[0].switch_id).toBe("cb-mcc");
+  });
+
+  it("never calls duty rows within rating unless every one is", () => {
+    const say = (...statuses: string[]) => summarizeAnalysis("breaker_duty", {
+      rows: statuses.map((status, i) => ({ switch_id: `cb-${i}`, status, message: `message ${i}` })),
+    }).join("\n");
+    expect(say("ok", "ok")).toContain("All within");
+    expect(say("ok", "critical")).toContain("1 over the rating. 1 within rating.");
+    expect(say("ok", "critical")).toContain("cb-1: message 1");
+    for (const status of ["critical", "warning", "making-not-checked", "no-rating", "no-duty", "something-new"]) {
+      expect(say("ok", status)).not.toContain("All within");
+    }
+    expect(say()).toContain("No breakers or fuses");
   });
 
   it("extracts bus-map payloads (harmonics) as id rows", () => {

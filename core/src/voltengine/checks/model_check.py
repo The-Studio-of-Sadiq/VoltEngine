@@ -27,7 +27,10 @@ Scope decisions:
 
 from __future__ import annotations
 
+import math
+
 from voltengine.cgm.models import Violation, VoltGrid, _parse_vector_group_clock
+from voltengine.solvers.bus_fusion import connected_windings, isolated_buses, open_ends
 
 _VOLTAGE_MISMATCH_PERCENT = 20.0
 _RX_RATIO_LIMIT = 50.0
@@ -50,53 +53,6 @@ def _violation(rule: str, element: str, severity: str, value: float, limit: floa
         limit=float(limit),
         message=message,
     )
-
-
-def _isolated_buses(grid: VoltGrid) -> list[str]:
-    """Find buses unreachable from any in-service source through active branches.
-
-    Duplicates ``solvers.studies._isolated_buses`` (importing it would pull
-    pandapower into this pure-data check), with one correction: a closed
-    bus-coupler switch connects its two buses, as ``pandapower_bridge``
-    creates it, whereas the studies version ignores bus couplers.
-    """
-    adjacency = {bus.id: set() for bus in grid.buses if bus.in_service}
-
-    def link(first: str, second: str) -> None:
-        if first in adjacency and second in adjacency:
-            adjacency[first].add(second)
-            adjacency[second].add(first)
-
-    blocked_lines = {
-        s.element for s in grid.switches if not s.closed and s.element_type == "line"
-    }
-    blocked_trafos = {
-        s.element
-        for s in grid.switches
-        if not s.closed and s.element_type == "transformer"
-    }
-    for line in grid.lines:
-        if line.in_service and line.id not in blocked_lines:
-            link(line.from_bus, line.to_bus)
-    for trafo in grid.transformers:
-        if trafo.in_service and trafo.id not in blocked_trafos:
-            link(trafo.hv_bus, trafo.lv_bus)
-    for switch in grid.switches:
-        if switch.closed and switch.element_type == "bus":
-            link(switch.bus, switch.element)
-
-    sources = [e.bus for e in grid.external_grids if e.in_service] + [
-        g.bus for g in grid.generators if g.in_service and g.slack
-    ]
-    reachable = set(sources)
-    frontier = list(sources)
-    while frontier:
-        bus = frontier.pop()
-        for neighbor in adjacency.get(bus, ()):
-            if neighbor not in reachable:
-                reachable.add(neighbor)
-                frontier.append(neighbor)
-    return sorted(set(adjacency) - reachable)
 
 
 def _voltage_deviation_percent(actual_kv: float, rated_kv: float) -> float:
@@ -122,7 +78,7 @@ def check_model(grid: VoltGrid) -> list[Violation]:
             )
         )
 
-    for bus_id in _isolated_buses(grid):
+    for bus_id in isolated_buses(grid):
         violations.append(
             _violation(
                 "model_check.isolated_bus", bus_id, "critical", 0.0, 1.0,
@@ -243,6 +199,7 @@ def check_model(grid: VoltGrid) -> list[Violation]:
     targets_by_type = {
         "line": {line.id for line in grid.lines},
         "transformer": {trafo.id for trafo in grid.transformers},
+        "transformer3w": {t3.id for t3 in grid.transformers3w},
         "bus": set(buses_by_id),
     }
     for switch in grid.switches:
@@ -261,6 +218,30 @@ def check_model(grid: VoltGrid) -> list[Violation]:
                     "Switch references missing " + ", ".join(problems) + ".",
                 )
             )
+        elif switch.element_type == "bus":
+            if switch.bus == switch.element:
+                violations.append(
+                    _violation(
+                        "model_check.self_bus_switch", switch.id, "warning",
+                        1.0, 0.0,
+                        "Bus switch connects a bus to itself.",
+                    )
+                )
+            else:
+                bus_a = buses_by_id[switch.bus]
+                bus_b = buses_by_id[switch.element]
+                if not math.isclose(bus_a.vn_kv, bus_b.vn_kv, rel_tol=1e-6):
+                    violations.append(
+                        _violation(
+                            "model_check.bus_switch_voltage_mismatch",
+                            switch.id,
+                            "warning",
+                            bus_a.vn_kv,
+                            bus_b.vn_kv,
+                            f"Bus switch connects buses at different nominal voltages "
+                            f"({bus_a.vn_kv:g} kV and {bus_b.vn_kv:g} kV).",
+                        )
+                    )
 
     for ext in grid.external_grids:
         if not ext.in_service:
@@ -302,6 +283,7 @@ def check_model(grid: VoltGrid) -> list[Violation]:
     blocked_trafos = {
         s.element for s in grid.switches if not s.closed and s.element_type == "transformer"
     }
+    ends = open_ends(grid)
     active_branch_degree: dict[str, int] = {bus.id: 0 for bus in grid.buses if bus.in_service}
     for line in grid.lines:
         if line.in_service and line.id not in blocked_lines:
@@ -313,13 +295,41 @@ def check_model(grid: VoltGrid) -> list[Violation]:
             for bid in (trafo.hv_bus, trafo.lv_bus):
                 if bid in active_branch_degree:
                     active_branch_degree[bid] += 1
+    for t3 in grid.transformers3w:
+        if not t3.in_service:
+            continue
+        active_terms = connected_windings(t3, ends)
+        if len(active_terms) >= 2:
+            for bid in active_terms:
+                if bid in active_branch_degree:
+                    active_branch_degree[bid] += 1
+    for switch in grid.switches:
+        if switch.element_type == "bus" and switch.closed and switch.in_service:
+            for bid in (switch.bus, switch.element):
+                if bid in active_branch_degree:
+                    active_branch_degree[bid] += 1
     attached: dict[str, int] = {bid: 0 for bid in active_branch_degree}
-    for collection in ("loads", "static_generators", "generators", "storages", "shunts"):
+    for collection in (
+        "loads",
+        "static_generators",
+        "generators",
+        "motors",
+        "storages",
+        "shunts",
+        "earthing_grids",
+    ):
         for el in getattr(grid, collection):
             if el.in_service and el.bus in attached:
                 attached[el.bus] += 1
+    for charger in grid.chargers:
+        if charger.in_service and charger.ac_bus in attached:
+            attached[charger.ac_bus] += 1
+
+    isolated = set(isolated_buses(grid))
     for bus in grid.buses:
         if not bus.in_service:
+            continue
+        if bus.kind == "node" and bus.id not in isolated:
             continue
         if active_branch_degree.get(bus.id, 0) == 0 and attached.get(bus.id, 0) == 0:
             violations.append(
@@ -333,12 +343,13 @@ def check_model(grid: VoltGrid) -> list[Violation]:
     element_by_id = {
         **{el.id: el for el in grid.lines},
         **{el.id: el for el in grid.transformers},
+        **{el.id: el for el in grid.transformers3w},
     }
     for switch in grid.switches:
         if switch.closed:
             continue
         target = element_by_id.get(switch.element)
-        if switch.element_type in ("line", "transformer") and target is not None and target.in_service:
+        if switch.element_type in ("line", "transformer", "transformer3w") and target is not None and target.in_service:
             violations.append(
                 _violation(
                     "model_check.open_switch", switch.id, "warning", 0.0, 1.0,
@@ -350,7 +361,6 @@ def check_model(grid: VoltGrid) -> list[Violation]:
 
     # Islanded generation: in-service PQ generation whose bus cannot reach a
     # voltage-regulating source (external grid / slack), so it floats.
-    isolated = set(_isolated_buses(grid))
     gen_buses = {
         gen.bus
         for gen in (*grid.static_generators, *grid.generators)

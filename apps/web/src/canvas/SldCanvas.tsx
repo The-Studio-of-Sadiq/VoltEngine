@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { annotate, voltageClass, volts, type Annotations, type Note, type VoltageClass } from "../model/annotate";
+import { arrangementBounds, intermediateJointIds, type ArrangementOptions } from "../model/busbarTemplates";
 import { elementColours, type ColourLevel } from "../model/colour";
 import { filterReadings } from "../model/readings";
 import { addLine, gridToFlow, setAnnotationText, type ElementKind, type FlowNode, type Grid } from "../model/flow";
@@ -34,6 +35,7 @@ export type DrawData = FlowNode["data"] & {
   colour?: ColourLevel;
   /** Drawn busbar extent, relative to the node. */
   bar?: { x1: number; x2: number };
+  hideName?: boolean;
   faulted?: boolean;
   target?: boolean;
 };
@@ -64,7 +66,7 @@ export const BusNode = memo(function BusNode({ data, selected, width = 180, heig
   const dot = data.subtype === "node";
   const note = data.note;
   const name = data.label;
-  const reading = note?.readings.length ? note : undefined;
+  const reading = !(dot && data.hideName) && note?.readings.length ? note : undefined;
   // Name on the left end, reading on the right end; past the end when both do not fit.
   const beside = !!reading && name.length * 7.6 + 86 > x2 - x1;
   return (
@@ -72,10 +74,11 @@ export const BusNode = memo(function BusNode({ data, selected, width = 180, heig
       <Handle type="target" position={Position.Top} id="bus-top" style={{ top: y - 3, left: (x1 + x2) / 2 }} />
       <Handle type="source" position={Position.Bottom} id="bus-bottom" style={{ top: y + 3, bottom: "auto", left: (x1 + x2) / 2 }} />
       <Sheet>
-        <rect className="sld-hit" x={x1 - 8} y={y - 28} width={x2 - x1 + 16} height={42} />
+        {dot && data.hideName && <title>{name}</title>}
+        <rect className="sld-hit" x={dot ? x1 - 12 : x1 - 8} y={dot ? y - 12 : y - 28} width={dot ? 24 : x2 - x1 + 16} height={dot ? 24 : 42} />
         {dot ? <circle className="sld-bar" cx={(x1 + x2) / 2} cy={y} r={5} /> : <rect className="sld-bar" x={x1} y={y - 3} width={x2 - x1} height={6} />}
-        <text className="sld-name" x={x1} y={y - 11}>{name}</text>
-        {reading && <Readings note={reading} x={beside ? x2 + 9 : x2} y={beside ? y + 5 : y - 10} anchor={beside ? "start" : "end"} />}
+        {!(dot && data.hideName) && <text className="sld-name" x={dot ? x1 + 9 : x1} y={y - 11}>{name}</text>}
+        {reading && <Readings note={reading} x={beside ? x2 + 9 : x2} y={beside ? (dot ? y + 17 : y + 5) : y - 10} anchor={beside ? "start" : "end"} />}
         {data.faulted && <path className="sld-bolt" transform={`translate(${x1 + 22},${y + 5})`} d="M8 0L-6 20H2L-3 38 14 14H5L12 0Z" />}
       </Sheet>
     </div>
@@ -155,9 +158,26 @@ export function colourLegend(colorMode: ColorMode): string | null {
   return "Colour: voltage deviation (low ≤5%, mid 5–7%, high >7%)";
 }
 
+/** Shorten the hit path ends slightly so clicks on a dot or busbar are not stolen by its wires. */
+function hitPath(points: Array<[number, number]>, trim = 12): string {
+  if (points.length < 2) return pathOf(points);
+  const copy = points.map((p): [number, number] => [p[0], p[1]]);
+  const move = (a: [number, number], b: [number, number], dist: number): [number, number] => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len <= dist * 2) return a;
+    const t = dist / len;
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  copy[0] = move(copy[0], copy[1], trim);
+  const last = copy.length - 1;
+  copy[last] = move(copy[last], copy[last - 1], trim);
+  return pathOf(copy);
+}
+
 /** Wires, switches and branch labels: one layer under the equipment. */
-export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
+export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selectedId, names, flow, faultPath, halo, ghost, onPick, onOpenEditor }: {
   halo: { x: number; y: number; w: number; h: number } | null;
+  ghost?: { x: number; y: number; width: number; height: number } | null;
   wires: GeoWire[];
   notes: Annotations["notes"];
   volt: Map<string, VoltageClass>;
@@ -166,16 +186,17 @@ export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, 
   selectedId: string | null;
   flow: Annotations["flow"];
   faultPath: Set<string>;
-  onPick: (id: string) => void;
+  onPick: (id: string, clientX?: number, clientY?: number) => void;
   onOpenEditor?: (kind: ElementKind, id: string) => void;
 }) {
   const style = useEditor((state) => state.symbolStyle);
-  const pick = (id: string) => (event: React.MouseEvent) => { event.stopPropagation(); onPick(id); };
+  const pick = (id: string) => (event: React.MouseEvent) => { event.stopPropagation(); onPick(id, event.clientX, event.clientY); };
   return (
     <svg className="sld-wires" width="1" height="1" overflow="visible">
       {halo && <rect className="sld-halo" x={halo.x} y={halo.y} width={halo.w} height={halo.h} rx={6} />}
+      {ghost && <rect className="sld-arrangement-ghost" x={ghost.x} y={ghost.y} width={ghost.width} height={ghost.height} rx={6} />}
       {wires.map((wire) => {
-        const d = pathOf(wire.points);
+        const d = pathOf(wire.points, wire.crossings);
         const own = wire.role !== "lead";
         const note = own ? notes.get(wire.elementId) : undefined;
         const live = flow.get(wire.id);
@@ -185,7 +206,7 @@ export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, 
         const wireName = names.get(wire.elementId) ?? wire.elementId;
         return (
           <g key={wire.id} className={`sld-wire ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${wire.open ? " open" : ""}${wire.crowded ? " crowded" : ""}${own && selectedId === wire.elementId ? " selected" : ""}`}>
-            {own && <title>{wire.crowded ? `${wireName} — Drawn close to other items: no free path` : wireName}</title>}
+            {(own || wire.crowded) && <title>{wire.crowded ? `${wireName} — Drawn close to other items: no free path` : wireName}</title>}
             {own && <path className="sld-wire-halo" d={d} />}
             <path className="sld-line" d={d} />
             {faultPath.has(wire.id) && !wire.open && <path className="sld-fault" d={d} />}
@@ -193,7 +214,7 @@ export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, 
             {own && (wire.role === "line" || wire.role === "coupler") && (
               <path
                 className="sld-wire-hit"
-                d={d}
+                d={hitPath(wire.points)}
                 onClick={pick(wire.elementId)}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
@@ -205,7 +226,7 @@ export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, 
             {wire.role === "line" && !hideLabel && (
               <g transform={`translate(${label.x},${label.y})`} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} className="sld-click">
                 {label.vertical && <path className="sld-line" d="M-7 1L7-6M-7 7L7 0" />}
-                <g transform={label.vertical ? "translate(16,0)" : "translate(-40,-12)"}>
+                <g transform={label.vertical ? "translate(16,0)" : label.below ? `translate(-12,${note?.readings.length ? 26 : 16})` : "translate(-40,-12)"}>
                   <text className="sld-name" y={note?.readings.length ? -13 : -3}>{cut(wireName, 24)}</text>
                   {note?.sub && <text className="sld-sub" y={note.readings.length ? 3 : 13}>{note.sub}</text>}
                   {!!note?.readings.length && <Readings note={note} x={0} y={20} />}
@@ -248,7 +269,7 @@ const toolHint = (tool: ElementKind, from: string | null, label: string): string
   return `Click a busbar to connect the ${label.toLowerCase()}. Esc to cancel.`;
 };
 
-export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpenEditor, onAddToDiagram }: { onPlace: (kind: ElementKind, at: Placement) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenEditor?: (kind: ElementKind, id: string) => void; onAddToDiagram?: (id: string) => void }) {
+export function SldCanvas({ onPlace, onPlaceArrangement, toolLabel, panning, problems, onEdit, onOpenEditor, onAddToDiagram }: { onPlace: (kind: ElementKind, at: Placement) => void; onPlaceArrangement?: (options: ArrangementOptions, at: { x: number; y: number }) => void; toolLabel: string; panning: boolean; problems: string; onEdit: () => void; onOpenEditor?: (kind: ElementKind, id: string) => void; onAddToDiagram?: (id: string) => void }) {
   const grid = useEditor((state) => state.grid);
   const activeDiagram = useEditor((state) => state.activeDiagram);
   const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
@@ -260,10 +281,13 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const select = useEditor((state) => state.select);
   const tool = useEditor((state) => state.tool);
   const setTool = useEditor((state) => state.setTool);
+  const pendingArrangement = useEditor((state) => state.pendingArrangement);
+  const setPendingArrangement = useEditor((state) => state.setPendingArrangement);
   const revision = useEditor((state) => state.revision);
   const updateGrid = useEditor((state) => state.updateGrid);
   const applyNodeChanges = useEditor((state) => state.applyNodeChanges);
   const view = useReactFlow<DrawNode>();
+  const wrapRef = useRef<HTMLDivElement>(null);
   const far = useStore((state) => state.transform[2] < 0.42);
   // The results table takes part of the height, so studies use tighter margins.
   const FIT = mode === "build" ? FIT_EDIT : FIT_STUDY;
@@ -273,9 +297,13 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const paneHeight = useStore((state) => state.height);
   /** Set once the user pans or zooms; until then the drawing keeps fitting its pane. */
   const framed = useRef(false);
+  /** Revision made by placing an arrangement. It is shown at 100 % at most, also when a panel
+      opens and resizes the drawing; every other fit may enlarge a small drawing. */
+  const placedRevision = useRef(-1);
   /** Live positions while dragging; the model only changes when the drag ends. */
   const [moving, setMoving] = useState<Map<string, { x: number; y: number }>>(new Map());
   const [firstBus, setFirstBus] = useState<string | null>(null);
+  const [pointerFlow, setPointerFlow] = useState<{ x: number; y: number } | null>(null);
 
   const shownGrid = useMemo(() => diagramView(grid, activeDiagram), [grid, activeDiagram]);
   const diagramName = activeDiagram ? grid.diagrams?.find((item) => item.id === activeDiagram)?.name ?? null : null;
@@ -287,6 +315,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const geometry = useMemo(() => sldGeometry(shownGrid, placed.map((node): BoxNode => ({
     id: node.id, kind: node.data.elementKind, x: node.position.x, y: node.position.y, w: node.width ?? 116, h: node.height ?? 86, dot: node.data.subtype === "node",
   }))), [shownGrid, placed]);
+  const hiddenNames = useMemo(() => intermediateJointIds(shownGrid), [shownGrid]);
   const shownFault = (faultBus && (shownGrid.buses ?? []).some((bus) => bus.id === faultBus))
     ? faultBus
     : shownGrid.buses?.[0]?.id ?? null;
@@ -305,12 +334,15 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   }, [activeDiagram, grid, selectedId]);
 
   const counts = useMemo(() => ([
-    ["Buses", shownGrid.buses?.length ?? 0, ""],
+    ["Busbars", (shownGrid.buses ?? []).filter((bus) => bus.kind !== "node").length, ""],
+    ["Connection points", (shownGrid.buses ?? []).filter((bus) => bus.kind === "node").length, ""],
     ["Transformers", (shownGrid.transformers?.length ?? 0) + (shownGrid.transformers3w?.length ?? 0), "blue"],
     ["Sources", (shownGrid.external_grids?.length ?? 0) + (shownGrid.generators?.length ?? 0) + (shownGrid.storages?.length ?? 0), "purple"],
     ["Solar PV", shownGrid.static_generators?.length ?? 0, ""],
     ["Loads", (shownGrid.loads?.length ?? 0) + (shownGrid.motors?.length ?? 0), "teal"],
-    ["Breakers", shownGrid.switches?.length ?? 0, "red"],
+    ["Breakers", (shownGrid.switches ?? []).filter((item) => !item.kind || item.kind === "CB").length, "red"],
+    ["Disconnectors", (shownGrid.switches ?? []).filter((item) => item.kind === "DS").length, ""],
+    ["Other switches", (shownGrid.switches ?? []).filter((item) => item.kind && item.kind !== "CB" && item.kind !== "DS").length, ""],
   ] as Array<[string, number, string]>).filter(([, count]) => count > 0), [shownGrid]);
 
   const nodes = useMemo(() => placed.map((node): DrawNode => {
@@ -331,12 +363,13 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         volt: volt.get(node.id),
         colour: colours.get(node.id),
         bar: bar && { x1: bar.x1 - node.position.x, x2: bar.x2 - node.position.x },
+        hideName: !!bar && bar.dot && hiddenNames.has(node.id),
         flip: !!home && !!centre && centre.cy < home.y,
         faulted: mode === "sc" && notes.solved && node.id === shownFault,
         target: !!tool && !!bar && tool !== "bus" && tool !== "switch",
       },
     };
-  }), [geometry, shownGrid, mode, notes, placed, selectedId, shownFault, tool, volt, colours]);
+  }), [geometry, hiddenNames, shownGrid, mode, notes, placed, selectedId, shownFault, tool, volt, colours]);
 
   /** Selection highlight, drawn under everything so it never covers a wire or a label. */
   const halo = useMemo(() => {
@@ -357,12 +390,14 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   useEffect(() => {
     if (!revision) return;
     framed.current = false;
-    const frame = window.setTimeout(() => void view.fitView(FIT), 60);
+    const fit = placedRevision.current === revision ? { ...FIT, maxZoom: 1 } : FIT;
+    const frame = window.setTimeout(() => void view.fitView(fit), 60);
     return () => window.clearTimeout(frame);
   }, [revision, view]);
   useEffect(() => {
     if (framed.current || !paneWidth || !paneHeight) return;
-    const frame = window.setTimeout(() => void view.fitView(FIT), 30);
+    const fit = placedRevision.current === useEditor.getState().revision ? { ...FIT, maxZoom: 1 } : FIT;
+    const frame = window.setTimeout(() => void view.fitView(fit), 30);
     return () => window.clearTimeout(frame);
   }, [paneHeight, paneWidth, view]);
   useEffect(() => {
@@ -372,9 +407,81 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
     return () => window.removeEventListener("keydown", cancel);
   }, [setTool, tool]);
 
+  const arrangementBox = useMemo(
+    () => (pendingArrangement ? arrangementBounds(pendingArrangement) : null),
+    [pendingArrangement],
+  );
+
+  const viewCenterFlow = useCallback(() => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return view.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    }
+    return { x: 200, y: 200 };
+  }, [view]);
+
+  const placePendingAt = useCallback((flowPoint: { x: number; y: number }) => {
+    if (!pendingArrangement || !arrangementBox) return;
+    const origin = {
+      x: Math.round((flowPoint.x - arrangementBox.width / 2) / 2) * 2,
+      y: Math.round((flowPoint.y - arrangementBox.height / 2) / 2) * 2,
+    };
+    // A fit asked for while the drawing was empty is still waiting and runs as soon as equipment
+    // appears. Give it the same limit, or the view jumps to 150 % and back.
+    if (!nodes.length) void view.fitView({ ...FIT, maxZoom: 1 });
+    onPlaceArrangement?.(pendingArrangement, origin);
+    placedRevision.current = useEditor.getState().revision;
+    setPendingArrangement(null);
+    setPointerFlow(null);
+  }, [FIT, arrangementBox, nodes.length, onPlaceArrangement, pendingArrangement, setPendingArrangement, view]);
+
+  useEffect(() => {
+    if (!pendingArrangement) {
+      setPointerFlow(null);
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPendingArrangement(null);
+        requestAnimationFrame(() => document.getElementById("arrangement-button")?.focus());
+        return;
+      }
+      if (event.key === "Enter") {
+        const target = event.target as HTMLElement | null;
+        if (target && ["INPUT", "SELECT", "TEXTAREA", "BUTTON", "A"].includes(target.tagName)) {
+          return;
+        }
+        event.preventDefault();
+        placePendingAt(pointerFlow ?? viewCenterFlow());
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingArrangement, placePendingAt, pointerFlow, setPendingArrangement, viewCenterFlow]);
+
+  const ghost = useMemo(() => {
+    if (!pendingArrangement || !arrangementBox) return null;
+    const at = pointerFlow ?? viewCenterFlow();
+    return {
+      x: Math.round((at.x - arrangementBox.width / 2) / 2) * 2,
+      y: Math.round((at.y - arrangementBox.height / 2) / 2) * 2,
+      width: arrangementBox.width,
+      height: arrangementBox.height,
+    };
+  }, [arrangementBox, pendingArrangement, pointerFlow, viewCenterFlow]);
+
   const finish = useCallback((kind: ElementKind, at: Placement) => { onPlace(kind, at); setTool(null); }, [onPlace, setTool]);
 
-  const pickElement = useCallback((id: string, clientX?: number) => {
+  const pickElement = useCallback((id: string, clientX?: number, clientY?: number) => {
+    if (pendingArrangement) {
+      if (clientX !== undefined && clientY !== undefined) {
+        placePendingAt(view.screenToFlowPosition({ x: clientX, y: clientY }));
+      } else {
+        placePendingAt(viewCenterFlow());
+      }
+      return;
+    }
     if (!tool || tool === "bus") { select(id); return; }
     const isBus = (shownGrid.buses ?? []).some((bus) => bus.id === id);
     if (tool === "switch") {
@@ -390,8 +497,8 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
       const x = clientX === undefined ? undefined : view.screenToFlowPosition({ x: clientX, y: 0 }).x;
       finish(tool, { bus: id, position: spotOnBus(shownGrid, id, x, tool === "external_grid") });
     }
-  }, [finish, firstBus, select, shownGrid, tool, view]);
-  const pickWire = useCallback((id: string) => pickElement(id), [pickElement]);
+  }, [finish, firstBus, pendingArrangement, placePendingAt, select, shownGrid, tool, view, viewCenterFlow]);
+  const pickWire = useCallback((id: string, clientX?: number, clientY?: number) => pickElement(id, clientX, clientY), [pickElement]);
 
   const onNodesChange = useCallback((changes: NodeChange<DrawNode>[]) => {
     // React Flow also reports positions while measuring; only real drags count,
@@ -424,11 +531,15 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
     onPlace(kind, { bus: nearest?.id, position: { x: at.x - 58, y: at.y - 43 } });
   }, [geometry, onPlace, view]);
 
+  const placing = !!tool || !!pendingArrangement;
   return (
     <div
-      className={`canvas-wrap${notes.stale ? " stale" : ""}${tool ? (tool === "switch" ? " placing" : tool === "bus" ? " placing past-wires" : " placing past-wires connect-bus") : ""}${far ? " far" : ""}${mode === "build" ? " editing" : ""}${panning && !tool ? " panning" : ""}`}
+      ref={wrapRef}
+      tabIndex={-1}
+      className={`canvas-wrap${notes.stale ? " stale" : ""}${pendingArrangement ? " placing past-wires placing-arrangement" : tool ? (tool === "switch" ? " placing" : tool === "bus" ? " placing past-wires" : " placing past-wires connect-bus") : ""}${far ? " far" : ""}${mode === "build" ? " editing" : ""}${panning && !placing ? " panning" : ""}`}
       role="application"
       aria-label="Single-line diagram"
+      onMouseMove={pendingArrangement ? (event) => setPointerFlow(view.screenToFlowPosition({ x: event.clientX, y: event.clientY })) : undefined}
       onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
       onDrop={onDrop}
     >
@@ -441,21 +552,23 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         onNodeDragStart={() => { framed.current = true; }}
         onNodeDragStop={(_, node, group) => settle(group.length ? group : [node])}
         onSelectionDragStop={(_, group) => settle(group)}
-        onNodeClick={(event, node) => pickElement(node.id, event.clientX)}
+        onNodeClick={(event, node) => pickElement(node.id, event.clientX, event.clientY)}
         onNodeDoubleClick={(_, node) => {
-          if (!tool && node.data.elementKind !== "annotation" && hasEditor(node.data.elementKind)) {
+          if (!placing && node.data.elementKind !== "annotation" && hasEditor(node.data.elementKind)) {
             onOpenEditor?.(node.data.elementKind, node.id);
           }
         }}
         onConnect={onConnect}
         onPaneClick={(event) => {
-          if (tool === "bus") {
+          if (pendingArrangement) {
+            placePendingAt(view.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+          } else if (tool === "bus") {
             const at = view.screenToFlowPosition({ x: event.clientX, y: event.clientY });
             finish("bus", { position: { x: Math.round(at.x - 90), y: Math.round(at.y - 32) } });
           } else if (!tool) select(null);
         }}
-        nodesDraggable={mode === "build" && !tool && !panning}
-        nodesConnectable={mode === "build" && !tool && !panning}
+        nodesDraggable={mode === "build" && !placing && !panning}
+        nodesConnectable={mode === "build" && !placing && !panning}
         deleteKeyCode={null}
         zoomOnDoubleClick={false}
         fitView
@@ -470,7 +583,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.3} color="var(--grid)" bgColor="transparent" />
         <ViewportPortal>
-          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} colours={colours} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} onPick={pickWire} onOpenEditor={onOpenEditor} />
+          <WireLayer wires={geometry.wires} notes={notes.notes} volt={volt} colours={colours} names={names} selectedId={selectedId} flow={notes.flow} faultPath={notes.faultPath} halo={halo} ghost={ghost} onPick={pickWire} onOpenEditor={onOpenEditor} />
         </ViewportPortal>
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>
@@ -484,17 +597,18 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         ) : (
           <span className="canvas-title">SLD canvas / {grid.name || grid.id}{diagramName ? ` / ${diagramName}` : ""}</span>
         )}
-        {tool ? <span className="canvas-tag tool" role="status">{toolHint(tool, firstBus, toolLabel)}</span>
+        {pendingArrangement ? <span className="canvas-tag tool" role="status">Click where the arrangement should go. Esc to cancel.</span>
+          : tool ? <span className="canvas-tag tool" role="status">{toolHint(tool, firstBus, toolLabel)}</span>
           : mode !== "build" && <button type="button" className="canvas-tag" onClick={onEdit}>{{ lf: "Load flow", sc: "Short circuit", arc: "Arc flash" }[mode as "lf"]} results · Back to editing</button>}
-        {!tool && notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
-        {!tool && activeDiagram && missingName && selectedId && (
+        {!placing && notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
+        {!placing && activeDiagram && missingName && selectedId && (
           <div className="canvas-tag diagram-tag" role="status">
             <span>{missingName} is not on this diagram.</span>
             {onAddToDiagram && <button type="button" className="mini-button" onClick={() => onAddToDiagram(selectedId)}>Add to diagram</button>}
             <button type="button" className="mini-button" onClick={() => setActiveDiagram(null)}>Show in whole network</button>
           </div>
         )}
-        {!tool && activeDiagram && missing && (missing.items.length > 0 || missing.connections > 0) && (
+        {!placing && activeDiagram && missing && (missing.items.length > 0 || missing.connections > 0) && (
           <div className="canvas-tag quiet diagram-tag" role="status">
             <span>Not shown here: {[
               missing.items.length > 0 ? `${missing.items.length} ${missing.items.length === 1 ? "item" : "items"}` : "",
@@ -520,7 +634,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
           </div>
         )}
       </div>
-      {!nodes.length && !tool && <div className="canvas-empty"><b>{activeDiagram ? "Empty diagram" : "Empty drawing"}</b><span>{activeDiagram ? "Use Add equipment in the diagram menu or place a busbar." : "Pick Busbar in the ribbon, then click here to place it."}</span></div>}
+      {!nodes.length && !placing && <div className="canvas-empty"><b>{activeDiagram ? "Empty diagram" : "Empty drawing"}</b><span>{activeDiagram ? "Use Add equipment in the diagram menu or place a busbar." : "Pick Busbar in the ribbon, then click here to place it."}</span></div>}
       <div className="canvas-foot">
         <div className="canvas-legend">
           {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}

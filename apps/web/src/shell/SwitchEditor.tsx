@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useApp } from "../app/controller";
 import { patchItem } from "../app/helpers";
-import { breakerDuty, fixed } from "../model/annotate";
+import { breakerDuty, fixed, switchFault } from "../model/annotate";
 import { SWITCH_FIELDS } from "../model/fields";
 import {
   buildSwitchName,
@@ -75,7 +75,12 @@ export function SwitchEditor({ item }: { item: Switch }) {
     ratingRange: (record) => catalogueRatingRange(record),
     previewRating: rating,
     onPreviewRatingChange: setRating,
-    canApply: (record, chosen) => canApplySwitchCatalogue(record, chosen),
+    canApply: (record, chosen, draftItem) =>
+      canApplySwitchCatalogue(
+        record,
+        chosen,
+        typeof draftItem?.kind === "string" ? draftItem.kind : item.kind,
+      ),
     fitsVoltage: (record, draft, buses) => {
       const bus = buses.find((candidate) => candidate.id === String(draft.values.bus ?? ""));
       const vn = bus?.vn_kv ?? 0;
@@ -149,7 +154,7 @@ export function SwitchEditor({ item }: { item: Switch }) {
   const renderResults = ({ draftItem }: EditorContext<Switch>) => {
     const sw = draftItem as unknown as Switch;
     const loadA = switchLoadCurrentA(sw, grid, lf);
-    const fault = faults?.[sw.bus];
+    const fault = switchFault(sw, faults);
     const duty = breakerDuty(sw, fault);
     const overloadApplicable = sw.kind === "CB" && (sw.element_type === "line" || sw.element_type === "transformer");
     const overloadPct = overloadApplicable ? switchOverloadPercent(sw, loadA) : null;

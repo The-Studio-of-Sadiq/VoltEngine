@@ -5,6 +5,7 @@ import { DcEarthingEditor } from "../components/DcEarthingEditor";
 import { readField } from "../model/draft";
 import type { FieldDef } from "../model/fields";
 import type { ElementKind } from "../model/flow";
+import { sortBusIdsBarFirst } from "../model/busbarTemplates";
 import type { Bus } from "../model/voltgrid";
 import {
   applyBulkEdit,
@@ -202,7 +203,11 @@ export function DataSheet() {
   const popoverRef = useRef<HTMLDivElement>(null);
   const focusedCellRef = useRef<FocusedCell | null>(null);
 
-  const buses = grid.buses ?? [];
+  const buses = useMemo(() => {
+    const raw = grid.buses ?? [];
+    const byId = new Map(raw.map((bus) => [bus.id, bus]));
+    return sortBusIdsBarFirst(raw).map((id) => byId.get(id)!);
+  }, [grid.buses]);
   const activeKind: ElementKind | null = sheet === "dc" ? null : sheet;
 
   const defs = useMemo(() => (activeKind ? FIELDS_BY_KIND[activeKind] : []), [activeKind]);

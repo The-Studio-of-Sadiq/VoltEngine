@@ -53,6 +53,7 @@ function Ribbon() {
   const { busy, enterMode, mode, nav, page, panning, setDrawer, setPanning, showPage } = app;
   const tool = useEditor((state) => state.tool);
   const setTool = useEditor((state) => state.setTool);
+  const pendingArrangement = useEditor((state) => state.pendingArrangement);
   const pick = (kind: ElementKind) => {
     if (app.overview) {
       if (mode !== "build" || page) enterMode("build");
@@ -93,11 +94,30 @@ function Ribbon() {
     </>;
     case "sld": return <>
       <Group label="Tools">
-        <Tool icon="select" label="Select" active={!tool && !panning} onClick={() => { setTool(null); setPanning(false); }} />
-        <Tool icon="pan" label="Pan" active={panning && !tool} onClick={() => { setTool(null); setPanning(true); }} />
+        <Tool icon="select" label="Select" active={!tool && !pendingArrangement && !panning} onClick={() => { setTool(null); setPanning(false); }} />
+        <Tool icon="pan" label="Pan" active={panning && !tool && !pendingArrangement} onClick={() => { setTool(null); setPanning(true); }} />
       </Group>
       <Group label="Equipment">
-        {FRONT.map(equipment)}
+        {equipment(FRONT[0])}
+        <button
+          id="arrangement-button"
+          type="button"
+          className="tool"
+          aria-pressed={app.arrangementOpen || !!pendingArrangement}
+          title="Place a busbar arrangement"
+          onClick={app.openArrangementDialog}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="3" y1="11" x2="21" y2="11" strokeWidth="2.4" strokeLinecap="round" />
+            <line x1="8" y1="6" x2="8" y2="19" />
+            <line x1="16" y1="11" x2="16" y2="19" />
+            <rect x="6" y="13.5" width="4" height="4" fill="var(--panel)" />
+            <rect x="14" y="13.5" width="4" height="4" fill="var(--panel)" />
+          </svg>
+          Arrangement
+        </button>
+        {FRONT.slice(1).map(equipment)}
         <Menu className="tool-menu" title="More equipment" label={<><Icon name="more" />More</>}>
           {MORE.map(([kind, label]) => <button key={kind} type="button" data-kind={kind} onClick={() => pick(kind)}><span className="with-icon"><SymbolIcon kind={kind} size={20} />{label}</span></button>)}
         </Menu>

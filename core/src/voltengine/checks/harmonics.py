@@ -33,10 +33,13 @@ Use for screening and order-of-magnitude estimates only.
 
 from __future__ import annotations
 
+import copy
 import math
 from typing import TYPE_CHECKING
 
 import numpy as np
+
+from voltengine.solvers.bus_fusion import expand_bus_results, fuse_buses
 
 if TYPE_CHECKING:
     from voltengine.cgm.models import VoltGrid
@@ -240,20 +243,39 @@ def harmonic_scan(
         if bus_id not in bus_ids_all:
             raise ValueError(f"Injection bus {bus_id!r} not found in grid")
 
+    fusion = fuse_buses(grid)
+    work_grid = fusion.reduced_grid
+    if fusion.merged_switch_count > 0:
+        work_injections: dict[str, dict[int, float]] = {}
+        for bus_id, per_order in injections.items():
+            rep = fusion.bus_map[bus_id]
+            bucket = work_injections.setdefault(rep, {})
+            for h, mag in per_order.items():
+                bucket[h] = bucket.get(h, 0.0) + float(mag)
+    else:
+        work_injections = injections
+
     results: dict[str, dict] = {}
     messages: list[str] = []
+    vn: dict[str, float] = {}
 
     for h in orders:
-        bus_ids, vn, ybus, source_buses, errors = _build_ybus_harmonic(grid, h, case)
+        bus_ids, vn, ybus, source_buses, errors = _build_ybus_harmonic(work_grid, h, case)
         if errors:
             messages.extend(f"Order {h}: {e}" for e in errors)
         if not source_buses:
             messages.append(f"Order {h}: no source impedance found; skipping.")
             continue
 
-        reachable = _reachable(bus_ids, grid, source_buses)
+        reachable = _reachable(bus_ids, work_grid, source_buses)
         keep = [i for i, bid in enumerate(bus_ids) if bid in reachable]
-        isolated = sorted(set(bus_ids) - reachable)
+        isolated_reps = set(bus_ids) - reachable
+        if fusion.merged_switch_count > 0:
+            isolated = sorted(
+                bid for bid in bus_ids_all if fusion.bus_map[bid] in isolated_reps
+            )
+        else:
+            isolated = sorted(isolated_reps)
         if isolated:
             messages.append(f"Order {h}: buses without source path (skipped): {isolated}")
         if not keep:
@@ -267,8 +289,8 @@ def harmonic_scan(
 
         i_pu = np.zeros(len(keep), dtype=complex)
         for pos, bus_id in enumerate([bus_ids[i] for i in keep]):
-            if bus_id in injections and h in injections[bus_id]:
-                i_a = injections[bus_id][h]
+            if bus_id in work_injections and h in work_injections[bus_id]:
+                i_a = work_injections[bus_id][h]
                 vn_kv = vn[bus_id]
                 i_base_a = _BASE_MVA * 1e6 / (math.sqrt(3.0) * vn_kv * 1e3)
                 i_pu[pos] = i_a / i_base_a
@@ -296,6 +318,9 @@ def harmonic_scan(
         worst = max(v_harm, key=v_harm.get) if v_harm else None
         results[bus_id]["worst_order"] = worst
         del results[bus_id]["thd_sq_sum"]
+
+    if fusion.merged_switch_count > 0:
+        results = expand_bus_results(results, fusion.bus_map, only_buses=bus_ids_all)
 
     for bus_id in bus_ids_all:
         if bus_id not in results:
@@ -412,22 +437,52 @@ def harmonic_frequency_scan(
             else:
                 inj_angles[bus_id][h] = 0.0
 
+    fusion = fuse_buses(grid)
+    work_grid = fusion.reduced_grid
+    if fusion.merged_switch_count > 0:
+        complex_sum: dict[str, dict[int, complex]] = {}
+        for bus_id, per_order in injections.items():
+            rep = fusion.bus_map[bus_id]
+            bucket = complex_sum.setdefault(rep, {})
+            for h, mag in per_order.items():
+                ang_rad = math.radians(inj_angles[bus_id][h])
+                bucket[h] = bucket.get(h, 0j) + mag * complex(
+                    math.cos(ang_rad), math.sin(ang_rad)
+                )
+        work_injections: dict[str, dict[int, float]] = {}
+        work_angles: dict[str, dict[int, float]] = {}
+        for rep, per_order in complex_sum.items():
+            work_injections[rep] = {h: abs(z) for h, z in per_order.items()}
+            work_angles[rep] = {
+                h: math.degrees(math.atan2(z.imag, z.real)) for h, z in per_order.items()
+            }
+    else:
+        work_injections = injections
+        work_angles = inj_angles
+
     results: dict[str, dict] = {}
     impedance_sweeps: dict[str, dict[int, dict]] = {}
     resonance_peaks: list[dict] = []
     messages: list[str] = []
+    vn: dict[str, float] = {}
 
     for h in orders:
-        bus_ids, vn, ybus, source_buses, errors = _build_ybus_harmonic(grid, h, case)
+        bus_ids, vn, ybus, source_buses, errors = _build_ybus_harmonic(work_grid, h, case)
         if errors:
             messages.extend(f"Order {h}: {e}" for e in errors)
         if not source_buses:
             messages.append(f"Order {h}: no source impedance found; skipping.")
             continue
 
-        reachable = _reachable(bus_ids, grid, source_buses)
+        reachable = _reachable(bus_ids, work_grid, source_buses)
         keep = [i for i, bid in enumerate(bus_ids) if bid in reachable]
-        isolated = sorted(set(bus_ids) - reachable)
+        isolated_reps = set(bus_ids) - reachable
+        if fusion.merged_switch_count > 0:
+            isolated = sorted(
+                bid for bid in bus_ids_all if fusion.bus_map[bid] in isolated_reps
+            )
+        else:
+            isolated = sorted(isolated_reps)
         if isolated:
             messages.append(f"Order {h}: buses without source path (skipped): {isolated}")
         if not keep:
@@ -443,12 +498,12 @@ def harmonic_frequency_scan(
         i_pu = np.zeros(len(keep), dtype=complex)
         keep_bus_ids = [bus_ids[i] for i in keep]
         for pos, bus_id in enumerate(keep_bus_ids):
-            if bus_id in injections and h in injections[bus_id]:
-                i_a = injections[bus_id][h]
+            if bus_id in work_injections and h in work_injections[bus_id]:
+                i_a = work_injections[bus_id][h]
                 vn_kv = vn[bus_id]
                 i_base_a = _BASE_MVA * 1e6 / (math.sqrt(3.0) * vn_kv * 1e3)
                 i_mag_pu = i_a / i_base_a
-                angle_deg = inj_angles.get(bus_id, {}).get(h, 0.0)
+                angle_deg = work_angles.get(bus_id, {}).get(h, 0.0)
                 i_pu[pos] = i_mag_pu * complex(math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg)))
 
         v_pu = zbus @ i_pu
@@ -466,8 +521,8 @@ def harmonic_frequency_scan(
             results[bus_id]["thd_sq_sum"] += v_h_v * v_h_v
 
         # Driving-point impedance at injection buses
-        for bus_id in injections:
-            if h in injections[bus_id] and bus_id in keep_bus_ids:
+        for bus_id in work_injections:
+            if h in work_injections[bus_id] and bus_id in keep_bus_ids:
                 idx = keep_bus_ids.index(bus_id)
                 z_dp_pu = zbus[idx, idx]
                 z_mag = abs(z_dp_pu)
@@ -508,6 +563,22 @@ def harmonic_frequency_scan(
         # Remove internal complex voltages from output (keep for debugging if needed)
         if "v_harmonics_complex" in results[bus_id]:
             del results[bus_id]["v_harmonics_complex"]
+
+    if fusion.merged_switch_count > 0:
+        results = expand_bus_results(results, fusion.bus_map, only_buses=bus_ids_all)
+        orig_sweeps: dict[str, dict[int, dict]] = {}
+        for orig_bus in injections:
+            rep = fusion.bus_map[orig_bus]
+            if rep in impedance_sweeps:
+                orig_sweeps[orig_bus] = copy.deepcopy(impedance_sweeps[rep])
+        impedance_sweeps = orig_sweeps
+        orig_peaks: list[dict] = []
+        for orig_bus in injections:
+            rep = fusion.bus_map[orig_bus]
+            for pk in resonance_peaks:
+                if pk["bus_id"] == rep:
+                    orig_peaks.append({**pk, "bus_id": orig_bus})
+        resonance_peaks = orig_peaks
 
     for bus_id in bus_ids_all:
         if bus_id not in results:

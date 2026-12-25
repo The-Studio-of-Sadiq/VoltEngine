@@ -188,6 +188,15 @@ def arc_flash_estimate(
     }
 
 
+NO_FAULT_CURRENT = "no bus voltage or fault current"
+
+
+def has_fault_current(fault) -> bool:
+    """Whether a short-circuit row has a current to calculate with. A bus without a supply has none."""
+    ik_ka = getattr(fault, "ikss_ka", None)
+    return ik_ka is not None and math.isfinite(ik_ka) and ik_ka > 0.0
+
+
 def arc_flash_at_buses(
     grid: VoltGrid,
     sc_result,
@@ -199,7 +208,8 @@ def arc_flash_at_buses(
 
     ``sc_result`` is a ``StudyResults`` object (uses ``.short_circuit``) or any
     mapping of bus id -> object with ``ikss_ka``. Rows are returned only for
-    buses that have a duty entry; buses without duty are skipped entirely.
+    buses that have a duty entry; buses without duty are skipped entirely, and an
+    entry without a usable current gives a row with ``error`` and no energy.
     ``clearing_times`` maps bus id -> device operating time in seconds
     (caller-supplied; no TCC solver yet); ``default_time_s`` applies elsewhere.
     Additional keyword arguments are forwarded to :func:`arc_flash_estimate`.
@@ -213,12 +223,20 @@ def arc_flash_at_buses(
         bus = buses.get(bus_id)
         if bus is None:
             continue
-        ik_ka = getattr(fault, "ikss_ka", None)
-        if ik_ka is None or ik_ka <= 0.0:
+        if not has_fault_current(fault):
+            rows.append({"bus_id": bus_id, "bus_name": bus.name, "error": NO_FAULT_CURRENT})
             continue
-        time_s = float(default_time_s)
+        time_s, source = float(default_time_s), "default"
         if clearing_times and bus_id in clearing_times:
-            time_s = float(clearing_times[bus_id])
-        row = arc_flash_estimate(float(bus.vn_kv), float(ik_ka), time_s, **kw)
-        rows.append({"bus_id": bus_id, "bus_name": bus.name, **row})
+            time_s, source = float(clearing_times[bus_id]), "entered"
+        row = arc_flash_estimate(float(bus.vn_kv), float(fault.ikss_ka), time_s, **kw)
+        rows.append(
+            {
+                "bus_id": bus_id,
+                "bus_name": bus.name,
+                **row,
+                "clearing_time_s": time_s,
+                "clearing_source": source,
+            }
+        )
     return rows

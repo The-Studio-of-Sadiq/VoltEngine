@@ -15,11 +15,19 @@ Two families:
 from __future__ import annotations
 
 import copy
+import math
 
 import numpy as np
 
 from voltengine.cgm.models import Load, StaticGenerator, VoltGrid
-from voltengine.solvers.dc_load_flow import _reduced_inverse, build_dc_network
+from voltengine.solvers.bus_fusion import NO_SUPPLY, no_supply_message, open_branches, supply_buses
+from voltengine.solvers.dc_load_flow import (
+    _reduced_inverse,
+    build_dc_network,
+    dc_branches,
+    dc_live_network,
+    three_winding_note,
+)
 from voltengine.solvers.studies import run_load_flow
 
 DEFAULT_MAX_INJECTION_BUSES = 20
@@ -28,21 +36,33 @@ _STEP_PU = 0.01
 
 def flow_sensitivities(grid: VoltGrid) -> dict:
     """PTDF matrix: branch flow sensitivity to a power injection at each bus."""
-    net = build_dc_network(grid)
+    part = dc_live_network(grid)
+    net = build_dc_network(part.grid)
     X = _reduced_inverse(net)
     index = {bid: i for i, bid in enumerate(net.bus_ids)}
     ptdf: dict[str, dict[str, float]] = {}
     for br in net.branches:
         i, j = index[br.from_bus], index[br.to_bus]
         row = (X[i, :] - X[j, :]) / br.x_pu
-        ptdf[br.element_id] = {bid: float(row[index[bid]]) for bid in net.bus_ids}
+        ptdf[br.element_id] = part.spread({bid: float(row[index[bid]]) for bid in net.bus_ids})
+    opened = open_branches(grid)
+    for br in dc_branches(grid, part.live):
+        if br.element_id in part.fusion.collapsed_branch_ids and (br.kind, br.element_id) not in opened:
+            ptdf[br.element_id] = {bid: 0.0 for bid in part.live}
+    slack_bus = net.bus_ids[net.slack_index]
+    assumed = [] if supply_buses(grid) else [f"{NO_SUPPLY} {slack_bus} is assumed as the reference bus."]
     return {
         "study": "flow_sensitivities",
         "base_mva": net.base_mva,
-        "slack_bus": net.bus_ids[net.slack_index],
+        "slack_bus": slack_bus,
         "reference": "slack bus injection is the balancing counterpart (all-zero PTDF column)",
         "ptdf": ptdf,
-        "notes": ["Linear DC sensitivities; losses and voltage dependence ignored."],
+        "notes": [
+            "Linear DC sensitivities; losses and voltage dependence ignored.",
+            *part.messages,
+            *assumed,
+            *three_winding_note(part.grid),
+        ],
     }
 
 
@@ -91,7 +111,9 @@ def voltage_sensitivities(
             f"{len(seen)} injection buses exceed the cap of {max_injection_buses}; "
             "pass bus_ids to select a subset."
         )
-    base_v = {bid: r.vm_pu for bid, r in base.buses.items()}
+    base_v = {bid: r.vm_pu for bid, r in base.buses.items() if math.isfinite(r.vm_pu)}
+    dead = [bid for bid in seen if bid not in base_v]
+    seen = [bid for bid in seen if bid in base_v]
 
     dv_dp: dict[str, dict[str, float]] = {bid: {} for bid in base_v}
     dv_dq: dict[str, dict[str, float]] = {bid: {} for bid in base_v}
@@ -103,7 +125,8 @@ def voltage_sensitivities(
                     f"Load flow did not converge with {_STEP_PU} pu {kind.upper()} perturbation "
                     f"at bus {inj_bus}."
                 )
-            for bid, row in perturbed.buses.items():
+            for bid in base_v:
+                row = perturbed.buses[bid]
                 target = dv_dp if kind == "p" else dv_dq
                 target[bid][inj_bus] = float((row.vm_pu - base_v[bid]) / _STEP_PU)
 
@@ -118,5 +141,6 @@ def voltage_sensitivities(
             "Sensitivities are local (linearised at the base operating point).",
             "Slack/external-grid buses are included as rows but voltage-controlled "
             "buses will show near-zero sensitivity to reactive injection.",
+            *([no_supply_message(grid, dead)] if dead else []),
         ],
     }

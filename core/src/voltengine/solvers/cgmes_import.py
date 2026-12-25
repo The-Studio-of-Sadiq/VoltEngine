@@ -784,10 +784,20 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
 
     # Unsupported classes
     unsupported = {"LoadBreakSwitch", "Disconnector", "Breaker", "Switch", "TapChanger", "PhaseTapChanger", "ThreeWindingTransformer", "StaticVarCompensator"}
+    switch_classes = {"LoadBreakSwitch", "Disconnector", "Breaker", "Switch"}
+    skipped_switches: list[str] = []
     for e in ctx.all:
         ln = _localname(e.tag)
         if ln in unsupported:
             skipped.append(ln)
+            if ln in switch_classes:
+                skipped_switches.append(ln)
+    if skipped_switches:
+        kinds_str = ", ".join(sorted(set(skipped_switches)))
+        warnings.append(
+            f"Skipped {len(skipped_switches)} switching device(s) ({kinds_str}); "
+            "connections across breakers and disconnectors are not imported."
+        )
 
     grid = VoltGrid(
         id=_sanitize_id(grid_id, "imported-cgmes"),

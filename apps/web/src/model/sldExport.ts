@@ -3,9 +3,10 @@
  *  fonts (no CSS variables or external font URLs). */
 
 import { annotate, voltageClass, type Note, type VoltageClass } from "./annotate";
+import { intermediateJointIds } from "./busbarTemplates";
 import { gridToFlow, type Grid } from "./flow";
 import { modelKey } from "./modelKey";
-import { pathOf, sldGeometry, type BoxNode } from "./sldGeometry";
+import { boxNodes, pathOf, sldGeometry } from "./sldGeometry";
 import { symbolMarkup } from "./symbols";
 import type { StudyResults } from "./voltgrid";
 
@@ -54,16 +55,8 @@ export type SldExport = { svg: string; width: number; height: number };
 /** Build a standalone SLD SVG from the grid layout (same positions as the canvas). */
 export function buildSldSvg(grid: Grid, loadFlowResult?: StudyResults): SldExport {
   const { nodes } = gridToFlow(grid);
-  const boxes: BoxNode[] = nodes.map((node) => ({
-    id: node.id,
-    kind: String(node.data.elementKind),
-    x: node.position.x,
-    y: node.position.y,
-    w: Number(node.width ?? node.style?.width ?? 116),
-    h: Number(node.height ?? node.style?.height ?? 86),
-    dot: node.data.subtype === "node",
-  }));
-  const geometry = sldGeometry(grid, boxes);
+  const geometry = sldGeometry(grid, boxNodes(grid));
+  const hiddenNames = intermediateJointIds(grid);
 
   const lf = loadFlowResult ?? grid.results?.load_flow;
   const { notes } = annotate(
@@ -93,6 +86,7 @@ export function buildSldSvg(grid: Grid, loadFlowResult?: StudyResults): SldExpor
     if (cls) volt.set(item.id, cls);
   }
   const lineNames = new Map((grid.lines ?? []).map((line) => [line.id, line.name || line.id]));
+  const itemNames = new Map([...lineNames, ...(grid.switches ?? []).map((sw) => [sw.id, sw.name || sw.id] as const), ...nodes.map((node) => [node.id, String(node.data.label ?? node.id)] as const)]);
 
   let minX = Infinity;
   let minY = Infinity;
@@ -110,22 +104,27 @@ export function buildSldSvg(grid: Grid, loadFlowResult?: StudyResults): SldExpor
 
   for (const wire of geometry.wires) {
     const color = VOLT_COLOR[volt.get(wire.bus) ?? "lv"];
-    const d = pathOf(wire.points);
+    const d = pathOf(wire.points, wire.crossings);
     for (const [px, py] of wire.points) include(px, py);
-    wireParts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.75"${wire.open ? ' stroke-dasharray="6 4"' : ""}/>`);
+    const line = `d="${d}" fill="none" stroke="${color}" stroke-width="1.75"${wire.open ? ' stroke-dasharray="6 4"' : ""}`;
+    wireParts.push(wire.crowded
+      ? `<path ${line} opacity="0.6"><title>${esc(itemNames.get(wire.elementId) ?? wire.elementId)} — Drawn close to other items: no free path</title></path>`
+      : `<path ${line}/>`);
 
     if (wire.role === "line") {
       const note = notes.get(wire.elementId);
       const name = lineNames.get(wire.elementId) ?? wire.elementId;
       const { label } = wire;
       const hasReadings = !!note?.readings.length;
-      const tx = label.vertical ? label.x + 16 : label.x - 40;
-      const ty = label.vertical ? label.y : label.y - 12;
+      const offX = label.vertical ? 16 : label.below ? -12 : -40;
+      const offY = label.vertical ? 0 : label.below ? (hasReadings ? 26 : 16) : -12;
+      const tx = label.x + offX;
+      const ty = label.y + offY;
       const tick = label.vertical ? `<path d="M-7 1L7-6M-7 7L7 0" fill="none" stroke="${color}" stroke-width="1.75"/>` : "";
       const subEl = note?.sub ? `<text y="${hasReadings ? 3 : 13}" font-size="11.5" fill="${MUTED}">${esc(note.sub)}</text>` : "";
       const readEl = hasReadings ? renderReadings(note!, 0, 20) : "";
       wireParts.push(
-        `<g transform="translate(${label.x},${label.y})">${tick}<g transform="${label.vertical ? "translate(16,0)" : "translate(-40,-12)"}">` +
+        `<g transform="translate(${label.x},${label.y})">${tick}<g transform="translate(${offX},${offY})">` +
           `<text y="${hasReadings ? -13 : -3}" font-size="12.5" font-weight="600" fill="${INK}">${esc(name)}</text>${subEl}${readEl}</g></g>`,
       );
       if (label.vertical) include(label.x - 8, label.y - 7, label.x + 8, label.y + 8);
@@ -186,20 +185,25 @@ export function buildSldSvg(grid: Grid, loadFlowResult?: StudyResults): SldExpor
       const color = VOLT_COLOR[volt.get(node.id) ?? "lv"];
       const name = String(node.data.label ?? node.id);
       const note = notes.get(node.id);
-      const reading = note?.readings.length ? note : undefined;
+      const hideName = bar.dot && hiddenNames.has(bar.id);
+      const reading = !hideName && note?.readings.length ? note : undefined;
       const beside = !!reading && name.length * 7.6 + 86 > bar.x2 - bar.x1;
       const barShape = bar.dot
         ? `<circle cx="${(bar.x1 + bar.x2) / 2}" cy="${bar.y}" r="5" fill="${color}"/>`
         : `<rect x="${bar.x1}" y="${bar.y - 3}" width="${bar.x2 - bar.x1}" height="6" fill="${color}"/>`;
-      const nameEl = `<text x="${bar.x1}" y="${bar.y - 11}" font-size="12.5" font-weight="650" fill="${INK}">${esc(name)}</text>`;
-      const readEl = reading ? renderReadings(reading, beside ? bar.x2 + 9 : bar.x2, beside ? bar.y + 5 : bar.y - 10, beside ? "start" : "end") : "";
-      busParts.push(barShape + nameEl + readEl);
+      const nameX = bar.dot ? bar.x1 + 9 : bar.x1;
+      const nameEl = hideName
+        ? `<title>${esc(name)}</title>`
+        : `<text x="${nameX}" y="${bar.y - 11}" font-size="12.5" font-weight="650" fill="${INK}">${esc(name)}</text>`;
+      const readY = beside ? (bar.dot ? bar.y + 17 : bar.y + 5) : bar.y - 10;
+      const readEl = reading ? renderReadings(reading, beside ? bar.x2 + 9 : bar.x2, readY, beside ? "start" : "end") : "";
+      busParts.push((hideName ? `<g>${barShape}${nameEl}</g>` : barShape + nameEl) + readEl);
 
-      include(bar.dot ? (bar.x1 + bar.x2) / 2 - 5 : bar.x1, bar.y - 24, bar.dot ? (bar.x1 + bar.x2) / 2 + 5 : bar.x2, bar.y + 6);
-      include(bar.x1, bar.y - 24, bar.x1 + textWidth(name), bar.y);
+      include(bar.dot ? (bar.x1 + bar.x2) / 2 - 5 : bar.x1, bar.y - (hideName ? 6 : 24), bar.dot ? (bar.x1 + bar.x2) / 2 + 5 : bar.x2, bar.y + 6);
+      if (!hideName) include(nameX, bar.y - 24, nameX + textWidth(name), bar.y);
       if (reading) {
         const rw = textWidth(readingsText(reading));
-        if (beside) include(bar.x2 + 9, bar.y - 10, bar.x2 + 9 + rw, bar.y + 10);
+        if (beside) include(bar.x2 + 9, bar.dot ? bar.y + 4 : bar.y - 10, bar.x2 + 9 + rw, bar.dot ? bar.y + 20 : bar.y + 10);
         else include(bar.x2 - rw, bar.y - 24, bar.x2, bar.y);
       }
       continue;

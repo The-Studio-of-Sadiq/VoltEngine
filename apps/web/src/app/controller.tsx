@@ -10,6 +10,7 @@ import {
 } from "../model/flow";
 import {
   addDiagramAnnotation,
+  addArrangement,
   addToDiagram,
   applyDiagramElkLayout,
   diagramView,
@@ -22,6 +23,7 @@ import {
 import {
   blockOfElement,
   clearOverviewLayout,
+  createSubstation,
   isUngroupedBlockId,
   openSubstation,
   overviewGeometry,
@@ -29,6 +31,7 @@ import {
   removeSubstation,
   setSubstationBuses,
 } from "../model/substations";
+import { type ArrangementOptions, sortBusIdsBarFirst } from "../model/busbarTemplates";
 import { elkLayoutPositions, withLayout } from "../model/elkLayout";
 import type {
   CoordinationPair,
@@ -122,7 +125,7 @@ import {
 } from "../platform";
 import { gradeRelays, relaysFromBreakers } from "../model/coordination";
 import { modelKey } from "../model/modelKey";
-import { placeElement, spotForBus, spotOnBus, type Placement } from "../model/place";
+import { placeElement, spotForBus, spotOnBus, transformerSpot, type Placement } from "../model/place";
 import { useEditor, type ArcRow, type Mode } from "../store";
 
 /** Ribbon on screen. "home", "standards" and the like only change the ribbon, not the view. */
@@ -281,6 +284,7 @@ export function useController() {
   const tccTried = useRef("");
   /** One-line message about something that could not be done. */
   const [notice, setNotice] = useState<string | null>(null);
+  const [arrangementOpen, setArrangementOpen] = useState(false);
   const [andesStatus, setAndesStatus] = useState<AndesRuntimeStatus | null>(null);
   const [dynScenarios, setDynScenarios] = useState<DynScenario[]>(() => loadDynScenarios());
   const [activeDynScenario, setActiveDynScenario] = useState<string>("");
@@ -313,7 +317,7 @@ export function useController() {
     return null;
   }, [grid, selectedId, selectedSubstation, selectedUngrouped]);
   const properties = selected ? specsFor(selected.kind, selected.element) : [];
-  const busChoices = (grid.buses ?? []).map((bus) => bus.id);
+  const busChoices = useMemo(() => sortBusIdsBarFirst(grid.buses), [grid.buses]);
   const diagramOnScreen = !page && !overview && mode !== "all" && mode !== "tcc" ? activeDiagram : null;
   const diagramOnScreenObj = diagramOnScreen ? (grid.diagrams ?? []).find((item) => item.id === diagramOnScreen) ?? null : null;
   const selectedAnnotation = !overviewOnScreen && selectedId
@@ -1478,8 +1482,9 @@ export function useController() {
   const resolvedTargetBusId = useCallback(() => {
     if (targetBusId) return targetBusId;
     if (selected?.kind === "bus") return selected.element.id;
-    const ids = (grid.buses ?? []).map((bus) => bus.id);
-    return ids[ids.length - 1] ?? "";
+    // The last busbar, as before there were connection points: the first is usually the infeed.
+    const all = grid.buses ?? [];
+    return ([...all].reverse().find((bus) => bus.kind !== "node") ?? all[all.length - 1])?.id ?? "";
   }, [grid.buses, selected, targetBusId]);
 
   const saveDynScenarioFromTarget = useCallback(() => {
@@ -2031,12 +2036,8 @@ export function useController() {
       if (!pos) {
         if (kind === "bus") {
           pos = spotForBus(view);
-        } else if (kind === "transformer") {
-          const a = viewBuses.find((item) => item.id === bus);
-          const b = viewBuses.find((item) => item.id === bus2);
-          const mid = (item?: typeof a) => (item?.layout?.x ?? 100) + (item?.layout?.width ?? 180) / 2;
-          const narrow = (a?.layout?.width ?? 180) < (b?.layout?.width ?? 180) ? a : b;
-          pos = { x: Math.round(mid(narrow) - 58), y: Math.round(((a?.layout?.y ?? 100) + (b?.layout?.y ?? 300)) / 2 - 11) };
+        } else if (kind === "transformer" || kind === "transformer3w") {
+          pos = transformerSpot(view, [bus, bus2, bus3].filter((id): id is string => !!id).slice(0, kind === "transformer" ? 2 : 3));
         } else {
           pos = spotOnBus(view, bus, undefined, kind === "external_grid");
         }
@@ -2054,6 +2055,53 @@ export function useController() {
     select(placed.id);
     log("info", `${palette.find((item) => item.kind === kind)?.label ?? kind} added.`);
   }, [activeDiagram, grid, log, overview, overviewBlockedNotice, select, updateGrid]);
+
+  const openArrangementDialog = useCallback(() => {
+    if (overview) {
+      if (mode !== "build" || page) {
+        setMode("build");
+        setOpenPage(null);
+      }
+      overviewBlockedNotice();
+      return;
+    }
+    if (mode !== "build" || page) {
+      setMode("build");
+      setOpenPage(null);
+    }
+    setPanning(false);
+    useEditor.getState().setTool(null);
+    setArrangementOpen(true);
+  }, [mode, overview, overviewBlockedNotice, page, setMode]);
+
+  const placeArrangement = useCallback((options: ArrangementOptions, origin: { x: number; y: number }) => {
+    if (overview) {
+      overviewBlockedNotice();
+      return;
+    }
+    let mainBusId = "";
+    let finalNamePrefix = options.name;
+    updateGrid((model) => {
+      const built = addArrangement(model, options, origin, activeDiagram);
+      mainBusId = built.mainBusId;
+      finalNamePrefix = built.namePrefix;
+      let next = built.grid;
+      if (options.makeSubstation) {
+        const ownerSub = activeDiagram
+          ? (next.substations ?? []).find((s) => s.diagram_id === activeDiagram)
+          : undefined;
+        if (ownerSub) {
+          next = setSubstationBuses(next, ownerSub.id, [...(ownerSub.buses ?? []), ...built.busIds]);
+        } else {
+          next = createSubstation(next, built.namePrefix, built.busIds).grid;
+        }
+      }
+      return next;
+    });
+    if (mainBusId) select(mainBusId);
+    useEditor.setState((state) => ({ revision: state.revision + 1 }));
+    log("info", `${finalNamePrefix || "Busbar arrangement"} placed.`);
+  }, [activeDiagram, log, overview, overviewBlockedNotice, select, updateGrid]);
 
   /** Create coordination devices from the breakers already on the drawing. */
   const relaysFromDrawing = useCallback(() => {
@@ -2796,6 +2844,10 @@ export function useController() {
     runError,
     notice,
     setNotice,
+    arrangementOpen,
+    setArrangementOpen,
+    openArrangementDialog,
+    placeArrangement,
     // Only fault currents that belong to the model on screen may be used.
     tccCurrents: tccCurrents.key === key ? tccCurrents : NO_CURRENTS,
     relaysFromDrawing,

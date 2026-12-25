@@ -29,12 +29,21 @@ LP formulation (method="lp-dc"):
 from __future__ import annotations
 
 import copy
+import math
 from typing import Any
 
 import numpy as np
 from scipy.optimize import linprog
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.solvers.bus_fusion import (
+    NO_SUPPLY,
+    isolated_buses,
+    live_network,
+    no_supply_message,
+    supply_buses,
+    switch_off_dead_parts,
+)
 from voltengine.solvers.contingency import outage_grid, _get_element, run_contingencies
 from voltengine.solvers.dc_load_flow import build_dc_network, _reduced_inverse
 from voltengine.solvers.opf import run_opf
@@ -189,6 +198,34 @@ def _compensating_gen(grid: VoltGrid, exclude: set[str], imbalance: float) -> tu
     return (best[1], best[0]) if best else None
 
 
+_BASE_FAILED = "The load flow of the base case did not converge, so the network is not secure."
+
+
+def _worst_three_winding(grid: VoltGrid, results) -> tuple[float, str]:
+    """Highest loading among the three-winding transformers, and which one it is.
+
+    The load flow gives a unit no loading when the bus of one winding is out of
+    service. The currents in its other windings then give it.
+    """
+    worst = (0.0, "")
+    for t3 in grid.transformers3w:
+        row = results.transformers3w.get(t3.id)
+        if row is None:
+            continue
+        loadings = [row.loading_percent]
+        if not math.isfinite(row.loading_percent):
+            loadings = [
+                100.0 * i_ka * math.sqrt(3.0) * vn_kv / sn_mva
+                for i_ka, vn_kv, sn_mva in (
+                    (row.i_hv_ka, t3.vn_hv_kv, t3.sn_hv_mva),
+                    (row.i_mv_ka, t3.vn_mv_kv, t3.sn_mv_mva),
+                    (row.i_lv_ka, t3.vn_lv_kv, t3.sn_lv_mva),
+                )
+            ]
+        worst = max([worst, *((x, t3.id) for x in loadings if math.isfinite(x))])
+    return worst
+
+
 def _build_lp_scopf(
     grid: VoltGrid,
     costs: dict[str, Any] | None,
@@ -215,6 +252,11 @@ def _build_lp_scopf(
       - Load shed at each load bus: shed_k (slack variable, heavily penalised)
     """
     base_net = build_dc_network(grid)
+    if len(base_net.slack_indices) > 1:
+        raise ValueError(
+            "The network has separate parts, each with its own supply. "
+            "Run the study on one part at a time."
+        )
     n_bus = len(base_net.bus_ids)
     bus_index = {bid: i for i, bid in enumerate(base_net.bus_ids)}
 
@@ -520,7 +562,19 @@ def run_scopf_lp(
     - solver_status: linprog result status/message
     - load_shed_mw: {contingency_element_id: {bus_id: mw}}
     """
-    messages: list[str] = []
+    if not supply_buses(grid):
+        return {
+            "study": "scopf",
+            "secure": False,
+            "base_opf": {"optimal": False, "messages": [NO_SUPPLY]},
+            "dispatch_mw": {},
+            "iterations": [],
+            "messages": [NO_SUPPLY],
+            "method": "lp-dc",
+        }
+    part = live_network(grid, models_three_winding=True)
+    grid = part.grid
+    messages: list[str] = list(part.messages)
 
     try:
         c, A_ub, b_ub, A_eq, b_eq, bounds, var_names, contingencies, base_net = _build_lp_scopf(
@@ -533,7 +587,7 @@ def run_scopf_lp(
             "base_opf": {"optimal": False, "messages": [str(exc)]},
             "dispatch_mw": {},
             "iterations": [],
-            "messages": [f"LP build failed: {exc}"],
+            "messages": [*messages, f"LP build failed: {exc}"],
             "method": "lp-dc",
         }
 
@@ -547,7 +601,7 @@ def run_scopf_lp(
             "base_opf": {"optimal": False, "messages": [str(exc)]},
             "dispatch_mw": {},
             "iterations": [],
-            "messages": [f"LP solver error: {exc}"],
+            "messages": [*messages, f"LP solver error: {exc}"],
             "method": "lp-dc",
         }
 
@@ -631,6 +685,9 @@ def run_scopf_lp(
             out_grid = outage_grid(case_grid, case["kind"], case["element_id"])
             results = run_load_flow(out_grid, rules=rules)
             summary = _summarize_results(results, out_grid, rules)
+            summary["max_loading_percent"] = max(
+                summary["max_loading_percent"], _worst_three_winding(out_grid, results)[0]
+            )
             summary.update({
                 "element_id": case["element_id"],
                 "kind": case["kind"],
@@ -655,7 +712,13 @@ def run_scopf_lp(
             }
         case_summaries.append(summary)
     screen = {"base": _summarize_results(base_results, dispatched, rules), "contingencies": case_summaries}
-    secure = _worst_violation(screen) is None
+    # The LP has no limit for three-winding units, so the load flow has to judge them.
+    loading_3w, unit = _worst_three_winding(dispatched, base_results)
+    if not base_results.converged:
+        messages.append(_BASE_FAILED)
+    elif loading_3w > 100.0:
+        messages.append(f"Three-winding transformer {unit} is loaded to {loading_3w:.0f} % in the base case.")
+    secure = base_results.converged and loading_3w <= 100.0 and _worst_violation(screen) is None
 
     topo_infeasible = [
         {"kind": c["kind"], "element_id": c["element_id"]}
@@ -670,7 +733,7 @@ def run_scopf_lp(
     result = {
         "study": "scopf",
         "secure": secure,
-        "base_opf": {"optimal": True, "total_cost_per_hour": float(res.fun), "dispatch_mw": dispatch_mw},
+        "base_opf": {"optimal": bool(base_results.converged), "total_cost_per_hour": float(res.fun), "dispatch_mw": dispatch_mw},
         "dispatch_mw": dispatch_mw,
         "screening_after": screen,
         "topology_infeasible_contingencies": topo_infeasible,
@@ -723,6 +786,12 @@ def _run_scopf_heuristic(
 ) -> dict:
     """Preventive SCOPF by iterative OPF + N-1 screening + PTDF redispatch (D6)."""
     messages: list[str] = []
+    # A case that isolates buses is not judged, so buses that are dead from the
+    # start must not count, or no case would be judged at all.
+    dead = isolated_buses(grid)
+    if dead:
+        messages.append(no_supply_message(grid, dead))
+    grid = switch_off_dead_parts(grid)
     base_opf = run_opf(grid, costs=costs)
     if not base_opf.get("optimal"):
         return {
@@ -788,7 +857,10 @@ def _run_scopf_heuristic(
             }
         )
 
-    secure = _worst_violation(screen) is None
+    base_ok = bool(screen["base"]["converged"])
+    if not base_ok:
+        messages.append(_BASE_FAILED)
+    secure = base_ok and _worst_violation(screen) is None
     topo_infeasible = [
         {"kind": c["kind"], "element_id": c["element_id"]}
         for c in screen.get("contingencies", [])

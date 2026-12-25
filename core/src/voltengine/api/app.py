@@ -1111,19 +1111,19 @@ def arc_flash(payload: dict) -> dict:
     ``gap_mm``, ``working_distance_mm``, ``enclosure_mm`` [h, w, d] (defaults
     from IEEE 1584-2018 Table 8 by voltage class), ``clearing_times`` and
     ``clearing_times_min`` ({bus_id: seconds}; reduced case reuses the average
-    clearing time when not given).
+    clearing time when not given). ``clearing_from_tcc`` takes the time from the
+    relay curves where none was entered. Every result row has ``clearing_time_s``
+    and ``clearing_source``: "entered", "tcc", "assumed" (not certain, see
+    ``messages``) or "default". ``clearing_time_min_s`` and
+    ``clearing_source_min`` are the same for the reduced case.
     """
     _ensure_warm()
-    from voltengine.checks.arc_flash import arc_flash_at_buses
+    from voltengine.checks.arc_flash import NO_FAULT_CURRENT, arc_flash_at_buses, has_fault_current
     from voltengine.solvers.studies import run_short_circuit
 
     grid = _parse_grid(payload)
-    sc = run_short_circuit(
-        grid,
-        fault="3ph",
-        case=payload.get("case", "max"),
-        standard=payload.get("standard"),
-    )
+    study = {"case": payload.get("case", "max"), "standard": payload.get("standard")}
+    sc = run_short_circuit(grid, fault="3ph", **study)
     if not sc.converged:
         raise HTTPException(status_code=400, detail={"errors": sc.messages})
     if str(payload.get("edition", "2002")).lower() == "2018":
@@ -1133,9 +1133,11 @@ def arc_flash(payload: dict) -> dict:
         enclosure = payload.get("enclosure_mm")
         clearing = payload.get("clearing_times") or {}
         clearing_min = payload.get("clearing_times_min") or {}
+        default_time_s = float(payload.get("default_time_s", 0.2))
         # Optional (A3 remainder): derive clearing times from the grid's TCC
         # relay curves at each bus fault current (+ breaker time).
         derived_clearing: dict[str, dict] = {}
+        tcc_messages: list[str] = []
         if payload.get("clearing_from_tcc"):
             from voltengine.checks.tcc import clearing_times_from_relays
 
@@ -1144,25 +1146,30 @@ def arc_flash(payload: dict) -> dict:
                 {
                     bus_id: float(row.ikss_ka) * 1000.0
                     for bus_id, row in (sc.short_circuit or {}).items()
-                    if row.ikss_ka
+                    if has_fault_current(row)
                 },
                 breaker_time_s=float(payload.get("tcc_breaker_time_s", 0.05)),
+                default_time_s=default_time_s,
+                entered=clearing,
+                messages=tcc_messages,
+                **study,
             )
         buses = {bus.id: bus for bus in grid.buses}
         rows = []
         for bus_id, sc_row in sorted((sc.short_circuit or {}).items()):
             bus = buses.get(bus_id)
             voc_kv = float(getattr(bus, "vn_kv", 0.0) or 0.0)
-            if voc_kv <= 0 or not sc_row.ikss_ka:
-                rows.append({"bus_id": bus_id, "edition": "2018", "error": "no bus voltage or fault current"})
+            if voc_kv <= 0 or not has_fault_current(sc_row):
+                rows.append({"bus_id": bus_id, "edition": "2018", "error": NO_FAULT_CURRENT})
                 continue
             typical = typical_geometry(voc_kv)
-            derived = derived_clearing.get(bus_id)
-            clearing_s = (
-                float(derived["time_s"])
-                if derived
-                else float(clearing.get(bus_id, payload.get("default_time_s", 0.2)))
-            )
+            derived = None if bus_id in clearing else derived_clearing.get(bus_id)
+            if bus_id in clearing:
+                clearing_s, source = float(clearing[bus_id]), "entered"
+            elif derived:
+                clearing_s, source = float(derived["time_s"]), derived["source"]
+            else:
+                clearing_s, source = default_time_s, "default"
             try:
                 result = arc_flash_2018(
                     voc_kv=voc_kv,
@@ -1176,13 +1183,22 @@ def arc_flash(payload: dict) -> dict:
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-            row_out = {"bus_id": bus_id, **result}
+            row_out = {"bus_id": bus_id, **result, "clearing_time_s": clearing_s, "clearing_source": source}
+            if "clearing_time_min_s" in result:
+                row_out["clearing_source_min"] = "entered" if bus_id in clearing_min else source
             if derived:
-                row_out["clearing_source"] = "tcc"
                 row_out["protecting_relay"] = derived["relay_id"]
                 row_out["relay_operating_time_s"] = derived["relay_time_s"]
             rows.append(row_out)
-        return {"rows": rows, "edition": "2018", "solver": sc.solver}
+        resp = {"rows": rows, "edition": "2018", "solver": sc.solver}
+        if any(row.get("clearing_source") in ("tcc", "assumed") for row in rows):
+            tcc_messages.append(
+                "Relay times are read at the bolted fault current. The arcing current is lower, so a "
+                "relay can take longer and the arc energy can be higher. Check the times before use."
+            )
+        if tcc_messages:
+            resp["messages"] = tcc_messages
+        return resp
     rows = arc_flash_at_buses(
         grid, sc,
         clearing_times=payload.get("clearing_times"),
@@ -1205,7 +1221,9 @@ def arc_flash_labels(payload: dict) -> Response:
         enriched["bus_name"] = names.get(row.get("bus_id"), row.get("bus_id"))
         rows.append(enriched)
     try:
-        pdf_bytes = render_arc_flash_labels_pdf(rows, grid_name=grid.name or grid.id)
+        pdf_bytes = render_arc_flash_labels_pdf(
+            rows, grid_name=grid.name or grid.id, messages=body.get("messages")
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return Response(

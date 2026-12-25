@@ -4,17 +4,17 @@ import { useEditor } from "../store";
 import { elementName, palette, records, updateProperty, type PropertySpec } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { modelKey } from "../model/modelKey";
-import { arcTone, breakerDuty, fixed, power, volts } from "../model/annotate";
+import { arcTone, breakerDuty, fixed, power, switchFault, volts } from "../model/annotate";
+import { isConnectionPoint } from "../model/busbarTemplates";
 import { checkPair, relayPickup, relayTms } from "../model/coordination";
 import type { ElementKind, Grid } from "../model/flow";
 import { TYPICAL_GENERATOR } from "../model/place";
-import type { Generator } from "../model/voltgrid";
+import type { Bus, Generator, Substation, Switch } from "../model/voltgrid";
 import { studyLabel } from "../model/i18n";
 import { loadingTone, voltageTone } from "../model/results";
 import { STUDY_ACTIONS, type StudyActionId } from "../model/studies";
 import { renameSubstation, substationStatus, voltagesOf, type OverviewBlock } from "../model/substations";
 import { RELAY_CURVES } from "../model/tcc";
-import type { Substation } from "../model/voltgrid";
 import { AndesPanel, DynScenariosPanel, LineConstantsPanel } from "../panels/StudiesPanel";
 import { Meter, VoltageBand } from "./Gauges";
 import { AddSubstationsDialog, EditSubstationBusesDialog } from "./SubstationDialogs";
@@ -103,11 +103,24 @@ const SUB_TONES = {
   off: ["muted", "Off"],
 } as const;
 
+function busCountsText(grid: Grid, busIds: string[] | undefined): string {
+  const byId = new Map((grid.buses ?? []).map((b) => [b.id, b]));
+  let bars = 0;
+  let points = 0;
+  for (const id of busIds ?? []) {
+    const bus = byId.get(id);
+    if (!bus) continue;
+    if (isConnectionPoint(bus)) points += 1;
+    else bars += 1;
+  }
+  if (points === 0) return String(bars);
+  return `${bars} ${bars === 1 ? "busbar" : "busbars"}, ${points} ${points === 1 ? "connection point" : "connection points"}`;
+}
+
 function SubstationSettings({ substation }: { substation: Substation }) {
   const { grid, mode, openSubstationView, overlays, ungroupSubstation, updateGrid } = useApp();
   const [editingBuses, setEditingBuses] = useState(false);
-  const validBusIds = new Set((grid.buses ?? []).map((b) => b.id));
-  const busCount = (substation.buses ?? []).filter((id) => validBusIds.has(id)).length;
+  const busCountText = busCountsText(grid, substation.buses);
   const voltages = voltagesOf(grid, substation);
   const status = substationStatus(grid, overlays, mode, substation);
   const [chipTone, chipLabel] = SUB_TONES[status.kind];
@@ -119,7 +132,7 @@ function SubstationSettings({ substation }: { substation: Substation }) {
     </header>
     <div className="facts">
       <Fact label="Voltages" value={voltages || "None"} />
-      <Fact label="Busbars" value={String(busCount)} />
+      <Fact label="Busbars" value={busCountText} />
       <Fact label="Status" value={status.text} />
     </div>
     <div className="panel-head">Settings</div>
@@ -159,7 +172,7 @@ function UngroupedBlockSettings({ block }: { block: OverviewBlock }) {
   const faultBus = useEditor((state) => state.faultBus);
   const [makingSub, setMakingSub] = useState(false);
   const validBusIds = new Set((grid.buses ?? []).map((b) => b.id));
-  const busCount = (block.buses ?? []).filter((id) => validBusIds.has(id)).length;
+  const busCountText = busCountsText(grid, block.buses);
   const voltages = voltagesOf(grid, block);
   const status = substationStatus(grid, overlays, mode, block);
   const [chipTone, chipLabel] = SUB_TONES[status.kind];
@@ -176,7 +189,7 @@ function UngroupedBlockSettings({ block }: { block: OverviewBlock }) {
     </header>
     <div className="facts">
       <Fact label="Voltages" value={voltages || "None"} />
-      <Fact label="Busbars" value={String(busCount)} />
+      <Fact label="Busbars" value={busCountText} />
       <Fact label="Status" value={status.text} />
     </div>
     {status.problems.length > 0 && (
@@ -249,15 +262,20 @@ function ElementSettings() {
       ? <Choice key={spec.key} label={spec.label} value={value || options[0]?.[0] || ""} options={options} onSave={save(spec.key)} />
       : <Field key={spec.key} label={spec.label} unit={spec.unit} numeric={!TEXT_KEYS.has(spec.key)} value={value} onSave={save(spec.key)} />;
   };
+  const isNode = kind === "bus" && isConnectionPoint(element as Bus);
   const reliability = properties.filter((spec) => spec.key.startsWith("reliability_") || spec.key === "customers");
   const phases = properties.filter((spec) => PHASE_KEYS.test(spec.key));
   const main = properties.filter((spec) => !reliability.includes(spec) && !phases.includes(spec));
   return <>
-    <header className="selected-card"><h2>{elementName(element)}</h2><StatusChip id={element.id} kind={kind} /></header>
+    <header className="selected-card">
+      <h2>{isNode ? "Connection point" : elementName(element)}</h2>
+      {isNode && <p>{elementName(element)}</p>}
+      <StatusChip id={element.id} kind={kind} />
+    </header>
     <Reading id={element.id} kind={kind} />
     <Summary id={element.id} kind={kind} />
     {hasEditor(kind) && <div className="property-actions"><button type="button" className="toolbar-btn" onClick={() => openEditor(kind, element.id)}>Open editor</button></div>}
-    <div className="panel-head">{KIND[kind]} Configuration</div>
+    <div className="panel-head">{isNode ? "Connection point" : KIND[kind]} Configuration</div>
     {main.map(field)}
     {kind === "generator" && <GeneratorNote generator={element as Generator} />}
     {phases.length > 0 && <details className="property-group"><summary>Per phase</summary>{phases.map(field)}</details>}
@@ -304,8 +322,9 @@ function StatusChip({ id, kind }: { id: string; kind: ElementKind }) {
   const vm = kind === "bus" ? lf?.buses?.[id]?.vm_pu : undefined;
   const loading = kind === "line" ? lf?.lines?.[id]?.loading_percent : lf?.transformers?.[id]?.loading_percent;
   const sw = kind === "switch" ? grid.switches?.find((item) => item.id === id) : undefined;
-  const tone = vm != null ? voltageTone(vm) : loading != null ? loadingTone(loading) : sw ? breakerDuty(sw, faults?.[sw.bus])?.tone : undefined;
-  if (tone === "normal" && sw && breakerDuty(sw, faults?.[sw.bus])?.makingUnchecked) return <span className="chip amber">Making not checked</span>;
+  const swFault = sw ? switchFault(sw, faults) : undefined;
+  const tone = vm != null ? voltageTone(vm) : loading != null ? loadingTone(loading) : sw ? breakerDuty(sw, swFault)?.tone : undefined;
+  if (tone === "normal" && sw && breakerDuty(sw, swFault)?.makingUnchecked) return <span className="chip amber">Making not checked</span>;
   return tone ? <span className={`chip ${TONES[tone][0]}`}>{TONES[tone][1]}</span> : null;
 }
 
@@ -313,10 +332,11 @@ function Summary({ id, kind }: { id: string; kind: ElementKind }) {
   const { activePack, grid } = useApp();
   const { faults, lf } = useFresh();
   const bus = kind === "bus" ? grid.buses?.find((item) => item.id === id) : undefined;
+  const isNode = bus ? isConnectionPoint(bus) : false;
   const vm = lf?.buses?.[id]?.vm_pu;
   const loads = bus ? [...(grid.loads ?? []), ...(grid.motors ?? [])].filter((item) => item.bus === id) : [];
   return <div className="facts">
-    <Fact label="Type" value={KIND[kind]} />
+    <Fact label="Type" value={isNode ? "Connection point" : KIND[kind]} />
     <Fact label="Tag / ID" value={id} />
     {bus && <>
       <Fact label="Voltage" value={volts(bus.vn_kv)} />
@@ -350,7 +370,7 @@ function Reading({ id, kind }: { id: string; kind: ElementKind }) {
     if (row) return wrap(<><div className="num">{fixed(row.ikss_ka, 2)}<small>kA</small></div><p>Initial symmetrical current I″k</p></>,
       <>{row.ip_ka != null && <Fact label="Peak current ip" value={fixed(row.ip_ka, 1)} unit="kA" />}{row.ith_ka != null && <Fact label="Thermal current Ith" value={fixed(row.ith_ka, 1)} unit="kA" />}{row.skss_mw != null && <Fact label="Fault power S″k" value={fixed(row.skss_mw, 1)} unit="MVA" />}</>);
     const sw = kind === "switch" ? grid.switches?.find((item) => item.id === id) : undefined;
-    const at = sw && faults?.[sw.bus];
+    const at = sw && switchFault(sw, faults);
     const duty = sw && breakerDuty(sw, at);
     if (duty && at) {
       const making = duty.making != null && duty.making > 100;
@@ -366,7 +386,18 @@ function Reading({ id, kind }: { id: string; kind: ElementKind }) {
   return null;
 }
 
-const touches = (grid: Grid, bus: string) => palette.flatMap(({ kind }) => (kind === "bus" ? [] : records(grid, kind).filter((element) => [...BUS_KEYS].some((key) => (element as unknown as Record<string, unknown>)[key] === bus)).map((element) => ({ kind, element }))));
+const touches = (grid: Grid, bus: string) =>
+  palette.flatMap(({ kind }) =>
+    kind === "bus"
+      ? []
+      : records(grid, kind)
+          .filter(
+            (element) =>
+              [...BUS_KEYS].some((key) => (element as unknown as Record<string, unknown>)[key] === bus) ||
+              (kind === "switch" && (element as Switch).element_type === "bus" && (element as Switch).element === bus),
+          )
+          .map((element) => ({ kind, element })),
+  );
 
 function Connected({ bus }: { bus: string }) {
   const { grid, select } = useApp();

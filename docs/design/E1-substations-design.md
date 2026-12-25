@@ -18,4 +18,7 @@ Approved by owner 2026-12-24. Schema 1.2.
 
 ## Busbar templates
 - Single, double, breaker-and-a-half, ring; placed with switches connected.
+- Busbars have kind `busbar`. Bays and the points between two switches have kind `node`. Switches between them have element type `bus`. No new fields.
+- Solvers join buses connected by closed, in-service bus switches before a study (`solvers/bus_fusion.py`) and give every original bus its result afterwards.
+- An arrangement is not stored as an object. The app recognises one by its connection points and switches, for example to move it as one piece in Tidy layout.
 

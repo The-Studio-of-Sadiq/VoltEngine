@@ -1,5 +1,5 @@
 import type { Mode, Overlays } from "../store";
-import { arcTone, breakerDuty, fixed } from "./annotate";
+import { arcTone, breakerDuty, fixed, switchFault } from "./annotate";
 import { addToDiagram, createDiagram } from "./diagrams";
 import { allModelIds, gridToFlow, truncateCodePoints, type Grid } from "./flow";
 import { modelKey } from "./modelKey";
@@ -1337,12 +1337,23 @@ export function allSubstationStatuses(
       const breakers = switchesBySub.get(sub.id) ?? [];
       let activeBreakers = 0;
       for (const sw of breakers) {
-        if (!busLive(sw.bus)) continue;
-        const fault = sc?.[sw.bus];
-        const hasFaultResult = fault?.ikss_ka != null && Number.isFinite(fault.ikss_ka);
-        if (!scEnergizedBuses!.has(sw.bus) && (!hasFaultResult || fault!.ikss_ka === 0)) continue;
+        const ends = sw.element_type === "bus" ? [sw.bus, sw.element].filter(busLive) : busLive(sw.bus) ? [sw.bus] : [];
+        if (!ends.length) continue;
+        const activeEnds = ends.filter((end) => {
+          const f = sc?.[end];
+          const hasFault = f?.ikss_ka != null && Number.isFinite(f.ikss_ka);
+          return scEnergizedBuses!.has(end) || (hasFault && f!.ikss_ka !== 0);
+        });
+        if (!activeEnds.length) continue;
         activeBreakers += 1;
-        const duty = breakerDuty(sw, fault);
+        const endFaults: Record<string, NonNullable<typeof sc>[string]> = {};
+        for (const end of activeEnds) {
+          if (sc?.[end]) endFaults[end] = sc[end];
+        }
+        const worstFault = sw.element_type === "bus"
+          ? switchFault({ ...sw, bus: activeEnds[0], element: activeEnds[1] ?? activeEnds[0] }, endFaults)
+          : sc?.[activeEnds[0]];
+        const duty = breakerDuty(sw, worstFault);
         if (!duty) {
           unchecked += 1;
           continue;
@@ -1399,16 +1410,20 @@ export function substationStatus(grid: Grid, overlays: Overlays, mode: Mode, sub
 }
 
 /** Distinct `bus.zone` values with count of free busbars (not already in any substation). */
-export function areasOf(grid: Grid): Array<{ zone: string; count: number }> {
+export function areasOf(grid: Grid): Array<{ zone: string; count: number; busbars: number; connectionPoints: number }> {
   const claimed = substationOfBusMap(grid);
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { count: number; busbars: number; connectionPoints: number }>();
   for (const bus of grid.buses ?? []) {
     if (claimed.has(bus.id)) continue;
     const zone = typeof bus.zone === "string" ? bus.zone.trim() : "";
     if (!zone) continue;
-    counts.set(zone, (counts.get(zone) ?? 0) + 1);
+    const count = counts.get(zone) ?? { count: 0, busbars: 0, connectionPoints: 0 };
+    count.count += 1;
+    if (bus.kind === "node") count.connectionPoints += 1;
+    else count.busbars += 1;
+    counts.set(zone, count);
   }
-  return [...counts.entries()].map(([zone, count]) => ({ zone, count }));
+  return [...counts.entries()].map(([zone, count]) => ({ zone, ...count }));
 }
 
 function normalizeBusIds(grid: Grid, buses: string[]): string[] {

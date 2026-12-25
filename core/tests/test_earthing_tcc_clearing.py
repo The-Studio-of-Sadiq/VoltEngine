@@ -120,14 +120,27 @@ def test_arc_flash_endpoint_derives_clearing_from_tcc():
     r = client.post("/checks/arc-flash", json=payload)
     assert r.status_code == 200, r.text
     rows = {row["bus_id"]: row for row in r.json()["rows"]}
-    assert rows["B2"]["clearing_source"] == "tcc"
+    # R-DEAD sits at the same supply and does not trip, so the time is not certain.
+    assert rows["B2"]["clearing_source"] == "assumed"
     assert rows["B2"]["protecting_relay"] == "R-LV"
     assert rows["B2"]["relay_operating_time_s"] > 0
-    assert "clearing_source" not in rows["B1"]
+    assert rows["B2"]["clearing_time_s"] == pytest.approx(
+        max(0.2, rows["B2"]["relay_operating_time_s"] + 0.05))
+    assert (rows["B1"]["clearing_time_s"], rows["B1"]["clearing_source"]) == (0.2, "default")
+    assert any("B1" in m for m in r.json()["messages"]) and any("B2" in m for m in r.json()["messages"])
     # Without the flag, no derivation happens.
     r2 = client.post(
         "/checks/arc-flash",
         json={"grid": grid.model_dump(mode="json"), "edition": "2018"},
     )
     assert r2.status_code == 200
-    assert all("clearing_source" not in row for row in r2.json()["rows"])
+    assert all(row["clearing_source"] == "default" for row in r2.json()["rows"])
+    assert all("protecting_relay" not in row for row in r2.json()["rows"])
+    assert "messages" not in r2.json()
+    # Without the relay that never trips there is one supply and one relay: derived.
+    alone = {**grid.model_dump(mode="json"), "relays": [grid.relays[0].model_dump(mode="json")]}
+    r3 = client.post("/checks/arc-flash", json={**payload, "grid": alone})
+    # A relay time is read at the bolted current, which must be said even when it is derived.
+    assert any("arcing current is lower" in m for m in r3.json()["messages"])
+    assert {row["bus_id"]: row["clearing_source"] for row in r3.json()["rows"]} == {
+        "B1": "default", "B2": "tcc"}

@@ -33,9 +33,12 @@ Documented approximations (RMS classical model, engineering study grade):
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.solvers.bus_fusion import live_network
 from voltengine.solvers.studies import run_load_flow
 
 _BASE_MVA = 100.0
@@ -44,14 +47,14 @@ _DEFAULT_D = 0.01
 _DEFAULT_XD_PU = 0.25
 
 
-def _failure(message: str) -> dict:
+def _failure(message: str, earlier: list[str] | None = None) -> dict:
     return {
         "t": [],
         "machines": {},
         "stable": False,
         "max_delta_separation_deg": 0.0,
         "loss_of_synchronism": [],
-        "messages": [message],
+        "messages": [*(earlier or []), message],
     }
 
 
@@ -70,19 +73,35 @@ def simulate_transient_stability(
     """
     machine_params = machine_params or {}
     events = events or []
+    machines = any(g.in_service for g in grid.generators)
+    part = live_network(grid)
+    grid = part.grid
+    messages = list(part.messages)
+    faulted = {ev.get("bus") for ev in events} - {None}
+    if faulted - part.live:
+        return _failure(
+            f"No supply reaches the faulted bus: {', '.join(sorted(faulted - part.live))}.", messages
+        )
+    events = [
+        {**ev, "bus": part.fusion.bus_map[ev["bus"]]} if ev.get("bus") else ev for ev in events
+    ]
 
     gens = [g for g in grid.generators if g.in_service]
     if not gens:
-        return _failure("No in-service synchronous generators to swing.")
+        if machines:
+            return _failure("No supply reaches any synchronous generator, so none can swing.", messages)
+        return _failure("No in-service synchronous generators to swing.", messages)
 
     lf = run_load_flow(grid)
     if not lf.converged:
-        return _failure("Load flow did not converge: " + "; ".join(lf.messages))
+        return _failure("Load flow did not converge: " + "; ".join(lf.messages), messages)
 
     # ------------------------------------------------------------------ network
     # Branch-only Ybus on the 100 MVA base (pattern of ansi_sc._build_ybus_pu,
     # without source shunts). Loads enter as constant shunts from the LF point.
     buses = [b for b in grid.buses if b.in_service]
+    if not all(math.isfinite(lf.buses[b.id].vm_pu) and lf.buses[b.id].vm_pu > 0 for b in buses):
+        return _failure("The load flow gave no voltage at some buses.", messages)
     index = {b.id: k for k, b in enumerate(buses)}
     vn = {b.id: b.vn_kv for b in buses}
     ybus = np.zeros((len(buses), len(buses)), dtype=complex)
@@ -123,9 +142,7 @@ def simulate_transient_stability(
     for ld in grid.loads:
         if not ld.in_service or ld.bus not in index:
             continue
-        res = lf.buses.get(ld.bus)
-        if res is None or res.vm_pu == 0:
-            continue
+        res = lf.buses[ld.bus]
         va_rad = np.deg2rad(res.va_degree)
         v = complex(res.vm_pu * np.cos(va_rad), res.vm_pu * np.sin(va_rad))
         s_pu = complex(ld.p_mw, ld.q_mvar) / _BASE_MVA
@@ -136,7 +153,7 @@ def simulate_transient_stability(
     machine_ids = [g.id for g in gens if g.bus in index]
     gens = [g for g in gens if g.bus in index]
     if not gens:
-        return _failure("No in-service synchronous generators on known buses.")
+        return _failure("No in-service synchronous generators on known buses.", messages)
 
     n_gen = len(gens)
     n_bus = len(buses)
@@ -159,19 +176,21 @@ def simulate_transient_stability(
     M = {g.id: 2.0 * H[g.id] * Sn[g.id] / _BASE_MVA for g in gens}
     omega0 = 2.0 * np.pi * float(grid.frequency_hz)
 
-    inf_buses = [
-        eg.bus
-        for eg in grid.external_grids
-        if eg.in_service and eg.bus in index
-    ]
-    inf_e = {
-        eg.bus: complex(
+    # Several grids on one bus are one infinite bus: a repeated entry would count its current twice.
+    inf_e: dict[str, complex] = {}
+    for eg in grid.external_grids:
+        if not eg.in_service or eg.bus not in index:
+            continue
+        e_grid = complex(
             eg.vm_pu * np.cos(np.deg2rad(eg.va_degree)),
             eg.vm_pu * np.sin(np.deg2rad(eg.va_degree)),
         )
-        for eg in grid.external_grids
-        if eg.in_service and eg.bus in index
-    }
+        if abs(inf_e.setdefault(eg.bus, e_grid) - e_grid) > 1e-9:
+            messages.append(
+                f"External grids on one busbar have different voltages; {eg.name or eg.id} "
+                "follows the first one."
+            )
+    inf_buses = list(inf_e)
     retained = [internal_index[g.id] for g in gens] + [index[bid] for bid in inf_buses]
     retained_set = set(retained)
 
@@ -306,6 +325,8 @@ def simulate_transient_stability(
     # ------------------------------------------------------------------ outcomes
     delta_arr = np.asarray(delta_hist)
     omega_arr = np.asarray(omega_hist)
+    if not (np.isfinite(delta_arr).all() and np.isfinite(omega_arr).all()):
+        return _failure("The simulation gave rotor angles that are not finite numbers.", messages)
     weights = np.array([Sn[g.id] for g in gens], dtype=float)
     mean_delta = (delta_arr @ weights) / weights.sum() if weights.sum() > 0 else delta_arr.mean(axis=1)
     max_sep_deg = float(np.max(np.rad2deg(delta_arr.max(axis=1) - delta_arr.min(axis=1))))
@@ -328,5 +349,5 @@ def simulate_transient_stability(
         "stable": bool(len(loss) == 0),
         "max_delta_separation_deg": max_sep_deg,
         "loss_of_synchronism": loss,
-        "messages": [],
+        "messages": messages,
     }

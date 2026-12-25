@@ -46,6 +46,7 @@ from voltengine.cgm.models import (
     Shunt,
     Transformer2W,
     Transformer3W,
+    Switch,
     VoltGrid,
 )
 
@@ -321,7 +322,7 @@ def parse_raw_text(
             name=bus_name,
             vn_kv=vn_kv,
             zone=zone_token or None,
-            in_service=True,
+            in_service=not (psse_sequential and ide == 4),  # PSS/E: 4 = disconnected bus
         )
         buses.append(bus)
         bus_info[bus.id] = {
@@ -506,7 +507,7 @@ def parse_raw_text(
                 cos_phi=cos_phi,
                 min_q_mvar=min_q,
                 max_q_mvar=max_q,
-                slack=info["ide"] == 4,
+                slack=info["ide"] == 4 and not psse_sequential,
                 in_service=stat != 0,
             )
         )
@@ -640,6 +641,7 @@ def parse_raw_text(
 
     transformers: list[Transformer2W] = []
     transformers3w: list[Transformer3W] = []
+    switches: list[Switch] = []
     trafo_records = data[5]
     pos = 0
     while pos < len(trafo_records):
@@ -672,14 +674,26 @@ def parse_raw_text(
                 continue
             t3 = _three_winding_from_raw(group, bus_ids, bus_info, system_base_mva, warnings, f"{raw_i}-{raw_j}-{raw_k}")
             ckt = _sanitize_id_part(_s(winding1, 3), "1")
+            t3_id = _unique_id(f"trafo3w-{raw_i}-{raw_j}-{raw_k}-{ckt}", used_ids)
+            stat3 = _i(winding1, 11, 1)
+            if stat3 in (2, 3, 4):  # one winding out of service: an open breaker on that winding
+                switches.append(
+                    Switch(
+                        id=_unique_id(f"switch-{t3_id}", used_ids),
+                        bus=bus_ids[{4: 0, 2: 1, 3: 2}[stat3]],
+                        element_type="transformer3w",
+                        element=t3_id,
+                        closed=False,
+                    )
+                )
             transformers3w.append(
                 Transformer3W(
-                    id=_unique_id(f"trafo3w-{raw_i}-{raw_j}-{raw_k}-{ckt}", used_ids),
+                    id=t3_id,
                     name=_s(winding1, 10) or f"Transformer {raw_i}-{raw_j}-{raw_k}",
                     hv_bus=bus_ids[0],
                     mv_bus=bus_ids[1],
                     lv_bus=bus_ids[2],
-                    in_service=_i(winding1, 11, 1) != 0,
+                    in_service=stat3 != 0,
                     **t3,
                 )
             )
@@ -836,6 +850,7 @@ def parse_raw_text(
         loads=loads,
         generators=generators,
         shunts=shunts,
+        switches=switches,
     )
     return grid, {"warnings": warnings, "skipped_sections": skipped}
 

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { SymbolIcon } from "../canvas/SymbolIcon";
+import { isConnectionPoint, sortBusIdsBarFirst } from "../model/busbarTemplates";
 import { suppliedBuses } from "../model/diagrams";
+import type { Grid } from "../model/flow";
 import {
   areasOf,
   createFromAreas,
@@ -11,6 +13,66 @@ import {
 import type { Substation } from "../model/voltgrid";
 import { useEditor } from "../store";
 import { DiagramDialog } from "./DiagramDialog";
+
+function reachableConnectionPoints(grid: Grid, startBusId: string): string[] {
+  const busById = new Map((grid.buses ?? []).map((b) => [b.id, b]));
+  const adj = new Map<string, string[]>();
+  for (const sw of grid.switches ?? []) {
+    if (sw.element_type !== "bus") continue;
+    adj.set(sw.bus, [...(adj.get(sw.bus) ?? []), sw.element]);
+    adj.set(sw.element, [...(adj.get(sw.element) ?? []), sw.bus]);
+  }
+  const visited = new Set<string>([startBusId]);
+  const queue = [startBusId];
+  const out: string[] = [];
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const next of adj.get(queue[i]) ?? []) {
+      if (visited.has(next)) continue;
+      visited.add(next);
+      const bus = busById.get(next);
+      if (bus && isConnectionPoint(bus)) {
+        out.push(next);
+        queue.push(next);
+      }
+    }
+  }
+  return out;
+}
+
+/** Tick or untick a bus. A busbar takes along the connection points that belong to it alone. */
+export function toggledWithPoints(grid: Grid, ticked: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(ticked);
+  const isBar = !isConnectionPoint((grid.buses ?? []).find((b) => b.id === id) ?? {});
+  if (!next.has(id)) {
+    next.add(id);
+    if (isBar) for (const point of reachableConnectionPoints(grid, id)) next.add(point);
+    return next;
+  }
+  next.delete(id);
+  if (isBar) {
+    const kept = new Set((grid.buses ?? [])
+      .filter((b) => next.has(b.id) && !isConnectionPoint(b))
+      .flatMap((b) => reachableConnectionPoints(grid, b.id)));
+    for (const point of reachableConnectionPoints(grid, id)) if (!kept.has(point)) next.delete(point);
+  }
+  return next;
+}
+
+export function busSelectionSummary(grid: Grid, ids: Iterable<string>): string {
+  const byId = new Map((grid.buses ?? []).map((b) => [b.id, b]));
+  let bars = 0;
+  let points = 0;
+  for (const id of ids) {
+    const b = byId.get(id);
+    if (b && isConnectionPoint(b)) points += 1;
+    else bars += 1;
+  }
+  const barText = `${bars} ${bars === 1 ? "busbar" : "busbars"}`;
+  const pointText = `${points} ${points === 1 ? "connection point" : "connection points"}`;
+  if (points === 0) return barText;
+  if (bars === 0) return pointText;
+  return `${barText}, ${pointText}`;
+}
 
 export function AddSubstationsDialog({
   onClose,
@@ -30,7 +92,11 @@ export function AddSubstationsDialog({
   const log = useEditor((state) => state.log);
 
   const areas = useMemo(() => areasOf(grid), [grid]);
-  const buses = grid.buses ?? [];
+  const buses = useMemo(() => {
+    const raw = grid.buses ?? [];
+    const byId = new Map(raw.map((b) => [b.id, b]));
+    return sortBusIdsBarFirst(raw).map((id) => byId.get(id)!);
+  }, [grid.buses]);
   const busToSub = useMemo(() => substationOfBusMap(grid), [grid]);
   const freeBuses = useMemo(() => buses.filter((b) => !busToSub.has(b.id)), [buses, busToSub]);
 
@@ -97,6 +163,10 @@ export function AddSubstationsDialog({
     () => areas.filter((a) => checkedZones.has(a.zone)).reduce((sum, a) => sum + a.count, 0),
     [areas, checkedZones],
   );
+  const areaIncludedBuses = useMemo(
+    () => freeBuses.filter((b) => checkedZones.has((b.zone ?? "").trim())),
+    [checkedZones, freeBuses],
+  );
 
   const needle = query.trim().toLowerCase();
   const visibleBuses = useMemo(
@@ -109,8 +179,6 @@ export function AddSubstationsDialog({
     [buses, busToSub, needle],
   );
 
-  const includedCount =
-    mode === "areas" ? areaBusCount : mode === "supplied" ? suppliedPicked.length : checkedBuses.size;
   const movingCount =
     mode === "supplied" && includeOwned ? ownedFedBuses.length : mode === "choose" ? chooseMovingCount : 0;
   const movingOwners =
@@ -134,10 +202,7 @@ export function AddSubstationsDialog({
 
   const toggleBus = (id: string) => {
     setCheckedBuses((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+      return toggledWithPoints(grid, prev, id);
     });
   };
 
@@ -177,7 +242,7 @@ export function AddSubstationsDialog({
       footer={
         <>
           <span className="substation-dialog-count">
-            {includedCount} {includedCount === 1 ? "busbar" : "busbars"} will be included
+            {`${busSelectionSummary(grid, mode === "areas" ? areaIncludedBuses.map((b) => b.id) : mode === "supplied" ? suppliedPicked : checkedBuses)} will be included`}
             {movingCount > 0 ? ` (${movingCount} will move from ${movingOwners.join(", ")})` : ""}
           </span>
           <button type="button" className="toolbar-btn" onClick={onClose}>
@@ -234,7 +299,7 @@ export function AddSubstationsDialog({
               />
               <span className="n">{area.zone}</span>
               <span className="meta">
-                {area.count} {area.count === 1 ? "busbar" : "busbars"}
+                {busSelectionSummary(grid, freeBuses.filter((b) => (b.zone ?? "").trim() === area.zone).map((b) => b.id))}
               </span>
             </label>
           ))}
@@ -283,7 +348,7 @@ export function AddSubstationsDialog({
                 onChange={(event) => setIncludeOwned(event.target.checked)}
               />
               <span>
-                {ownedFedBuses.length} {ownedFedBuses.length === 1 ? "busbar" : "busbars"} already in{" "}
+                {busSelectionSummary(grid, ownedFedBuses)} already in{" "}
                 {suppliedOwnerNames.join(", ")} will move
               </span>
             </label>
@@ -313,7 +378,7 @@ export function AddSubstationsDialog({
                   <SymbolIcon kind="bus" size={16} />
                   <span className="n">{b.name || b.id}</span>
                   <span className="meta">
-                    {b.vn_kv} kV{owner ? ` · in ${owner.name}` : ""}
+                    {isConnectionPoint(b) ? "Connection point · " : ""}{b.vn_kv} kV{owner ? ` · in ${owner.name}` : ""}
                   </span>
                 </label>
               );
@@ -338,7 +403,11 @@ export function EditSubstationBusesDialog({
   const grid = useEditor((state) => state.grid);
   const updateGrid = useEditor((state) => state.updateGrid);
   const log = useEditor((state) => state.log);
-  const buses = grid.buses ?? [];
+  const buses = useMemo(() => {
+    const raw = grid.buses ?? [];
+    const byId = new Map(raw.map((b) => [b.id, b]));
+    return sortBusIdsBarFirst(raw).map((id) => byId.get(id)!);
+  }, [grid.buses]);
   const busToSub = useMemo(() => substationOfBusMap(grid), [grid]);
 
   const [query, setQuery] = useState("");
@@ -358,10 +427,7 @@ export function EditSubstationBusesDialog({
 
   const toggle = (id: string) => {
     setChecked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+      return toggledWithPoints(grid, prev, id);
     });
   };
 
@@ -379,7 +445,7 @@ export function EditSubstationBusesDialog({
       footer={
         <>
           <span className="substation-dialog-count">
-            {checked.size} {checked.size === 1 ? "busbar" : "busbars"} will be included
+            {busSelectionSummary(grid, checked)} will be included
           </span>
           <button type="button" className="toolbar-btn" onClick={onClose}>
             Cancel
@@ -412,7 +478,7 @@ export function EditSubstationBusesDialog({
               <SymbolIcon kind="bus" size={16} />
               <span className="n">{b.name || b.id}</span>
               <span className="meta">
-                {b.vn_kv} kV{otherOwner ? ` · in ${otherOwner.name}` : ""}
+                {isConnectionPoint(b) ? "Connection point · " : ""}{b.vn_kv} kV{otherOwner ? ` · in ${otherOwner.name}` : ""}
               </span>
             </label>
           );

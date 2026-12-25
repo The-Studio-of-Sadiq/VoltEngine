@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 from voltengine.checks.model_check import check_model
@@ -34,9 +35,10 @@ def _reference(section):
 
 def _num(value):
     try:
-        return float(value)
+        val = float(value)
     except (TypeError, ValueError):
         return None
+    return val if math.isfinite(val) else None
 
 
 def _fmt(value):
@@ -259,6 +261,14 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
                 _check(check_id, label, "Load flow", "not_evaluated", lf_unavailable, reference=reference)
             )
             return
+        if bus_results and not bus_values:
+            checks.append(
+                _check(
+                    check_id, label, "Load flow", "not_evaluated",
+                    "No supply reaches any bus.", reference=reference,
+                )
+            )
+            return
         violations = [v for v in lf_violations if _field(v, "rule", None) == rule_name]
         status = _status_from_violations(violations)
         if violations:
@@ -292,10 +302,13 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
     bus_voltage_cfg = load_flow_cfg.get("bus_voltage_pu")
     bus_results = _operating_map(lf, "buses") if lf is not None and lf_unavailable is None else {}
     bus_values = []
+    without_voltage = 0
     for result in bus_results.values():
         vm = _num(_field(result, "vm_pu"))
         if vm is not None:
             bus_values.append(vm)
+        else:
+            without_voltage += 1
     if bus_values:
         bus_context = (
             f"Bus voltage range {min(bus_values):.3f}–{max(bus_values):.3f} pu "
@@ -306,7 +319,13 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
             normal_max = bus_voltage_cfg.get("normal_max")
             if normal_min is not None and normal_max is not None:
                 bus_context += f" Pack band {_fmt(normal_min)}–{_fmt(normal_max)} pu."
-        bus_pass_detail = bus_context + " All buses within the pack band."
+        if without_voltage:
+            bus_context += f" {without_voltage} bus(es) without supply not judged."
+        bus_pass_detail = bus_context + (
+            " All supplied buses within the pack band."
+            if without_voltage
+            else " All buses within the pack band."
+        )
     else:
         bus_context = "No bus voltage results available."
         bus_pass_detail = bus_context
@@ -374,9 +393,18 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
     rated_breakers = [
         switch
         for switch in switch_list
-        if str(_field(switch, "kind", "") or "") == "CB"
+        if str(_field(switch, "kind", "") or "") in ("CB", "FUSE")
         and _field(switch, "rated_breaking_ka", None) is not None
     ]
+    cb_count = sum(
+        1 for sw in rated_breakers if str(_field(sw, "kind", "") or "") == "CB"
+    )
+    fuse_count = len(rated_breakers) - cb_count
+    device_summary = (
+        f"{cb_count} rated breaker(s) and {fuse_count} fuse(s)"
+        if fuse_count
+        else f"{len(rated_breakers)} rated circuit breaker(s)"
+    )
     if not rated_breakers:
         checks.append(
             _check(
@@ -384,7 +412,7 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
                 "Breaker duty",
                 "Short circuit",
                 "not_evaluated",
-                "No rated circuit breakers modelled.",
+                "No rated circuit breakers or fuses modelled.",
                 reference=breaker_reference,
             )
         )
@@ -406,7 +434,7 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
             value = _num(_field(worst, "value"))
             limit = _num(_field(worst, "limit"))
             detail = (
-                f"{len(sc_violations)} breaker-duty violation(s); worst {_violation_text(worst)} "
+                f"{len(sc_violations)} duty violation(s); worst {_violation_text(worst)} "
                 + f"(value {_fmt_value(value) if value is not None else '?'}, "
                 + f"limit {_fmt_value(limit) if limit is not None else '?'})."
             )
@@ -430,7 +458,7 @@ def build_dashboard(grid, pack=None, *, lf=None, sc=None, run_sc=True) -> dict:
                     "Breaker duty",
                     "Short circuit",
                     status,
-                    f"No breaker-duty violations among {len(rated_breakers)} rated circuit breaker(s).",
+                    f"No duty violations among {device_summary}.",
                     reference=breaker_reference,
                 )
             )

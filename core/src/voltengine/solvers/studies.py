@@ -17,6 +17,7 @@ from voltengine.cgm.models import (
     Violation,
     VoltGrid,
 )
+from voltengine.solvers.bus_fusion import isolated_buses as _isolated_buses
 from voltengine.solvers.pandapower_bridge import to_pandapower
 
 
@@ -28,43 +29,6 @@ def _finite_or_none(value) -> float | None:
     except (TypeError, ValueError):
         return None
     return val if math.isfinite(val) else None
-
-
-def _isolated_buses(grid: VoltGrid) -> list[str]:
-    """Find buses unreachable from any in-service source through active branches."""
-    adjacency = {bus.id: set() for bus in grid.buses if bus.in_service}
-    for line in grid.lines:
-        if line.in_service and line.from_bus in adjacency and line.to_bus in adjacency:
-            adjacency[line.from_bus].add(line.to_bus)
-            adjacency[line.to_bus].add(line.from_bus)
-    for trafo in grid.transformers:
-        if trafo.in_service and trafo.hv_bus in adjacency and trafo.lv_bus in adjacency:
-            adjacency[trafo.hv_bus].add(trafo.lv_bus)
-            adjacency[trafo.lv_bus].add(trafo.hv_bus)
-    for switch in grid.switches:
-        if not switch.closed:
-            if switch.element_type == "line":
-                line = next((item for item in grid.lines if item.id == switch.element), None)
-                if line:
-                    adjacency.get(line.from_bus, set()).discard(line.to_bus)
-                    adjacency.get(line.to_bus, set()).discard(line.from_bus)
-            elif switch.element_type == "transformer":
-                trafo = next((item for item in grid.transformers if item.id == switch.element), None)
-                if trafo:
-                    adjacency.get(trafo.hv_bus, set()).discard(trafo.lv_bus)
-                    adjacency.get(trafo.lv_bus, set()).discard(trafo.hv_bus)
-    sources = [
-        item.bus for item in grid.external_grids if item.in_service
-    ] + [item.bus for item in grid.generators if item.in_service and item.slack]
-    reachable = set(sources)
-    frontier = list(sources)
-    while frontier:
-        bus = frontier.pop()
-        for neighbor in adjacency.get(bus, ()):
-            if neighbor not in reachable:
-                reachable.add(neighbor)
-                frontier.append(neighbor)
-    return sorted(set(adjacency) - reachable)
 
 
 def _missing_zero_sequence(grid: VoltGrid) -> list[str]:

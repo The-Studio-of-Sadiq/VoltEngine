@@ -9,6 +9,7 @@ import { SldCanvas } from "./canvas/SldCanvas";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HiddenInputs } from "./panels/HiddenInputs";
 import { CommandSearch } from "./shell/CommandSearch";
+import { ArrangementDialog } from "./shell/ArrangementDialog";
 import { CoordinationPlot } from "./shell/CoordinationPlot";
 import { DiagramStrip } from "./shell/DiagramStrip";
 import { Dock } from "./shell/Dock";
@@ -84,7 +85,7 @@ function App() {
             {mode === "all" ? <StudyCatalogue />
               : mode === "tcc" ? <CoordinationPlot />
               : overview ? <ReactFlowProvider><OverviewCanvas panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} onOpenSubstation={controller.openSubstationView} onShowInWholeNetwork={controller.showInWholeNetwork} onDeleteSubstation={controller.ungroupSubstation} onBlockedAction={controller.overviewBlockedNotice} /></ReactFlowProvider>
-              : <ReactFlowProvider><SldCanvas onPlace={addElement} toolLabel={palette.find((item) => item.kind === tool)?.label ?? ""}
+              : <ReactFlowProvider><SldCanvas onPlace={addElement} onPlaceArrangement={controller.placeArrangement} toolLabel={palette.find((item) => item.kind === tool)?.label ?? ""}
                   panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} onAddToDiagram={controller.addSelectedToActiveDiagram} /></ReactFlowProvider>}
             {notice && <div className="notice" role="alert">{notice}</div>}
           </div>}
@@ -96,6 +97,7 @@ function App() {
         <StatusBar />
         <Drawer />
         <CommandSearch />
+        <ArrangementDialog />
         <EquipmentEditor />
       </div>
     </AppContext.Provider>

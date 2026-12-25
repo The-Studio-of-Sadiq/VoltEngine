@@ -1,5 +1,5 @@
 import type { Battery, Charger, DcBus, DcLine, DcLoad, EarthingGrid } from "../model/voltgrid";
-import type { Grid } from "../model/flow";
+import { nextId, type Grid } from "../model/flow";
 
 export type DcListKey = "dc_buses" | "batteries" | "chargers" | "dc_loads" | "dc_lines" | "earthing_grids";
 export function parseOptionalNumber(value: string): number | undefined {
@@ -8,13 +8,7 @@ export function parseOptionalNumber(value: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 export function nextDcId(grid: Grid, prefix: string): string {
-  const ids = [
-    ...(grid.dc_buses ?? []), ...(grid.batteries ?? []), ...(grid.chargers ?? []),
-    ...(grid.dc_loads ?? []), ...(grid.dc_lines ?? []), ...(grid.earthing_grids ?? []),
-  ].map((item) => item.id);
-  let index = 1;
-  while (ids.includes(`${prefix}-${index}`)) index++;
-  return `${prefix}-${index}`;
+  return nextId(grid, prefix);
 }
 export function withDcSchema(grid: Grid): Grid {
   return grid.schema_version === "1.0" ? { ...grid, schema_version: "1.1" } : grid;

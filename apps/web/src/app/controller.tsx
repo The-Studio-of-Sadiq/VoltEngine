@@ -19,6 +19,16 @@ import {
   rotateOnDiagram,
   setDiagramAnnotationText,
 } from "../model/diagrams";
+import {
+  blockOfElement,
+  clearOverviewLayout,
+  isUngroupedBlockId,
+  openSubstation,
+  overviewGeometry,
+  overviewGrid,
+  removeSubstation,
+  setSubstationBuses,
+} from "../model/substations";
 import { elkLayoutPositions, withLayout } from "../model/elkLayout";
 import type {
   CoordinationPair,
@@ -166,6 +176,8 @@ export function useController() {
   const activeTabId = useEditor((state) => state.activeTabId);
   const activeDiagram = useEditor((state) => state.activeDiagram);
   const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
+  const overview = useEditor((state) => state.overview);
+  const openOverview = useEditor((state) => state.openOverview);
   const openTab = useEditor((state) => state.openTab);
   const switchTab = useEditor((state) => state.switchTab);
   const closeTab = useEditor((state) => state.closeTab);
@@ -283,19 +295,28 @@ export function useController() {
   const compareInput = useRef<HTMLInputElement>(null);
   const terminatedRef = useRef(false);
 
+  const overviewOnScreen = overview && !page && mode !== "all" && mode !== "tcc";
+  const selectedSubstation = useMemo(
+    () => (overviewOnScreen && selectedId ? (grid.substations ?? []).find((s) => s.id === selectedId) ?? null : null),
+    [grid.substations, overviewOnScreen, selectedId],
+  );
+  const selectedUngrouped = useMemo(() => {
+    if (!overviewOnScreen || !selectedId || !isUngroupedBlockId(selectedId)) return null;
+    return overviewGrid(grid).blocks.get(selectedId) ?? null;
+  }, [grid, overviewOnScreen, selectedId]);
   const selected = useMemo(() => {
-    if (!selectedId) return null;
+    if (!selectedId || selectedSubstation || selectedUngrouped) return null;
     for (const kind of palette.map((item) => item.kind)) {
       const element = records(grid, kind).find((item) => item.id === selectedId);
       if (element) return { kind, element };
     }
     return null;
-  }, [grid, selectedId]);
+  }, [grid, selectedId, selectedSubstation, selectedUngrouped]);
   const properties = selected ? specsFor(selected.kind, selected.element) : [];
   const busChoices = (grid.buses ?? []).map((bus) => bus.id);
-  const diagramOnScreen = !page && mode !== "all" && mode !== "tcc" ? activeDiagram : null;
+  const diagramOnScreen = !page && !overview && mode !== "all" && mode !== "tcc" ? activeDiagram : null;
   const diagramOnScreenObj = diagramOnScreen ? (grid.diagrams ?? []).find((item) => item.id === diagramOnScreen) ?? null : null;
-  const selectedAnnotation = selectedId
+  const selectedAnnotation = !overviewOnScreen && selectedId
     ? ((diagramOnScreenObj ? diagramOnScreenObj.annotations : grid.annotations) ?? []).find((item) => item.id === selectedId) ?? null
     : null;
   const selectedOnDiagram = Boolean(
@@ -324,6 +345,14 @@ export function useController() {
   }, []);
 
   const addNote = useCallback(() => {
+    if (overview) {
+      if (page || mode === "all" || mode === "tcc") {
+        setMode("build");
+        setOpenPage(null);
+      }
+      setNotice("Open a substation or the whole network to add equipment.");
+      return;
+    }
     const id = nextDiagramNoteId(grid);
     updateGrid((model) =>
       diagramOnScreen ? addDiagramAnnotation(model, diagramOnScreen, undefined, "New note", id) : addAnnotation(model, undefined, "New note", id),
@@ -331,7 +360,7 @@ export function useController() {
     setMode("build");
     select(id);
     log("info", `Annotation ${id} added — double-click it on the drawing to edit.`);
-  }, [diagramOnScreen, grid, log, select, setMode, updateGrid]);
+  }, [diagramOnScreen, grid, log, mode, overview, page, select, setMode, updateGrid]);
 
   const updateNoteText = useCallback((noteId: string, text: string) => {
     updateGrid((model) =>
@@ -805,11 +834,28 @@ export function useController() {
     }
   }, [log, projectFolder, projectQuery, resolveApiBase, voltProjectDir]);
 
+  const selectSubstationOnOverview = useCallback(
+    (substationId: string) => {
+      if (!(useEditor.getState().grid.substations ?? []).some((sub) => sub.id === substationId)) return;
+      setOpenPage(null);
+      if (mode === "all" || mode === "tcc") setMode("build");
+      openOverview();
+      select(substationId);
+    },
+    [mode, openOverview, select, setMode],
+  );
+
   const openSearchMatch = useCallback(
     async (match: ProjectSearchMatch) => {
       if (!match.scenario_id || !voltProjectDir || match.scenario_id === projectSummary?.active_scenario) {
         if (match.list === "diagrams") {
-          if ((grid.diagrams ?? []).some((diagram) => diagram.id === match.id)) setActiveDiagram(match.id);
+          if ((grid.diagrams ?? []).some((diagram) => diagram.id === match.id)) {
+            setOpenPage(null);
+            if (mode === "all" || mode === "tcc") setMode("build");
+            setActiveDiagram(match.id);
+          }
+        } else if (match.list === "substations") {
+          selectSubstationOnOverview(match.id);
         } else {
           select(match.id);
         }
@@ -825,7 +871,18 @@ export function useController() {
           fileName: `${match.scenario_id}.volt.json`,
         });
         if (match.list === "diagrams") {
-          if ((laidOut.diagrams ?? []).some((diagram) => diagram.id === match.id)) setActiveDiagram(match.id);
+          if ((laidOut.diagrams ?? []).some((diagram) => diagram.id === match.id)) {
+            setOpenPage(null);
+            if (mode === "all" || mode === "tcc") setMode("build");
+            setActiveDiagram(match.id);
+          }
+        } else if (match.list === "substations") {
+          if ((laidOut.substations ?? []).some((sub) => sub.id === match.id)) {
+            setOpenPage(null);
+            if (mode === "all" || mode === "tcc") setMode("build");
+            openOverview();
+            select(match.id);
+          }
         } else {
           select(match.id);
         }
@@ -839,7 +896,7 @@ export function useController() {
         setProjectBusy(false);
       }
     },
-    [grid.diagrams, log, openTab, projectSummary?.active_scenario, resolveApiBase, select, setActiveDiagram, voltProjectDir],
+    [grid.diagrams, log, mode, openOverview, openTab, projectSummary?.active_scenario, resolveApiBase, select, selectSubstationOnOverview, setActiveDiagram, setMode, voltProjectDir],
   );
 
   const installPackFromSource = useCallback(async () => {
@@ -979,11 +1036,11 @@ export function useController() {
       } else {
         downloadBlob(await svgToPngBlob(svg, width, height), `voltengine-sld${suffix}.png`);
       }
-      log("success", `Single-line diagram downloaded (${format.toUpperCase()}).`);
+      log("success", `Single-line diagram downloaded (${format.toUpperCase()}${overview ? ", whole network" : ""}).`);
     } catch (error) {
       log("error", `SLD ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [diagramExportContext, grid, log, overlays]);
+  }, [diagramExportContext, grid, log, overlays, overview]);
 
   const downloadSldPdf = useCallback(async () => {
     const { exportGrid, suffix, empty, diagramName } = diagramExportContext();
@@ -1006,13 +1063,13 @@ export function useController() {
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadBlob(await response.blob(), `voltengine-sld${suffix}.pdf`);
-      log("success", `Single-line diagram downloaded (PDF${overlay ? ", load-flow overlay" : ""}).`);
+      log("success", `Single-line diagram downloaded (PDF${overview ? ", whole network" : ""}${overlay ? ", load-flow overlay" : ""}).`);
     } catch (error) {
       log("error", `SLD PDF export failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [activeDiagram, diagramExportContext, grid, log, resolveApiBase, symbolStyle, theme, overlays]);
+  }, [activeDiagram, diagramExportContext, grid, log, overlays, overview, resolveApiBase, symbolStyle, theme]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1123,13 +1180,13 @@ export function useController() {
       });
       if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
       downloadTextFile(`voltengine${suffix}.dxf`, await response.text(), "application/dxf");
-      log("success", `SLD layout downloaded (voltengine${suffix}.dxf, export only).`);
+      log("success", `SLD layout downloaded (voltengine${suffix}.dxf${overview ? ", whole network" : ""}, export only).`);
     } catch (error) {
       log("error", `DXF export failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [diagramExportContext, log, resolveApiBase]);
+  }, [diagramExportContext, log, overview, resolveApiBase]);
 
   const updatePackRate = useCallback(async () => {
     const packDir = ratePackDir.trim();
@@ -1693,6 +1750,17 @@ export function useController() {
   );
 
   const autoLayout = useCallback(async () => {
+    if (overviewOnScreen) {
+      setBusy(true);
+      try {
+        updateGrid((model) => clearOverviewLayout(model));
+        useEditor.setState((state) => ({ revision: state.revision + 1 }));
+        log("success", "Overview layout cleared.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     try {
       const target = activeDiagram ? diagramView(grid, activeDiagram) : grid;
@@ -1706,7 +1774,7 @@ export function useController() {
     } finally {
       setBusy(false);
     }
-  }, [activeDiagram, grid, log, updateGrid]);
+  }, [activeDiagram, grid, log, overviewOnScreen, updateGrid]);
 
   const compareWithFile = useCallback(async (file: File) => {
     setBusy(true);
@@ -1848,7 +1916,47 @@ export function useController() {
     };
   }, [log]);
 
+  const overviewBlockedNotice = useCallback(() => {
+    setNotice("Open a substation or the whole network to add equipment.");
+  }, []);
+
+  const openSubstationView = useCallback((substationId: string, selectElementId?: string) => {
+    const currentGrid = useEditor.getState().grid;
+    const opened = openSubstation(currentGrid, substationId);
+    if (opened.grid !== currentGrid) updateGrid(() => opened.grid);
+    if (opened.diagramId) {
+      setOpenPage(null);
+      if (mode === "all" || mode === "tcc") setMode("build");
+      setActiveDiagram(opened.diagramId);
+    }
+    if (selectElementId !== undefined) select(selectElementId);
+  }, [mode, select, setActiveDiagram, setMode, updateGrid]);
+
+  const showInWholeNetwork = useCallback((selectElementId?: string) => {
+    setOpenPage(null);
+    if (mode === "all" || mode === "tcc") setMode("build");
+    setActiveDiagram(null);
+    if (selectElementId !== undefined) useEditor.setState({ selectedId: selectElementId });
+  }, [mode, setActiveDiagram, setMode]);
+
+  const ungroupSubstation = useCallback((substationId: string) => {
+    if (isUngroupedBlockId(substationId)) {
+      setNotice("This equipment is not in a substation. Nothing to ungroup.");
+      return;
+    }
+    const currentGrid = useEditor.getState().grid;
+    const sub = currentGrid.substations?.find((s) => s.id === substationId);
+    if (!sub) return;
+    updateGrid((model) => removeSubstation(model, substationId));
+    log("info", `Substation ${sub.name} ungrouped. Its equipment is still in the network.`);
+    if (useEditor.getState().selectedId === substationId) select(null);
+  }, [log, select, updateGrid]);
+
   const addElement = useCallback((kind: ElementKind, at: Placement = {}) => {
+    if (overview) {
+      overviewBlockedNotice();
+      return;
+    }
     if (!activeDiagram) {
       const placed = placeElement(grid, kind, at);
       if ("error" in placed) {
@@ -1934,12 +2042,18 @@ export function useController() {
         }
       }
       nextGrid = addToDiagram(nextGrid, activeDiagram, [placed.id], false, new Map([[placed.id, pos]]));
+      if (kind === "bus") {
+        const ownerSub = (nextGrid.substations ?? []).find((s) => s.diagram_id === activeDiagram);
+        if (ownerSub) {
+          nextGrid = setSubstationBuses(nextGrid, ownerSub.id, [...(ownerSub.buses ?? []), placed.id]);
+        }
+      }
     }
 
     updateGrid(() => nextGrid);
     select(placed.id);
     log("info", `${palette.find((item) => item.kind === kind)?.label ?? kind} added.`);
-  }, [activeDiagram, grid, log, select, updateGrid]);
+  }, [activeDiagram, grid, log, overview, overviewBlockedNotice, select, updateGrid]);
 
   /** Create coordination devices from the breakers already on the drawing. */
   const relaysFromDrawing = useCallback(() => {
@@ -2024,10 +2138,11 @@ export function useController() {
   }, [notice]);
 
   const rotateSelected = useCallback(() => {
+    if (overviewOnScreen) return;
     if (!selected || selected.kind === "line" || selected.kind === "switch") return;
     if (diagramOnScreen && !isOnDiagram(grid, diagramOnScreen, selected.element.id)) return;
     updateGrid((model) => rotateOnDiagram(model, diagramOnScreen, selected.element.id));
-  }, [diagramOnScreen, grid, selected, updateGrid]);
+  }, [diagramOnScreen, grid, overviewOnScreen, selected, updateGrid]);
 
   const removeFromActiveDiagram = useCallback(() => {
     if (!diagramOnScreen || !selectedId) return;
@@ -2075,9 +2190,56 @@ export function useController() {
   }, [diagramOnScreen, grid, log, select, selected, selectedAnnotation, updateGrid]);
 
   const removeSelected = useCallback(() => {
+    if (overviewOnScreen) {
+      if (selectedSubstation) {
+        ungroupSubstation(selectedSubstation.id);
+        return;
+      }
+      if (selectedUngrouped) {
+        setNotice("This equipment is not in a substation. Nothing to ungroup.");
+        return;
+      }
+      const targetId = selected?.element.id ?? selectedAnnotation?.id ?? selectedId;
+      if (!targetId) return;
+      if (isUngroupedBlockId(targetId) || targetId.startsWith("__")) {
+        select(null);
+        return;
+      }
+      const isNote =
+        (grid.annotations ?? []).some((a) => a.id === targetId) ||
+        (grid.diagrams ?? []).some((d) => (d.annotations ?? []).some((a) => a.id === targetId));
+      const label = selected ? elementName(selected.element) : isNote ? "Note" : "This item";
+      if ((grid.substations?.length ?? 0) === 0) {
+        setNotice(`${label} is not shown on this view. Open the whole network to delete it.`);
+        return;
+      }
+      const block = blockOfElement(grid, targetId);
+      if (block) {
+        if (block.ungrouped) {
+          setNotice(`${label} is not shown on this view. Open the whole network to delete it.`);
+        } else {
+          setNotice(`${label} is inside ${block.name}. Open ${block.name} to delete it.`);
+        }
+        return;
+      }
+      const { grid: shown } = overviewGrid(grid);
+      const drawnOnOverview =
+        (shown.lines ?? []).some((l) => l.id === targetId) ||
+        (shown.transformers ?? []).some((t) => t.id === targetId) ||
+        (shown.transformers3w ?? []).some((t) => t.id === targetId) ||
+        overviewGeometry(grid).wires.some(
+          (w) => (w.role === "coupler" && w.elementId === targetId) || w.switches.some((sw) => sw.id === targetId),
+        );
+      if (!drawnOnOverview) {
+        setNotice(`${label} is not shown on this view. Open the whole network to delete it.`);
+        return;
+      }
+      deleteSelectedFromNetwork();
+      return;
+    }
     if (diagramOnScreen) removeFromActiveDiagram();
     else deleteSelectedFromNetwork();
-  }, [deleteSelectedFromNetwork, diagramOnScreen, removeFromActiveDiagram]);
+  }, [deleteSelectedFromNetwork, diagramOnScreen, grid, overviewOnScreen, removeFromActiveDiagram, selected, selectedAnnotation, selectedId, selectedSubstation, selectedUngrouped, ungroupSubstation]);
 
   const addSelectedToActiveDiagram = useCallback((id: string) => {
     if (!activeDiagram) return;
@@ -2496,6 +2658,16 @@ export function useController() {
     activeDiagram,
     diagramOnScreen,
     setActiveDiagram,
+    overview,
+    overviewOnScreen,
+    openOverview,
+    selectSubstationOnOverview,
+    selectedSubstation,
+    selectedUngrouped,
+    openSubstationView,
+    showInWholeNetwork,
+    ungroupSubstation,
+    overviewBlockedNotice,
     openTab,
     switchTab,
     closeTab,

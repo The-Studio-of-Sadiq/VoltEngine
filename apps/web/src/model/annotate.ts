@@ -32,13 +32,15 @@ export function loadPower(item: Load): number {
 
 /** How hard a fault works a breaker. The worse of breaking and making decides.
  *  `makingUnchecked`: the breaker has a making rating, but this fault type gave no peak current to test it with. */
-export function breakerDuty(sw: { rated_breaking_ka?: number | null; rated_making_ka?: number | null }, fault: { ikss_ka?: number | null; ip_ka?: number | null } | undefined) {
+export function breakerDuty(sw: { kind?: string | null; rated_breaking_ka?: number | null; rated_making_ka?: number | null }, fault: { ikss_ka?: number | null; ip_ka?: number | null } | undefined) {
+  if (sw.kind && sw.kind !== "CB" && sw.kind !== "FUSE") return null;
   if (!sw.rated_breaking_ka || fault?.ikss_ka == null || !Number.isFinite(fault.ikss_ka)) return null;
   const breaking = (fault.ikss_ka / sw.rated_breaking_ka) * 100;
-  const making = sw.rated_making_ka && fault.ip_ka != null && Number.isFinite(fault.ip_ka) ? (fault.ip_ka / sw.rated_making_ka) * 100 : null;
+  const isFuse = sw.kind === "FUSE";
+  const making = !isFuse && sw.rated_making_ka && fault.ip_ka != null && Number.isFinite(fault.ip_ka) ? (fault.ip_ka / sw.rated_making_ka) * 100 : null;
   const limitedByMaking = making != null && making > breaking;
   const used = limitedByMaking ? making : breaking;
-  return { breaking, making, used, limitedByMaking, makingUnchecked: !!sw.rated_making_ka && making == null, tone: loadingTone(used) };
+  return { breaking, making, used, limitedByMaking, makingUnchecked: !isFuse && !!sw.rated_making_ka && making == null, tone: loadingTone(used) };
 }
 
 const live = (item: { in_service?: boolean | null }) => item.in_service !== false;

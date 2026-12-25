@@ -41,8 +41,10 @@ export function TitleBar() {
           {app.diagramOnScreen ? <>
             <Item onClick={app.removeFromActiveDiagram} disabled={!app.selectedOnDiagram || selected?.kind === "line" || selected?.kind === "switch"} keys="Del">Remove from diagram</Item>
             <Item onClick={app.deleteSelectedFromNetwork} disabled={!selected && !selectedAnnotation}>Delete from network</Item>
-          </> : <Item onClick={app.removeSelected} disabled={!selected && !selectedAnnotation} keys="Del">Delete</Item>}
-          <Item onClick={app.rotateSelected} disabled={!selected || selected.kind === "line" || selected.kind === "switch" || !app.selectedOnDiagram} keys="R">Rotate symbol</Item>
+          </> : app.selectedSubstation ? (
+            <Item onClick={app.removeSelected} keys="Del">Remove grouping</Item>
+          ) : <Item onClick={app.removeSelected} disabled={!selected && !selectedAnnotation} keys="Del">Delete</Item>}
+          <Item onClick={app.rotateSelected} disabled={app.overviewOnScreen || !selected || selected.kind === "line" || selected.kind === "switch" || !app.selectedOnDiagram} keys="R">Rotate symbol</Item>
           <Item onClick={app.addNote}>Add note</Item>
           <Item onClick={() => void app.autoLayout()} disabled={busy}>Tidy layout</Item>
         </Menu>

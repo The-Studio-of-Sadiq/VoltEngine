@@ -510,12 +510,16 @@ export type RequiredCtiS = number;
  * Upstream/downstream relay pairs checked for CTI margin
  */
 export type CoordinationPairs = CoordinationPair[];
+export type Id23 = string;
+export type Name20 = string;
+export type Buses1 = string[];
+export type DiagramId = string | null;
+export type X3 = number;
+export type Y3 = number;
 /**
  * Substation containers (schema 1.2)
  */
-export type Substations = {
-  [k: string]: unknown;
-}[];
+export type Substations = Substation[];
 /**
  * Voltage level groups (schema 1.2)
  */
@@ -528,11 +532,11 @@ export type VoltageLevels = {
 export type Bays = {
   [k: string]: unknown;
 }[];
-export type Id23 = string;
-export type Name20 = string;
 export type Id24 = string;
-export type X3 = number;
-export type Y3 = number;
+export type Name21 = string;
+export type Id25 = string;
+export type X4 = number;
+export type Y4 = number;
 export type Width1 = number | null;
 export type Rotation1 = 0 | 90 | 180 | 270;
 export type Items = DiagramItem[];
@@ -1230,11 +1234,29 @@ export interface CoordinationPair {
   required_cti_s?: RequiredCtiS;
 }
 /**
+ * Substation container grouping busbars and an optional detail diagram (schema 1.2).
+ */
+export interface Substation {
+  id: Id23;
+  name: Name20;
+  buses?: Buses1;
+  diagram_id?: DiagramId;
+  layout?: SubstationLayout | null;
+  [k: string]: unknown;
+}
+/**
+ * Canvas placement of a substation block on the overview (schema 1.2).
+ */
+export interface SubstationLayout {
+  x: X3;
+  y: Y3;
+}
+/**
  * Named extra drawing showing a subset of the network (schema 1.2).
  */
 export interface Diagram {
-  id: Id23;
-  name: Name20;
+  id: Id24;
+  name: Name21;
   items?: Items;
   annotations?: Annotations1;
 }
@@ -1242,9 +1264,9 @@ export interface Diagram {
  * Placement of a node element on an extra diagram (schema 1.2).
  */
 export interface DiagramItem {
-  id: Id24;
-  x: X3;
-  y: Y3;
+  id: Id25;
+  x: X4;
+  y: Y4;
   width?: Width1;
   rotation?: Rotation1;
 }
@@ -1264,7 +1286,7 @@ export interface StudyResults {
   elapsed_ms?: ElapsedMs;
   fault?: Fault;
   case?: Case;
-  buses?: Buses1;
+  buses?: Buses2;
   lines?: Lines1;
   transformers?: Transformers1;
   transformers3w?: Transformers3W1;
@@ -1276,7 +1298,7 @@ export interface StudyResults {
   reliability_results?: ReliabilityResults | null;
   earthing_results?: EarthingResults | null;
 }
-export interface Buses1 {
+export interface Buses2 {
   [k: string]: BusResult;
 }
 export interface BusResult {
@@ -1360,12 +1382,12 @@ export interface BusResult3Ph {
   in_ka?: InKa;
 }
 export interface DcResults {
-  buses?: Buses2;
+  buses?: Buses3;
   battery_required_ah?: BatteryRequiredAh;
   charger_required_a?: ChargerRequiredA;
   messages?: Messages1;
 }
-export interface Buses2 {
+export interface Buses3 {
   [k: string]: DcBusResult;
 }
 export interface DcBusResult {

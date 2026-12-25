@@ -16,7 +16,7 @@ Last updated 2026-12-25.
 6. [Part C: Study cases](#part-c-study-cases) (C1 to C5)
 7. [Part D: Denser workspace](#part-d-denser-workspace) (D1 to D4)
 8. [Part E: Substations and several diagrams](#part-e-substations-and-several-diagrams) (E1 to E5)
-9. [Fix stage](#fix-stage) (F1 to F28)
+9. [Fix stage](#fix-stage) (F1 to F30)
 10. [Who does what](#who-does-what)
 11. [Not in this plan](#not-in-this-plan)
 12. [Risks](#risks)
@@ -24,7 +24,7 @@ Last updated 2026-12-25.
 
 ## Status
 
-**22 of 24 build tasks are built. 2 are left: E4 and E5.** Everything up to E2 is in `main` (pull request 19). E3 is on the branch `feat/several-diagrams`.
+**23 of 24 build tasks are built. 1 is left: E5.** Everything up to E3 is in `main` (pull requests 19 and 20). E4 is on the branch `feat/overview`.
 
 ### Built
 
@@ -39,16 +39,16 @@ Last updated 2026-12-25.
 | C3, C4 | Results kept per case, run all, compare | The Study cases page was added on 25 December. Results last while the app is open |
 | D1, D3, D4 | Flexible panels, colouring, results tables | Colour limits match the results tables; they are not read from the standards pack yet (F22) |
 | D2 | Choose what the drawing shows | One value type at a time. Saving your own label sets has no control in the app yet (F22) |
-| E1, E2 | Design document, file format 1.2 | Substations, voltage levels and bays are stored but not checked, and nothing in the app uses them yet |
+| E1, E2 | Design document, file format 1.2 | Voltage levels and bays are stored but not checked, and nothing in the app uses them yet (F27) |
 | E3 | Several diagrams | Create, copy, rename and delete diagrams. "Remove from diagram" and "Delete from network" are separate |
+| E4 | Overview and navigation | The Substations tab: one block per substation, with its worst problem |
 
 ### Left to build
 
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | E4 | Overview and navigation | E3 | Ready to start |
-| 2 | E5 | Busbar templates | E2 | Ready to start |
-| Last | F9 to F12, F19 to F28 | Rest of the fix stage | | Open |
+| 1 | E5 | Busbar templates | E2 | Ready to start |
+| Last | F9 to F12, F19 to F30 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -353,9 +353,19 @@ Create, rename and delete diagrams. One item can appear on several. "Remove from
 - A tag on the drawing says what is connected but not shown, with a button to add it.
 - Studies, tables and reports always use the whole network. Drawing exports use the diagram on screen.
 
-### E4. Overview and navigation
+### E4. Overview and navigation (built)
 
 Substations appear as blocks with their voltage and worst problem. Double-click to open one; a path at the top leads back.
+
+**As built**
+
+- The "Substations" tab sits next to "Whole network". Substations are made from area names, from a busbar and everything it feeds, or by choosing busbars.
+- A substation is a list of busbars. Equipment whose busbars are all in it is inside the block. Only what connects two blocks is drawn between them.
+- Connected busbars in no substation share one dashed "Not grouped" block, so nothing is hidden.
+- A block shows the worst problem of the study on screen. It never says "Within limits" when something was not checked.
+- Double-click opens the substation's own diagram, made the first time. "Remove grouping" only removes the block; the equipment stays.
+- Equipment cannot be placed on this tab. Drawing exports from it contain the whole network (F29).
+- Closed breakers on cables between blocks are not drawn; open ones are.
 
 ### E5. Busbar templates
 
@@ -436,8 +446,10 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F24 | Name the study case in the PDF and Word reports |
 | F25 | The overloaded-feeder benchmark has no cable end temperature, so its minimum fault study fails |
 | F26 | Project files are written with Windows line endings on Windows, which makes Git differences noisy |
-| F27 | Check substations, voltage levels and bays when a file is opened; today any content is accepted. Diagrams are checked since E3 |
+| F27 | Check voltage levels and bays when a file is opened; today any content is accepted. Diagrams are checked since E3, substations since E4 |
 | F28 | The PDF drawing is made by its own code and looks different from the screen: wires leave the middle of each busbar at an angle and labels can overlap. Draw it like the SVG export |
+| F29 | Export the Substations tab as a drawing; today its exports contain the whole network |
+| F30 | The engine checks the short-circuit duty of circuit breakers only. The app also judges fuses, so an overloaded fuse is red on the drawing but missing from the Problems list and reports |
 
 ---
 

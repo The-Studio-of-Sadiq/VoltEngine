@@ -143,7 +143,7 @@ test("extra diagrams isolate positions, delete actions, studies, and save round 
   // Reset to Whole network then reopen saved file -> Substation 1 tab returns
   await page.getByRole("button", { name: "Benchmarks" }).or(page.locator("[data-nav=benchmarks]")).first().click();
   await page.getByRole("button", { name: "IEEE 9" }).click();
-  await expect(page.getByRole("tab", { name: "Substation 1" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Substation 1" })).toHaveCount(0, { timeout: 30_000 });
 
   await page.locator('input[type="file"][accept=".json,.volt.json"]').first().setInputFiles(savedPath);
   await expect(page.getByRole("tab", { name: "Substation 1" })).toBeVisible({ timeout: 30_000 });

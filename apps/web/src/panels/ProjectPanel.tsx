@@ -93,8 +93,9 @@ export function ProjectPanel() {
         {projectSearch.matches.slice(0, 15).map((match, index) => {
           const sameGrid = !match.scenario_id || !voltProjectDir || match.scenario_id === projectSummary?.active_scenario;
           const missingLocalDiagram = sameGrid && match.list === "diagrams" && !(grid.diagrams ?? []).some((diagram) => diagram.id === match.id);
+          const missingLocalSubstation = sameGrid && match.list === "substations" && !(grid.substations ?? []).some((sub) => sub.id === match.id);
           const label = `${match.scenario_id ?? "current"} · ${match.list} · ${match.id} — ${match.name || match.id}`;
-          return missingLocalDiagram ? (
+          return missingLocalDiagram || missingLocalSubstation ? (
             <div className="project-search-row" key={`${match.scenario_id ?? ""}-${match.list}-${match.id}-${index}`}>
               {label}
             </div>

@@ -27,7 +27,7 @@ import { hasEditor } from "../shell/editor/kinds";
 import { Icon } from "../shell/icons";
 import { useZoom } from "./zoom";
 
-type DrawData = FlowNode["data"] & {
+export type DrawData = FlowNode["data"] & {
   note?: Note;
   volt?: VoltageClass;
   /** D3 colour level for this element, when a colour mode is on. */
@@ -37,7 +37,7 @@ type DrawData = FlowNode["data"] & {
   faulted?: boolean;
   target?: boolean;
 };
-type DrawNode = Omit<FlowNode, "data"> & { data: DrawData };
+export type DrawNode = Omit<FlowNode, "data"> & { data: DrawData };
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -57,7 +57,7 @@ function Readings({ note, x, y, anchor = "start" }: { note: Note; x: number; y: 
 
 const Sheet = ({ children }: { children: React.ReactNode }) => <svg className="sld-node-svg" width="1" height="1" overflow="visible">{children}</svg>;
 
-const BusNode = memo(function BusNode({ data, selected, width = 180, height = 64 }: NodeProps<DrawNode>) {
+export const BusNode = memo(function BusNode({ data, selected, width = 180, height = 64 }: NodeProps<DrawNode>) {
   const y = height / 2;
   const x1 = data.bar?.x1 ?? 0;
   const x2 = data.bar?.x2 ?? width;
@@ -82,7 +82,7 @@ const BusNode = memo(function BusNode({ data, selected, width = 180, height = 64
   );
 });
 
-const EquipmentNode = memo(function EquipmentNode({ data, selected, width = 116, height = 86 }: NodeProps<DrawNode>) {
+export const EquipmentNode = memo(function EquipmentNode({ data, selected, width = 116, height = 86 }: NodeProps<DrawNode>) {
   const style = useEditor((state) => state.symbolStyle);
   const kind = data.elementKind;
   const transformer = kind === "transformer" || kind === "transformer3w";
@@ -148,8 +148,15 @@ function AnnotationNode({ id, data, selected }: NodeProps<DrawNode>) {
 
 const nodeTypes = { bus: BusNode, equipment: EquipmentNode, annotation: AnnotationNode };
 
+export function colourLegend(colorMode: ColorMode): string | null {
+  if (colorMode === "none") return null;
+  if (colorMode === "voltage") return "Colour: voltage level (high ≥33 kV, mid 1–33 kV, low <1 kV)";
+  if (colorMode === "loading") return "Colour: loading (low <80%, mid 80–100%, high ≥100%)";
+  return "Colour: voltage deviation (low ≤5%, mid 5–7%, high >7%)";
+}
+
 /** Wires, switches and branch labels: one layer under the equipment. */
-const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
+export const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selectedId, names, flow, faultPath, halo, onPick, onOpenEditor }: {
   halo: { x: number; y: number; w: number; h: number } | null;
   wires: GeoWire[];
   notes: Annotations["notes"];
@@ -174,8 +181,11 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selecte
         const live = flow.get(wire.id);
         const { label } = wire;
         const colour = colours.get(wire.elementId);
+        const hideLabel = Boolean((wire as { hideLabel?: boolean }).hideLabel);
+        const wireName = names.get(wire.elementId) ?? wire.elementId;
         return (
-          <g key={wire.id} className={`sld-wire ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${wire.open ? " open" : ""}${own && selectedId === wire.elementId ? " selected" : ""}`}>
+          <g key={wire.id} className={`sld-wire ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${wire.open ? " open" : ""}${wire.crowded ? " crowded" : ""}${own && selectedId === wire.elementId ? " selected" : ""}`}>
+            {own && <title>{wire.crowded ? `${wireName} — Drawn close to other items: no free path` : wireName}</title>}
             {own && <path className="sld-wire-halo" d={d} />}
             <path className="sld-line" d={d} />
             {faultPath.has(wire.id) && !wire.open && <path className="sld-fault" d={d} />}
@@ -192,11 +202,11 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selecte
                 data-element={wire.elementId}
               />
             )}
-            {wire.role === "line" && (
+            {wire.role === "line" && !hideLabel && (
               <g transform={`translate(${label.x},${label.y})`} onClick={pick(wire.elementId)} onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("line", wire.elementId); }} className="sld-click">
                 {label.vertical && <path className="sld-line" d="M-7 1L7-6M-7 7L7 0" />}
                 <g transform={label.vertical ? "translate(16,0)" : "translate(-40,-12)"}>
-                  <text className="sld-name" y={note?.readings.length ? -13 : -3}>{cut(names.get(wire.elementId) ?? wire.elementId, 24)}</text>
+                  <text className="sld-name" y={note?.readings.length ? -13 : -3}>{cut(wireName, 24)}</text>
                   {note?.sub && <text className="sld-sub" y={note.readings.length ? 3 : 13}>{note.sub}</text>}
                   {!!note?.readings.length && <Readings note={note} x={0} y={20} />}
                 </g>
@@ -213,15 +223,16 @@ const WireLayer = memo(function WireLayer({ wires, notes, volt, colours, selecte
           <g key={sw.id} data-element={sw.id} transform={`translate(${sw.x},${sw.y})`} onClick={pick(sw.id)}
             onDoubleClick={(event) => { event.stopPropagation(); onOpenEditor?.("switch", sw.id); }}
             className={`sld-switch sld-click ${volt.get(wire.bus) ?? "lv"} ${note?.tone ?? "normal"}${colour ? ` c-${colour}` : ""}${sw.closed ? "" : " open"}${selectedId === sw.id ? " selected" : ""}`}>
-            <rect className="sld-hit" x={-20} y={-19} width={sw.vertical ? 170 : 40} height={38} />
+            {sw.hideLabel && <title>{sw.name}</title>}
+            <rect className="sld-hit" x={-20} y={-19} width={sw.vertical && !sw.hideLabel ? 170 : 40} height={38} />
             <g transform={sw.vertical ? undefined : "rotate(90)"}>
               <rect className="sld-gap" x={-3} y={-9} width={6} height={18} />
               <g className="sld-symbol" dangerouslySetInnerHTML={{ __html: symbolMarkup("switch", { style, subtype: sw.subtype, closed: sw.closed, paper: "var(--sheet)" }) }} />
             </g>
-            <g transform={sw.vertical ? "translate(24,0)" : "translate(-20,34)"}>
+            {!sw.hideLabel && <g transform={sw.vertical ? "translate(24,0)" : "translate(-20,34)"}>
               <text className="sld-name" y={-3}>{cut(sw.name, 20)}</text>
               {readings ? <Readings note={readings} x={0} y={14} /> : note?.sub && <text className="sld-sub" y={13}>{note.sub}</text>}
-            </g>
+            </g>}
           </g>
         );
       }))}
@@ -241,6 +252,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
   const grid = useEditor((state) => state.grid);
   const activeDiagram = useEditor((state) => state.activeDiagram);
   const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
+  const openOverview = useEditor((state) => state.openOverview);
   const mode = useEditor((state) => state.mode);
   const overlays = useEditor((state) => state.overlays);
   const faultBus = useEditor((state) => state.faultBus);
@@ -267,6 +279,9 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
 
   const shownGrid = useMemo(() => diagramView(grid, activeDiagram), [grid, activeDiagram]);
   const diagramName = activeDiagram ? grid.diagrams?.find((item) => item.id === activeDiagram)?.name ?? null : null;
+  const ownerSubstation = activeDiagram
+    ? (grid.substations ?? []).find((sub) => sub.diagram_id === activeDiagram) ?? null
+    : null;
   const { nodes: modelNodes } = useMemo(() => gridToFlow(shownGrid), [shownGrid]);
   const placed = useMemo(() => (moving.size ? modelNodes.map((node) => (moving.has(node.id) ? { ...node, position: moving.get(node.id)! } : node)) : modelNodes), [modelNodes, moving]);
   const geometry = useMemo(() => sldGeometry(shownGrid, placed.map((node): BoxNode => ({
@@ -411,7 +426,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
 
   return (
     <div
-      className={`canvas-wrap${notes.stale ? " stale" : ""}${tool ? (tool === "switch" ? " placing" : " placing past-wires") : ""}${far ? " far" : ""}${mode === "build" ? " editing" : ""}${panning && !tool ? " panning" : ""}`}
+      className={`canvas-wrap${notes.stale ? " stale" : ""}${tool ? (tool === "switch" ? " placing" : tool === "bus" ? " placing past-wires" : " placing past-wires connect-bus") : ""}${far ? " far" : ""}${mode === "build" ? " editing" : ""}${panning && !tool ? " panning" : ""}`}
       role="application"
       aria-label="Single-line diagram"
       onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
@@ -460,7 +475,15 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         {nodes.length > 40 && <MiniMap position="top-right" pannable zoomable nodeColor="var(--ink2)" maskColor="var(--hover)" />}
       </ReactFlow>
       <div className="canvas-tags">
-        <span className="canvas-title">SLD canvas / {grid.name || grid.id}{diagramName ? ` / ${diagramName}` : ""}</span>
+        {ownerSubstation ? (
+          <nav className="canvas-title canvas-path" aria-label="Path">
+            <button type="button" className="canvas-path-link" onClick={openOverview}>Substations</button>
+            <span aria-hidden="true"> / </span>
+            <span>{ownerSubstation.name}</span>
+          </nav>
+        ) : (
+          <span className="canvas-title">SLD canvas / {grid.name || grid.id}{diagramName ? ` / ${diagramName}` : ""}</span>
+        )}
         {tool ? <span className="canvas-tag tool" role="status">{toolHint(tool, firstBus, toolLabel)}</span>
           : mode !== "build" && <button type="button" className="canvas-tag" onClick={onEdit}>{{ lf: "Load flow", sc: "Short circuit", arc: "Arc flash" }[mode as "lf"]} results · Back to editing</button>}
         {!tool && notes.stale && <span className="canvas-tag stale" role="status">Model changed since the last run. Press F5 to run again.</span>}
@@ -502,7 +525,7 @@ export function SldCanvas({ onPlace, toolLabel, panning, problems, onEdit, onOpe
         <div className="canvas-legend">
           {mode === "build" && counts.map(([label, count, tone]) => <span key={label} className={`chip ${tone}`}>{label}: {count}</span>)}
           <span className="chip">Normal</span><span className="chip amber">Warning</span><span className="chip red">Critical</span>
-          {colorMode !== "none" && <span className="chip">Colour: {colorMode === "voltage" ? "voltage level (high ≥33 kV, mid 1–33 kV, low <1 kV)" : colorMode === "loading" ? "loading (low <80%, mid 80–100%, high ≥100%)" : "voltage deviation (low ≤5%, mid 5–7%, high >7%)"}</span>}
+          {colourLegend(colorMode) && <span className="chip">{colourLegend(colorMode)}</span>}
           {mode === "lf" && notes.solved && <span className="chip">Power flow</span>}
           {mode === "sc" && notes.solved && <span className="chip red">Fault current path</span>}
         </div>
@@ -542,8 +565,8 @@ const NO_EDGES: never[] = [];
 const SNAP: [number, number] = [2, 2];
 const PRO = { hideAttribution: true };
 // Room on the right for the labels, which are drawn outside the node boxes.
-const FIT_STUDY = { padding: { top: "28px", bottom: "56px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
-const FIT_EDIT = { padding: { top: "44px", bottom: "84px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
+export const FIT_STUDY = { padding: { top: "28px", bottom: "56px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
+export const FIT_EDIT = { padding: { top: "44px", bottom: "84px", left: "70px", right: "150px" }, maxZoom: 1.5 } as const;
 
 const distance = (bar: { x1: number; x2: number; y: number }, at: { x: number; y: number }) =>
   Math.hypot(Math.max(bar.x1 - at.x, 0, at.x - bar.x2), bar.y - at.y);
@@ -553,14 +576,14 @@ const singleBus = (grid: Grid) => [
   ...(grid.generators ?? []), ...(grid.storages ?? []), ...(grid.shunts ?? []),
 ];
 const homes = new WeakMap<Grid, Map<string, string>>();
-function busOf(grid: Grid, id: string): string | undefined {
+export function busOf(grid: Grid, id: string): string | undefined {
   let map = homes.get(grid);
   if (!map) homes.set(grid, (map = new Map(singleBus(grid).map((item) => [item.id, item.bus]))));
   return map.get(id);
 }
 
 /** Voltage class per element, cable names, and the voltages present for the legend. */
-function describe(grid: Grid) {
+export function describe(grid: Grid) {
   const volt = new Map<string, VoltageClass>();
   const levels = new Map<VoltageClass, Set<number>>();
   for (const bus of grid.buses ?? []) {
@@ -580,7 +603,7 @@ function describe(grid: Grid) {
   };
 }
 
-function findNetworkElementName(grid: Grid, id: string): string | null {
+export function findNetworkElementName(grid: Grid, id: string): string | null {
   const lists = [
     grid.buses, grid.external_grids, grid.lines, grid.transformers, grid.transformers3w,
     grid.loads, grid.motors, grid.static_generators, grid.generators, grid.storages, grid.shunts, grid.switches,

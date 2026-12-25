@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEventHandler, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import {
   addToDiagram,
@@ -10,6 +10,7 @@ import {
 } from "../model/diagrams";
 import type { ElementKind } from "../model/flow";
 import { useEditor } from "../store";
+import { DiagramDialog, isBlockedBrowserShortcut } from "./DiagramDialog";
 
 type DialogKind =
   | { kind: "new" }
@@ -31,17 +32,12 @@ const KIND_LABELS: Record<ElementKind, string> = {
   switch: "Breaker",
 };
 
-function isBlockedBrowserShortcut(event: React.KeyboardEvent): boolean {
-  if (event.key === "F5") return true;
-  if (!(event.ctrlKey || event.metaKey)) return false;
-  const key = event.key.toLowerCase();
-  return key === "s" || key === "o" || key === "k";
-}
-
 export function DiagramStrip() {
   const grid = useEditor((state) => state.grid);
   const activeDiagram = useEditor((state) => state.activeDiagram);
   const setActiveDiagram = useEditor((state) => state.setActiveDiagram);
+  const overview = useEditor((state) => state.overview);
+  const openOverview = useEditor((state) => state.openOverview);
   const selectedId = useEditor((state) => state.selectedId);
   const updateGrid = useEditor((state) => state.updateGrid);
   const log = useEditor((state) => state.log);
@@ -65,7 +61,7 @@ export function DiagramStrip() {
     const activeTab = container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     const target = activeTab?.closest<HTMLElement>(".diagram-tab-wrap") ?? activeTab;
     target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeDiagram, diagrams.length]);
+  }, [activeDiagram, diagrams.length, overview]);
 
   useEffect(() => {
     if (!menuAt) return;
@@ -92,8 +88,8 @@ export function DiagramStrip() {
   }, [menuAt]);
 
   useEffect(() => {
-    if (menuAt && menuAt.id !== activeDiagram) setMenuAt(null);
-  }, [activeDiagram, menuAt]);
+    if (menuAt && (overview || menuAt.id !== activeDiagram)) setMenuAt(null);
+  }, [activeDiagram, menuAt, overview]);
 
   const activeDiagramObj = activeDiagram ? diagrams.find((item) => item.id === activeDiagram) ?? null : null;
 
@@ -175,13 +171,23 @@ export function DiagramStrip() {
             role="tab"
             className="diagram-tab"
             title="Whole network"
-            aria-selected={activeDiagram === null}
+            aria-selected={!overview && activeDiagram === null}
             onClick={() => setActiveDiagram(null)}
           >
             Whole network
           </button>
+          <button
+            type="button"
+            role="tab"
+            className="diagram-tab"
+            title="Substations"
+            aria-selected={overview}
+            onClick={() => openOverview()}
+          >
+            Substations
+          </button>
           {diagrams.map((diagram) => {
-            const active = diagram.id === activeDiagram;
+            const active = !overview && diagram.id === activeDiagram;
             return (
               <span key={diagram.id} className={`diagram-tab-wrap${active ? " active" : ""}`}>
                 <button
@@ -284,6 +290,7 @@ export function DiagramStrip() {
         <NewDiagramDialog
           selectedId={selectedId}
           activeDiagram={activeDiagram}
+          overview={overview}
           onClose={() => closeDialog(null)}
           onCreate={(name, start) => {
             const created = createDiagram(grid, name, start, activeDiagram);
@@ -328,101 +335,16 @@ export function DiagramStrip() {
   );
 }
 
-function DiagramDialog({
-  title,
-  className = "diagram-dialog",
-  onClose,
-  onSubmit,
-  footer,
-  children,
-}: {
-  title: string;
-  className?: string;
-  onClose: () => void;
-  onSubmit: FormEventHandler<HTMLFormElement>;
-  footer: ReactNode;
-  children: ReactNode;
-}) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLFormElement>(null);
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    event.nativeEvent.stopPropagation();
-    if (isBlockedBrowserShortcut(event)) {
-      event.preventDefault();
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (event.key === "Tab" && dialogRef.current) {
-      const focusables = [
-        ...dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter((el) => el.offsetParent !== null || el === document.activeElement);
-      if (!focusables.length) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (event.shiftKey) {
-        if (
-          document.activeElement === first ||
-          document.activeElement === dialogRef.current ||
-          !dialogRef.current.contains(document.activeElement)
-        ) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-  };
-
-  return (
-    <div
-      className="modal-backdrop tr-backdrop"
-      onMouseDown={(event) => {
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        onClose();
-      }}
-      onKeyDown={handleKeyDown}
-    >
-      <form
-        ref={dialogRef}
-        className={className}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onSubmit={onSubmit}
-      >
-        <header className="diagram-dialog-head">
-          <h2 id={titleId}>{title}</h2>
-        </header>
-        <div className="diagram-dialog-body">{children}</div>
-        <footer className="tr-foot">{footer}</footer>
-      </form>
-    </div>
-  );
-}
-
 function NewDiagramDialog({
   selectedId,
   activeDiagram,
+  overview,
   onClose,
   onCreate,
 }: {
   selectedId: string | null;
   activeDiagram: string | null;
+  overview: boolean;
   onClose: () => void;
   onCreate: (name: string, start: DiagramStart) => void;
 }) {
@@ -498,7 +420,7 @@ function NewDiagramDialog({
             checked={mode === "copy"}
             onChange={() => setMode("copy")}
           />
-          <span>A copy of the diagram on screen</span>
+          <span>{overview ? "A copy of the whole network" : "A copy of the diagram on screen"}</span>
         </label>
         <label className="diagram-radio">
           <input

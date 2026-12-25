@@ -711,6 +711,34 @@ class Diagram(_Base):
         return self
 
 
+class SubstationLayout(_Base):
+    """Canvas placement of a substation block on the overview (schema 1.2)."""
+
+    x: float
+    y: float
+
+
+class Substation(_Base):
+    """Substation container grouping busbars and an optional detail diagram (schema 1.2)."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    id: Id
+    name: Annotated[str, Field(min_length=1, max_length=128)]
+    buses: list[Id] = Field(default_factory=list)
+    diagram_id: str | None = None
+    layout: SubstationLayout | None = None
+
+    @model_validator(mode="after")
+    def _check_unique_buses(self) -> "Substation":
+        seen_buses: set[str] = set()
+        for bus_id in self.buses:
+            if bus_id in seen_buses:
+                raise ValueError(f"substation {self.id!r}: duplicate bus id {bus_id!r}")
+            seen_buses.add(bus_id)
+        return self
+
+
 class Relay(_Base):
     """Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
 
@@ -776,7 +804,7 @@ class VoltGrid(_Base):
         default_factory=list, description="Upstream/downstream relay pairs checked for CTI margin"
     )
 
-    substations: list[dict] = Field(default_factory=list, description="Substation containers (schema 1.2)")
+    substations: list[Substation] = Field(default_factory=list, description="Substation containers (schema 1.2)")
     voltage_levels: list[dict] = Field(default_factory=list, description="Voltage level groups (schema 1.2)")
     bays: list[dict] = Field(default_factory=list, description="Bay containers (schema 1.2)")
     diagrams: list[Diagram] = Field(default_factory=list, description="Diagram definitions (schema 1.2)")
@@ -942,6 +970,27 @@ class VoltGrid(_Base):
                     raise ValueError(
                         f"diagram {diagram.id!r}: annotation id {ann.id!r} collides with an element id"
                     )
+        seen_substations: set[str] = set()
+        bus_to_substation: dict[str, str] = {}
+        for substation in self.substations:
+            if substation.id in seen_substations:
+                raise ValueError(f"duplicate substation id: {substation.id!r}")
+            if substation.id in element_ids:
+                raise ValueError(
+                    f"substation id {substation.id!r} collides with an element id"
+                )
+            if substation.id in seen_diagrams:
+                raise ValueError(
+                    f"substation id {substation.id!r} collides with a diagram id"
+                )
+            seen_substations.add(substation.id)
+            for bus_id in substation.buses:
+                if bus_id in bus_to_substation:
+                    other_id = bus_to_substation[bus_id]
+                    raise ValueError(
+                        f"bus {bus_id!r} cannot belong to both substation {other_id!r} and substation {substation.id!r}"
+                    )
+                bus_to_substation[bus_id] = substation.id
         bus_ids = {bus.id for bus in self.buses}
         relay_ids: set[str] = set()
         for relay in self.relays:

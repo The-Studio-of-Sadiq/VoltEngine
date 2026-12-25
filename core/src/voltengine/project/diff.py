@@ -110,6 +110,28 @@ def _diff_diagram(old_d: dict[str, Any], new_d: dict[str, Any]) -> tuple[dict[st
     return changes, moved
 
 
+def _substation_layout(layout: Any) -> tuple[Any, Any] | None:
+    if not isinstance(layout, dict):
+        return None
+    return (layout.get("x"), layout.get("y"))
+
+
+def _diff_substation(old_s: dict[str, Any], new_s: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    changes: dict[str, Any] = {}
+    if old_s.get("name") != new_s.get("name"):
+        changes["name"] = {"old": old_s.get("name"), "new": new_s.get("name")}
+    old_buses = set(old_s.get("buses") or [])
+    new_buses = set(new_s.get("buses") or [])
+    added_buses = sorted(new_buses - old_buses)
+    removed_buses = sorted(old_buses - new_buses)
+    if added_buses or removed_buses:
+        changes["buses"] = {"old": removed_buses, "new": added_buses}
+    if old_s.get("diagram_id") != new_s.get("diagram_id"):
+        changes["diagram_id"] = {"old": old_s.get("diagram_id"), "new": new_s.get("diagram_id")}
+    moved = _substation_layout(old_s.get("layout")) != _substation_layout(new_s.get("layout"))
+    return changes, moved
+
+
 def diff_grids(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     """Diff two VoltGrid-as-dict payloads. Returns added/removed/changed elements."""
     grid_changes: dict[str, Any] = {}
@@ -159,6 +181,28 @@ def diff_grids(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
                     "list": "diagrams",
                     "id": did,
                     "name": new_d.get("name", old_d.get("name", "")),
+                    "changes": changes,
+                    "moved": moved,
+                }
+            )
+    old_substations = _by_id(old.get("substations") or [])
+    new_substations = _by_id(new.get("substations") or [])
+    for sid in sorted(new_substations.keys() - old_substations.keys()):
+        el = new_substations[sid]
+        added.append({"list": "substations", "id": sid, "name": el.get("name", "")})
+    for sid in sorted(old_substations.keys() - new_substations.keys()):
+        el = old_substations[sid]
+        removed.append({"list": "substations", "id": sid, "name": el.get("name", "")})
+    for sid in sorted(old_substations.keys() & new_substations.keys()):
+        old_s = old_substations[sid]
+        new_s = new_substations[sid]
+        changes, moved = _diff_substation(old_s, new_s)
+        if changes or moved:
+            changed.append(
+                {
+                    "list": "substations",
+                    "id": sid,
+                    "name": new_s.get("name", old_s.get("name", "")),
                     "changes": changes,
                     "moved": moved,
                 }

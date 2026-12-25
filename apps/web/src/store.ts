@@ -3,6 +3,7 @@ import { create } from "zustand";
 import sample from "../../../examples/factory_substation.volt.json";
 import { applyFlowNodeChanges, type ElementKind, type FlowNode, type Grid } from "./model/flow";
 import { applyDiagramNodeChanges, pruneDiagrams } from "./model/diagrams";
+import { isUngroupedBlockId, moveSubstation, overviewGrid, pruneSubstations } from "./model/substations";
 import type { StudyResults } from "./model/voltgrid";
 import { modelKey } from "./model/modelKey";
 import type { SymbolStyle } from "./model/symbols";
@@ -65,7 +66,7 @@ export type WorkspaceTab = {
   /** Undo history and results, kept while another tab is on screen. */
   session?: Session;
 };
-type Session = Pick<EditorState, "doc" | "past" | "future" | "overlays" | "faultBus" | "results" | "resultKind" | "activeDiagram">;
+type Session = Pick<EditorState, "doc" | "past" | "future" | "overlays" | "faultBus" | "results" | "resultKind" | "activeDiagram" | "overview">;
 
 let tabCounter = 1;
 let docCounter = 1;
@@ -75,7 +76,7 @@ let docCounter = 1;
 const documentOf = new WeakMap<Grid, number>();
 const filesOf = new Map<number, { filePath: string | null; fileName: string | null }>();
 
-const freshSession = (): Session => ({ doc: (docCounter += 1), past: [], future: [], overlays: {}, faultBus: null, results: null, resultKind: null, activeDiagram: null });
+const freshSession = (): Session => ({ doc: (docCounter += 1), past: [], future: [], overlays: {}, faultBus: null, results: null, resultKind: null, activeDiagram: null, overview: false });
 
 function elementIdSet(g: Grid): Set<string> {
   return new Set([
@@ -153,26 +154,70 @@ function diagramDiff(from: Grid, to: Grid): { added: string[]; removed: string[]
   return { added, removed, modified };
 }
 
+function substationsChanged(a: Grid, b: Grid): boolean {
+  return JSON.stringify(a.substations ?? []) !== JSON.stringify(b.substations ?? []);
+}
+
 /** An ordinary edit. Results stay when nothing a solver reads has changed. */
 function edited(state: EditorState, next: Grid): Partial<EditorState> {
   documentOf.set(state.grid, state.doc);
-  const pruned = pruneDiagrams(next);
+  const pruned = pruneSubstations(pruneDiagrams(next));
   const same = modelKey(pruned) === modelKey(state.grid);
-  const activeValid = state.activeDiagram && (pruned.diagrams ?? []).some((d) => d.id === state.activeDiagram)
+  const activeValid = !state.overview && state.activeDiagram && (pruned.diagrams ?? []).some((d) => d.id === state.activeDiagram)
     ? state.activeDiagram
     : null;
+  const lostUngrouped =
+    !!state.selectedId &&
+    isUngroupedBlockId(state.selectedId) &&
+    (!state.overview || !overviewGrid(pruned).blocks.has(state.selectedId));
+  const lostSub =
+    !!state.selectedId &&
+    (state.grid.substations ?? []).some((s) => s.id === state.selectedId) &&
+    !(pruned.substations ?? []).some((s) => s.id === state.selectedId);
   return {
     grid: { ...pruned, results: same ? state.grid.results : {} },
     past: [...state.past.slice(-49), state.grid],
     future: [],
     ...(same ? {} : { results: null, resultKind: null }),
     ...(activeValid !== state.activeDiagram ? { activeDiagram: activeValid, revision: state.revision + 1 } : {}),
+    ...(lostUngrouped || lostSub ? { selectedId: null } : {}),
     dirty: true,
   };
 }
 
+function cleanViewSelection(
+  currentGrid: Grid,
+  targetGrid: Grid,
+  selectedId: string | null,
+  nextOverview: boolean,
+  nextDiagram: string | null,
+): string | null {
+  if (!selectedId) return null;
+  const hasNoteIn = (g: Grid) =>
+    (g.annotations ?? []).some((a) => a.id === selectedId) ||
+    (g.diagrams ?? []).some((d) => (d.annotations ?? []).some((a) => a.id === selectedId));
+  const isAnyNote = hasNoteIn(currentGrid) || hasNoteIn(targetGrid);
+  const isUngrouped = isUngroupedBlockId(selectedId);
+  if (nextOverview) {
+    const isLostSub =
+      (currentGrid.substations ?? []).some((s) => s.id === selectedId) &&
+      !(targetGrid.substations ?? []).some((s) => s.id === selectedId);
+    const isLostUngrouped = isUngrouped && !overviewGrid(targetGrid).blocks.has(selectedId);
+    return isAnyNote || isLostSub || isLostUngrouped ? null : selectedId;
+  }
+  const targetNotes = nextDiagram
+    ? (targetGrid.diagrams?.find((d) => d.id === nextDiagram)?.annotations ?? [])
+    : (targetGrid.annotations ?? []);
+  if (isAnyNote && !targetNotes.some((a) => a.id === selectedId)) return null;
+  const isSub =
+    isUngrouped ||
+    (currentGrid.substations ?? []).some((s) => s.id === selectedId) ||
+    (targetGrid.substations ?? []).some((s) => s.id === selectedId);
+  return isSub ? null : selectedId;
+}
+
 /** Undo or redo to `target`, crossing into another document if that is where it came from. */
-function travel(state: EditorState, target: Grid): Partial<EditorState> {
+function travel(state: EditorState, target: Grid, direction: "undo" | "redo"): Partial<EditorState> {
   documentOf.set(state.grid, state.doc);
   const doc = documentOf.get(target) ?? state.doc;
   const sameDoc = doc === state.doc;
@@ -186,26 +231,59 @@ function travel(state: EditorState, target: Grid): Partial<EditorState> {
   if (sameDoc) {
     const targetHasActive = !!state.activeDiagram && (target.diagrams ?? []).some((d) => d.id === state.activeDiagram);
     let nextActive: string | null = targetHasActive ? state.activeDiagram : null;
+    let nextOverview = state.overview;
     if (sameModel && sameElementIds(state.grid, target)) {
       const { added, removed, modified } = diagramDiff(state.grid, target);
       const mainChanged = mainLayoutsChanged(state.grid, target);
-      if (added.length === 0 && removed.length === 0 && modified.length === 1 && !mainChanged) {
-        nextActive = modified[0];
-      } else if (added.length === 0 && removed.length === 0 && modified.length === 0 && mainChanged) {
+      const subsChanged = substationsChanged(state.grid, target);
+      const diagsChanged = added.length > 0 || removed.length > 0 || modified.length > 0;
+      if (!diagsChanged && !mainChanged && subsChanged) {
+        nextOverview = true;
         nextActive = null;
-      } else if (added.length === 1 && removed.length === 0 && modified.length === 0 && !mainChanged) {
+      } else if (direction === "undo" && subsChanged && removed.length === 1 && added.length === 0 && modified.length === 0 && !mainChanged) {
+        nextOverview = true;
+        nextActive = null;
+      } else if (subsChanged && added.length === 1 && removed.length === 0 && modified.length === 0 && !mainChanged) {
+        nextOverview = false;
+        nextActive = added[0];
+      } else if (added.length === 0 && removed.length === 0 && modified.length === 1 && !mainChanged && !subsChanged) {
+        nextOverview = false;
+        nextActive = modified[0];
+      } else if (added.length === 0 && removed.length === 0 && modified.length === 0 && mainChanged && !subsChanged) {
+        nextOverview = false;
+        nextActive = null;
+      } else if (added.length === 1 && removed.length === 0 && modified.length === 0 && !mainChanged && !subsChanged) {
+        nextOverview = false;
         nextActive = added[0];
       }
     }
+    if (nextOverview) nextActive = null;
+    const viewChanged = nextActive !== state.activeDiagram || nextOverview !== state.overview;
+    const nextSelectedId = cleanViewSelection(state.grid, target, state.selectedId, nextOverview, nextActive);
     return {
       ...base,
       activeDiagram: nextActive,
-      ...(nextActive !== state.activeDiagram ? { revision: state.revision + 1 } : {}),
+      overview: nextOverview,
+      ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
+      ...(viewChanged ? { tool: null, revision: state.revision + 1 } : {}),
     };
   }
   filesOf.set(state.doc, { filePath: state.currentFilePath, fileName: state.currentFileName });
   const file = filesOf.get(doc);
-  return { ...base, doc, overlays: {}, faultBus: null, activeDiagram: null, revision: state.revision + 1, currentFilePath: file?.filePath ?? null, currentFileName: file?.fileName ?? null };
+  const nextSelectedId = cleanViewSelection(state.grid, target, state.selectedId, false, null);
+  return {
+    ...base,
+    doc,
+    overlays: {},
+    faultBus: null,
+    activeDiagram: null,
+    overview: false,
+    tool: null,
+    selectedId: nextSelectedId,
+    revision: state.revision + 1,
+    currentFilePath: file?.filePath ?? null,
+    currentFileName: file?.fileName ?? null,
+  };
 }
 
 const THEME_KEY = "voltengine-theme";
@@ -294,6 +372,9 @@ type EditorState = {
   /** Which diagram is shown on the canvas (null = Whole network). */
   activeDiagram: string | null;
   setActiveDiagram: (id: string | null) => void;
+  /** Whether the substations block overview is shown on the canvas. */
+  overview: boolean;
+  openOverview: () => void;
   /** Goes up whenever a different drawing is loaded, so the canvas can fit it. */
   revision: number;
   /** Which document is on screen; an answer for another document must be dropped. */
@@ -336,7 +417,7 @@ function snapshot(state: EditorState): WorkspaceTab[] {
     tab.id === state.activeTabId
       ? {
           ...tab, grid: state.grid, filePath: state.currentFilePath, fileName: state.currentFileName, dirty: state.dirty,
-          session: { doc: state.doc, past: state.past, future: state.future, overlays: state.overlays, faultBus: state.faultBus, results: state.results, resultKind: state.resultKind, activeDiagram: state.activeDiagram },
+          session: { doc: state.doc, past: state.past, future: state.future, overlays: state.overlays, faultBus: state.faultBus, results: state.results, resultKind: state.resultKind, activeDiagram: state.activeDiagram, overview: state.overview },
         }
       : tab,
   );
@@ -414,27 +495,38 @@ export const useEditor = create<EditorState>((set) => ({
   overlays: {},
   faultBus: null,
   activeDiagram: null,
+  overview: false,
+  openOverview: () =>
+    set((state) => {
+      const nextSelectedId = cleanViewSelection(state.grid, state.grid, state.selectedId, true, null);
+      if (state.overview && state.activeDiagram === null) {
+        return nextSelectedId !== state.selectedId || state.tool !== null
+          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null }
+          : state;
+      }
+      return {
+        overview: true,
+        activeDiagram: null,
+        revision: state.revision + 1,
+        tool: null,
+        ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
+      };
+    }),
   setActiveDiagram: (id) =>
     set((state) => {
       const nextDiagram = id && (state.grid.diagrams ?? []).some((d) => d.id === id) ? id : null;
-      const targetNotes = nextDiagram
-        ? (state.grid.diagrams?.find((d) => d.id === nextDiagram)?.annotations ?? [])
-        : (state.grid.annotations ?? []);
-      const isAnyNote =
-        !!state.selectedId &&
-        ((state.grid.annotations ?? []).some((a) => a.id === state.selectedId) ||
-          (state.grid.diagrams ?? []).some((d) => (d.annotations ?? []).some((a) => a.id === state.selectedId)));
-      const clearSelected = isAnyNote && !targetNotes.some((a) => a.id === state.selectedId);
-      if (nextDiagram === state.activeDiagram) {
-        return clearSelected || state.tool !== null
-          ? { ...(clearSelected ? { selectedId: null } : {}), tool: null }
+      const nextSelectedId = cleanViewSelection(state.grid, state.grid, state.selectedId, false, nextDiagram);
+      if (nextDiagram === state.activeDiagram && !state.overview) {
+        return nextSelectedId !== state.selectedId || state.tool !== null
+          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null }
           : state;
       }
       return {
         activeDiagram: nextDiagram,
+        overview: false,
         revision: state.revision + 1,
         tool: null,
-        ...(clearSelected ? { selectedId: null } : {}),
+        ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
       };
     }),
   revision: 0,
@@ -469,14 +561,26 @@ export const useEditor = create<EditorState>((set) => ({
     }),
   applyNodeChanges: (changes) =>
     set((state) => {
-      const next = state.activeDiagram
-        ? applyDiagramNodeChanges(state.grid, state.activeDiagram, changes)
-        : applyFlowNodeChanges(state.grid, changes);
+      let next = state.grid;
+      if (state.overview) {
+        const { blocks } = overviewGrid(state.grid);
+        for (const change of changes) {
+          if (change.type !== "position" || !change.position || change.dragging === true) continue;
+          const block = blocks.get(change.id);
+          if (block && !block.ungrouped) next = moveSubstation(next, block.id, change.position);
+        }
+      } else {
+        next = state.activeDiagram
+          ? applyDiagramNodeChanges(state.grid, state.activeDiagram, changes)
+          : applyFlowNodeChanges(state.grid, changes);
+      }
       if (next === state.grid) return state;
       return edited(state, next);
     }),
-  replaceGrid: (grid, meta) =>
+  replaceGrid: (loaded, meta) =>
     set((state) => {
+      // A file may list a busbar in two substations; the engine refuses that.
+      const grid = pruneSubstations(loaded);
       const filePath = meta?.filePath ?? null;
       const fileName = meta?.fileName ?? null;
       // A replacement grid is "clean" only when it was just loaded from disk
@@ -491,6 +595,7 @@ export const useEditor = create<EditorState>((set) => ({
         overlays: {},
         faultBus: null,
         activeDiagram: null,
+        overview: false,
         revision: state.revision + 1,
         tool: null,
         grid,
@@ -543,7 +648,7 @@ export const useEditor = create<EditorState>((set) => ({
       const previous = state.past[state.past.length - 1];
       return previous
         ? {
-            ...travel(state, previous),
+            ...travel(state, previous, "undo"),
             past: state.past.slice(0, -1),
             future: [state.grid, ...state.future],
           }
@@ -554,13 +659,14 @@ export const useEditor = create<EditorState>((set) => ({
       const next = state.future[0];
       return next
         ? {
-            ...travel(state, next),
+            ...travel(state, next, "redo"),
             past: [...state.past, state.grid],
             future: state.future.slice(1),
           }
         : state;
     }),
-  openTab: (grid, meta) => {
+  openTab: (loaded, meta) => {
+    const grid = pruneSubstations(loaded);
     tabCounter += 1;
     const id = `tab-${tabCounter}`;
     const newTab: WorkspaceTab = {

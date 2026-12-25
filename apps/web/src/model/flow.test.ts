@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { addAnnotation, addLine, applyFlowNodeChanges, deleteElement, gridToFlow, setAnnotationText, type Grid } from "./flow";
+import { addAnnotation, addLine, applyFlowNodeChanges, deleteElement, gridToFlow, nextId, setAnnotationText, type Grid } from "./flow";
 
 const sample = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../../../examples/factory_substation.volt.json", import.meta.url)), "utf8"),
@@ -106,5 +106,16 @@ describe("flow model conversion", () => {
     const moved = applyFlowNodeChanges(v11, [{ type: "position", id: "t3", position: { x: 10, y: 20 } }]);
     expect(moved.transformers3w?.[0].layout).toMatchObject({ x: 10, y: 20 });
     expect(deleteElement(v11, "bus-04kv").transformers3w).toHaveLength(0);
+  });
+
+  it("nextId reserves substation ids and substation-referenced bus/diagram ids", () => {
+    const withSubs: Grid = {
+      ...sample,
+      substations: [
+        { id: "bus-1", name: "Colliding Sub", buses: ["bus-2"], diagram_id: "note-1" },
+      ],
+    };
+    expect(nextId(withSubs, "bus")).toBe("bus-3");
+    expect(nextId(withSubs, "note")).toBe("note-2");
   });
 });

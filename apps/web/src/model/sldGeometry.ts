@@ -8,9 +8,9 @@ import type { Switch } from "./voltgrid";
 import { symbolHalf } from "./symbols";
 
 export type Pt = [number, number];
-export type BoxNode = { id: string; kind: string; x: number; y: number; w: number; h: number; dot?: boolean };
+export type BoxNode = { id: string; kind: string; x: number; y: number; w: number; h: number; dot?: boolean; fixed?: boolean };
 export type GeoBar = { id: string; x1: number; x2: number; y: number; dot: boolean };
-export type GeoSwitch = { id: string; x: number; y: number; vertical: boolean; subtype: string; closed: boolean; name: string; rating: number | null };
+export type GeoSwitch = { id: string; x: number; y: number; vertical: boolean; subtype: string; closed: boolean; name: string; rating: number | null; hideLabel?: boolean };
 export type GeoWire = {
   id: string;
   /** Element whose result and selection this wire shows. */
@@ -21,6 +21,8 @@ export type GeoWire = {
   switches: GeoSwitch[];
   label: { x: number; y: number; vertical: boolean };
   open: boolean;
+  hideLabel?: boolean;
+  crowded?: boolean;
 };
 export type SldGeometry = { bars: Map<string, GeoBar>; centres: Map<string, { cx: number; cy: number }>; wires: GeoWire[] };
 
@@ -34,11 +36,14 @@ type Side = "top" | "bottom";
 export function sldGeometry(grid: Grid, nodes: BoxNode[]): SldGeometry {
   const bars = new Map<string, GeoBar>();
   const centres = new Map<string, { cx: number; cy: number }>();
+  const fixed = new Set<string>();
   for (const node of nodes) {
     const cx = node.x + node.w / 2;
     const cy = node.y + node.h / 2;
-    if (node.kind === "bus") bars.set(node.id, { id: node.id, x1: node.dot ? cx : node.x, x2: node.dot ? cx : node.x + node.w, y: cy, dot: !!node.dot });
-    else centres.set(node.id, { cx, cy });
+    if (node.kind === "bus") {
+      bars.set(node.id, { id: node.id, x1: node.dot ? cx : node.x, x2: node.dot ? cx : node.x + node.w, y: cy, dot: !!node.dot });
+      if (node.fixed) fixed.add(node.id);
+    } else centres.set(node.id, { cx, cy });
   }
 
   const terminals: Array<{ id: string; kind: string; bus: string }> = [
@@ -55,7 +60,7 @@ export function sldGeometry(grid: Grid, nodes: BoxNode[]): SldGeometry {
   const reach = (busId: string, elementId: string) => {
     const bar = bars.get(busId);
     const at = centres.get(elementId);
-    if (!bar || !at || bar.dot) return;
+    if (!bar || !at || bar.dot || fixed.has(busId)) return;
     if (at.cx - 20 < bar.x1 && bar.x1 - at.cx < REACH) bar.x1 = at.cx - 20;
     if (at.cx + 20 > bar.x2 && at.cx - bar.x2 < REACH) bar.x2 = at.cx + 20;
   };

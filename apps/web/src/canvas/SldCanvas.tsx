@@ -426,11 +426,14 @@ export function SldCanvas({ onPlace, onPlaceArrangement, toolLabel, panning, pro
       x: Math.round((flowPoint.x - arrangementBox.width / 2) / 2) * 2,
       y: Math.round((flowPoint.y - arrangementBox.height / 2) / 2) * 2,
     };
+    // A fit asked for while the drawing was empty is still waiting and runs as soon as equipment
+    // appears. Give it the same limit, or the view jumps to 150 % and back.
+    if (!nodes.length) void view.fitView({ ...FIT, maxZoom: 1 });
     onPlaceArrangement?.(pendingArrangement, origin);
     placedRevision.current = useEditor.getState().revision;
     setPendingArrangement(null);
     setPointerFlow(null);
-  }, [arrangementBox, onPlaceArrangement, pendingArrangement, setPendingArrangement]);
+  }, [FIT, arrangementBox, nodes.length, onPlaceArrangement, pendingArrangement, setPendingArrangement, view]);
 
   useEffect(() => {
     if (!pendingArrangement) {

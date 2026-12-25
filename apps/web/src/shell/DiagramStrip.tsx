@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SymbolIcon } from "../canvas/SymbolIcon";
+import { sortBusIdsBarFirst } from "../model/busbarTemplates";
 import {
   addToDiagram,
   createDiagram,
@@ -349,7 +350,11 @@ function NewDiagramDialog({
   onCreate: (name: string, start: DiagramStart) => void;
 }) {
   const grid = useEditor((state) => state.grid);
-  const buses = grid.buses ?? [];
+  const buses = useMemo(() => {
+    const raw = grid.buses ?? [];
+    const byId = new Map(raw.map((bus) => [bus.id, bus]));
+    return sortBusIdsBarFirst(raw).map((id) => byId.get(id)!);
+  }, [grid.buses]);
   const defaultBus = (selectedId && buses.some((bus) => bus.id === selectedId) ? selectedId : buses[0]?.id) ?? "";
   const defaultName = `Diagram ${(grid.diagrams?.length ?? 0) + 1}`;
   const [name, setName] = useState(defaultName);

@@ -33,7 +33,7 @@ export type CatalogueConfig = {
   previewRating?: number | null;
   onPreviewRatingChange?: (rating: number | null) => void;
   /** Why the picked record cannot be applied with the chosen rating, or null. */
-  canApply?: (record: Record<string, unknown>, rating: number | null) => string | null;
+  canApply?: (record: Record<string, unknown>, rating: number | null, draftItem?: Record<string, unknown>) => string | null;
   renderFilters?: (records: Record<string, unknown>[]) => ReactNode;
   renderPreviewNotes?: (
     pickedRecord: Record<string, unknown>,

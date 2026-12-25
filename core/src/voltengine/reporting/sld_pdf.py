@@ -19,6 +19,8 @@ from reportlab.lib.pagesizes import A3, A4, landscape
 from reportlab.pdfgen import canvas
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.reporting.sld_routes import Bar, Point, Wire, plan_wires, ports, symbols_on
+from voltengine.solvers.bus_fusion import is_closed
 
 _THEMES = {
     "light": {
@@ -40,69 +42,50 @@ def _label(el) -> str:
     return (getattr(el, "name", "") or "").strip() or el.id
 
 
-def _edge_ports(na: dict, nb: dict) -> tuple[tuple[float, float], tuple[float, float]]:
-    ax = na["x"] + na["w"] / 2
-    ay = na["y"] + na["h"] if na["kind"] == "bus" else na["y"] + na["h"] / 2
-    bx = nb["x"] + nb["w"] / 2
-    by = nb["y"] if nb["kind"] != "bus" else nb["y"] + nb["h"] / 2
-    return (ax, ay), (bx, by)
+def _is_node_bus(node: dict) -> bool:
+    return node.get("kind") == "bus" and getattr(node.get("el"), "kind", "busbar") == "node"
 
 
-def _switch_segment(
-    sw,
-    nodes: dict[str, dict],
-    lines_by_id: dict,
-    trafos_by_id: dict,
-    trafos3w_by_id: dict,
-) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    bus_node = nodes.get(sw.bus)
-    if bus_node is None:
-        return None
-    if sw.element_type == "line":
-        ln = lines_by_id.get(sw.element)
-        if ln is None or sw.bus not in (ln.from_bus, ln.to_bus):
-            return None
-        na, nb = nodes.get(ln.from_bus), nodes.get(ln.to_bus)
-        if na is None or nb is None:
-            return None
-        p_from, p_to = _edge_ports(na, nb)
-        return (p_from, p_to) if sw.bus == ln.from_bus else (p_to, p_from)
-    if sw.element_type == "transformer":
-        tr = trafos_by_id.get(sw.element)
-        if tr is None or sw.bus not in (tr.hv_bus, tr.lv_bus):
-            return None
-        tr_node = nodes.get(tr.id)
-        if tr_node is None:
-            return None
-        if sw.bus == tr.hv_bus:
-            return _edge_ports(bus_node, tr_node)
-        p_tr, p_lv = _edge_ports(tr_node, bus_node)
-        return (p_lv, p_tr)
-    if sw.element_type == "transformer3w":
-        t3 = trafos3w_by_id.get(sw.element)
-        if t3 is None or sw.bus not in (t3.hv_bus, t3.mv_bus, t3.lv_bus):
-            return None
-        t3_node = nodes.get(t3.id)
-        if t3_node is None:
-            return None
-        if sw.bus in (t3.hv_bus, t3.mv_bus):
-            return _edge_ports(bus_node, t3_node)
-        p_t3, p_lv = _edge_ports(t3_node, bus_node)
-        return (p_lv, p_t3)
+def _center(node: dict) -> tuple[float, float]:
+    return (node["x"] + node["w"] / 2.0, node["y"] + node["h"] / 2.0)
+
+
+def _bars_and_points(nodes: dict[str, dict]) -> tuple[dict[str, Bar], dict[str, Point]]:
+    bars = {
+        nid: (n["x"], n["x"] + n["w"], n["y"] + n["h"] / 2.0)
+        for nid, n in nodes.items()
+        if n["kind"] == "bus" and not _is_node_bus(n)
+    }
+    return bars, {nid: _center(n) for nid, n in nodes.items() if nid not in bars}
+
+
+def _edge_ports(na: dict, nb: dict) -> tuple[Point, Point]:
+    return ports("a", "b", *_bars_and_points({"a": na, "b": nb}))
+
+
+def _switch_half_length(scale: float) -> float:
+    return max(7.0, 15 * scale)
+
+
+def _wire_key(sw) -> tuple:
+    """Key of the wire that a switch sits on."""
     if sw.element_type == "bus":
-        other = nodes.get(sw.element)
-        if other is None:
-            return None
-        return _edge_ports(bus_node, other)
-    return None
+        return ("bus", sw.id)
+    return ("line", sw.element) if sw.element_type == "line" else (sw.element_type, sw.element, sw.bus)
 
 
 def _collect_nodes(grid: VoltGrid) -> dict[str, dict]:
+    return _place(grid)[0]
+
+
+def _place(grid: VoltGrid) -> tuple[dict[str, dict], dict[tuple, Wire]]:
+    """Every symbol with its box, and the wires between them."""
     nodes: dict[str, dict] = {}
     for bus in grid.buses:
+        default_w = 20.0 if getattr(bus, "kind", "busbar") == "node" else 180.0
         nodes[bus.id] = {
             "kind": "bus", "el": bus, "x": bus.layout.x, "y": bus.layout.y,
-            "w": float(bus.layout.width or 180.0), "h": _BUS_H,
+            "w": float(bus.layout.width or default_w), "h": _BUS_H,
         }
     groups = [
         ("external_grid", grid.external_grids),
@@ -131,50 +114,42 @@ def _collect_nodes(grid: VoltGrid) -> dict[str, dict]:
             "w": 190.0, "h": 64.0,
         }
 
-    lines_by_id = {ln.id: ln for ln in grid.lines}
-    trafos_by_id = {tr.id: tr for tr in grid.transformers}
-    trafos3w_by_id = {t3.id: t3 for t3 in grid.transformers3w}
+    line_ends = {ln.id: (ln.from_bus, ln.to_bus) for ln in grid.lines}
     sw_groups: dict[tuple, list] = {}
     for sw in grid.switches:
-        key = (
-            ("bus", tuple(sorted((sw.bus, sw.element))))
-            if sw.element_type == "bus"
-            else (sw.element_type, sw.element, sw.bus)
-        )
-        sw_groups.setdefault(key, []).append(sw)
+        sw_groups.setdefault((_wire_key(sw), sw.bus), []).append(sw)
+    links = [(key, a, b) for key, a, b, _ in _edges(grid) if a in nodes and b in nodes]
+    bars, points = _bars_and_points({nid: n for nid, n in nodes.items() if n["kind"] != "annotation"})
+    wires = plan_wires(
+        links, bars, points, symbols_on(links, {end: len(group) for end, group in sw_groups.items()})
+    )
 
-    for group in sw_groups.values():
-        count = len(group)
+    for (key, bus_id), group in sw_groups.items():
+        wire = wires.get(key)
         for idx, sw in enumerate(group):
-            seg = _switch_segment(sw, nodes, lines_by_id, trafos_by_id, trafos3w_by_id)
-            if seg is None:
+            dir_vec = (0.0, 1.0)
+            if wire is None or (key[0] == "line" and bus_id not in line_ends[key[1]]):
                 layout = getattr(sw, "layout", None)
                 x = float(getattr(layout, "x", 0.0) or 0.0)
                 y = float(getattr(layout, "y", 0.0) or 0.0)
             else:
-                start, end = seg
-                dx, dy = end[0] - start[0], end[1] - start[1]
-                dist = math.hypot(dx, dy)
-                if sw.element_type == "bus":
-                    if count == 1:
-                        cx, cy = (start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0
-                    elif dist > 1e-6:
-                        span = min(0.6, (44.0 * (count - 1)) / dist)
-                        t = 0.5 + (idx / (count - 1) - 0.5) * span
-                        cx, cy = start[0] + dx * t, start[1] + dy * t
-                    else:
-                        cx, cy = start[0] + (idx - (count - 1) / 2.0) * 48.0, start[1]
-                elif dist > 1e-6:
-                    offset0 = min(48.0, 0.25 * dist)
-                    step = min(44.0, (0.65 * dist) / max(count, 1))
-                    t = (offset0 + idx * step) / dist
-                    cx, cy = start[0] + dx * t, start[1] + dy * t
+                if key[0] == "bus":
+                    (cx, cy), dir_vec = wire.middle()
                 else:
-                    cx, cy = start[0] + idx * 48.0, start[1]
+                    at_end = key[0] == "line" and bus_id != line_ends[key[1]][0]
+                    (cx, cy), dir_vec = wire.near_end(at_end, idx, len(group))
                 # Node boxes use top-left (x, y); switch centre lands at (cx, cy).
                 x, y = cx - _NODE_W / 2.0, cy - _NODE_H / 2.0
-            nodes[sw.id] = {"kind": "switch", "el": sw, "x": x, "y": y, "w": _NODE_W, "h": _NODE_H}
-    return nodes
+            nodes[sw.id] = {
+                "kind": "switch",
+                "el": sw,
+                "x": x,
+                "y": y,
+                "w": _NODE_W,
+                "h": _NODE_H,
+                "dir": dir_vec,
+            }
+    return nodes, wires
 
 
 def _compute_bounds(nodes: dict[str, dict]) -> tuple[float, float, float, float]:
@@ -192,26 +167,26 @@ def _compute_bounds(nodes: dict[str, dict]) -> tuple[float, float, float, float]
     return (cx - half_w - pad_x, cy - half_h - pad_y, cx + half_w + pad_x, cy + half_h + pad_y)
 
 
-def _edges(grid: VoltGrid) -> list[tuple[str, str, str, str]]:
-    edges: list[tuple[str, str, str, str]] = []
+def _edges(grid: VoltGrid) -> list[tuple[tuple, str, str, str]]:
+    """Key, both ends and label of every wire. Wires to equipment start at the bus."""
+    edges: list[tuple[tuple, str, str, str]] = []
     for line in grid.lines:
-        edges.append((line.id, line.from_bus, line.to_bus, line.name or line.id))
+        edges.append((("line", line.id), line.from_bus, line.to_bus, line.name or line.id))
     for trafo in grid.transformers:
-        edges.append((trafo.id, trafo.hv_bus, trafo.id, ""))
-        edges.append((trafo.id, trafo.id, trafo.lv_bus, ""))
+        for bus_id in (trafo.hv_bus, trafo.lv_bus):
+            edges.append((("transformer", trafo.id, bus_id), bus_id, trafo.id, ""))
     for trafo3 in grid.transformers3w:
-        edges.append((trafo3.id, trafo3.hv_bus, trafo3.id, ""))
-        edges.append((trafo3.id, trafo3.mv_bus, trafo3.id, ""))
-        edges.append((trafo3.id, trafo3.id, trafo3.lv_bus, ""))
+        for bus_id in (trafo3.hv_bus, trafo3.mv_bus, trafo3.lv_bus):
+            edges.append((("transformer3w", trafo3.id, bus_id), bus_id, trafo3.id, ""))
     attach = [
         *grid.loads, *grid.motors, *grid.external_grids, *grid.generators,
         *grid.static_generators, *grid.storages, *grid.shunts,
     ]
     for el in attach:
-        edges.append((el.id, el.bus, el.id, ""))
+        edges.append((("equipment", el.id), el.bus, el.id, ""))
     for sw in grid.switches:
         if sw.element_type == "bus":
-            edges.append((sw.id, sw.bus, sw.element, ""))
+            edges.append((("bus", sw.id), sw.bus, sw.element, ""))
     return edges
 
 
@@ -225,7 +200,7 @@ def render_sld_pdf(
     open CB square with X, side-by-side transformer circles).
     """
     palette = _THEMES.get(theme, _THEMES["light"])
-    nodes = _collect_nodes(grid)
+    nodes, wires = _place(grid)
     if not nodes:
         raise ValueError("Grid has no elements to draw.")
     edges = _edges(grid)
@@ -274,24 +249,35 @@ def render_sld_pdf(
     branch_results = {}
     if results is not None:
         branch_results = {**getattr(results, "lines", {}), **getattr(results, "transformers", {})}
-    for edge_id, a_id, b_id, label in edges:
-        na, nb = nodes.get(a_id), nodes.get(b_id)
-        if na is None or nb is None:
+    for key, _, _, label in edges:
+        wire_route = wires.get(key)
+        if wire_route is None:
             continue
-        # Ports: bus bottom-centre <-> element nearest edge centre.
-        (ax, ay), (bx, by) = _edge_ports(na, nb)
-        c.line(X(ax), Y(ay), X(bx), Y(by))
+        for (x1, y1), (x2, y2) in zip(wire_route.route, wire_route.route[1:]):
+            c.line(X(x1), Y(y1), X(x2), Y(y2))
+        (mx, my), _ = wire_route.middle()
         if label:
             c.setFillColor(muted)
             c.setFont("Helvetica", 8)
-            c.drawString(X((ax + bx) / 2) + 4, Y((ay + by) / 2) - 3, label)
+            c.drawString(X(mx) + 4, Y(my) - 3, label)
             c.setStrokeColor(wire)
-        row = branch_results.get(edge_id)
+        row = branch_results.get(key[1])
         if row is not None and getattr(row, "loading_percent", None) is not None:
             c.setFillColor(accent)
             c.setFont("Helvetica", 8)
-            c.drawString(X((ax + bx) / 2) + 4, Y((ay + by) / 2) + 8, f"{row.loading_percent:.0f}%")
+            c.drawString(X(mx) + 4, Y(my) + 8, f"{row.loading_percent:.0f}%")
             c.setStrokeColor(wire)
+
+    # Open the wires at open switches before the bars are drawn: a symbol close to a bar must not cut it.
+    c.saveState()
+    c.setStrokeColor(palette["bg"])
+    c.setLineWidth(max(4.0, 6.0 * scale))
+    for node in nodes.values():
+        if node["kind"] == "switch" and not is_closed(node["el"]):
+            (sx, sy), (gx, gy) = _center(node), node["dir"]
+            reach = _switch_half_length(scale) / scale
+            c.line(X(sx - reach * gx), Y(sy - reach * gy), X(sx + reach * gx), Y(sy + reach * gy))
+    c.restoreState()
 
     bus_results = getattr(results, "buses", {}) if results is not None else {}
     for node in nodes.values():
@@ -304,6 +290,17 @@ def render_sld_pdf(
         c.setStrokeColor(ink)
         c.setFillColor(ink)
         if kind == "bus":
+            if getattr(el, "kind", "busbar") == "node":
+                r = max(2.5, 5.0 * scale)
+                c.circle(cx, cy, r, stroke=0, fill=1)
+                c.setFont("Helvetica-Bold", fs)
+                c.drawString(cx + r + 2, cy + r + 1, label)
+                row = bus_results.get(el.id)
+                if row is not None:
+                    c.setFillColor(accent)
+                    c.setFont("Helvetica", fs)
+                    c.drawString(cx + r + 2, cy - fs, f"{row.vm_pu:.2f} pu")
+                continue
             bar_h = max(3.0, 8 * scale)
             c.rect(x0, cy - bar_h / 2, w, bar_h, stroke=0, fill=1)
             c.setFont("Helvetica-Bold", fs)
@@ -334,82 +331,150 @@ def render_sld_pdf(
         ieee = symbol_style == "ieee"
         if kind == "transformer3w":
             r = max(9.0, 20 * scale)
+            c.setFillColor(palette["fill"])
+            c.circle(cx, cy + r * 0.62, r, stroke=1, fill=1)
+            c.circle(cx - r * 0.58, cy - r * 0.34, r, stroke=1, fill=1)
+            c.circle(cx + r * 0.58, cy - r * 0.34, r, stroke=1, fill=1)
             c.circle(cx, cy + r * 0.62, r, stroke=1, fill=0)
             c.circle(cx - r * 0.58, cy - r * 0.34, r, stroke=1, fill=0)
             c.circle(cx + r * 0.58, cy - r * 0.34, r, stroke=1, fill=0)
         elif kind == "transformer":
             r = max(10.0, 24 * scale)
+            c.setFillColor(palette["fill"])
             if ieee:
+                c.circle(cx - r * 0.55, cy, r, stroke=1, fill=1)
+                c.circle(cx + r * 0.55, cy, r, stroke=1, fill=1)
                 c.circle(cx - r * 0.55, cy, r, stroke=1, fill=0)
                 c.circle(cx + r * 0.55, cy, r, stroke=1, fill=0)
             else:
+                c.circle(cx, cy + r * 0.55, r, stroke=1, fill=1)
+                c.circle(cx, cy - r * 0.55, r, stroke=1, fill=1)
                 c.circle(cx, cy + r * 0.55, r, stroke=1, fill=0)
                 c.circle(cx, cy - r * 0.55, r, stroke=1, fill=0)
         elif kind == "external_grid":
             c.setStrokeColor(accent)
-            c.circle(cx, cy, max(10.0, 26 * scale), stroke=1, fill=0)
+            c.setFillColor(palette["fill"])
+            c.circle(cx, cy, max(10.0, 26 * scale), stroke=1, fill=1)
             c.setFillColor(accent)
             c.setFont("Helvetica-Bold", fs)
             c.drawCentredString(cx, cy - fs / 3, "EXT")
         elif kind in ("generator", "pv", "motor"):
-            c.circle(cx, cy, max(10.0, 26 * scale), stroke=1, fill=0)
+            c.setFillColor(palette["fill"])
+            c.circle(cx, cy, max(10.0, 26 * scale), stroke=1, fill=1)
+            c.setFillColor(ink)
             c.setFont("Helvetica-Bold", fs + 1)
             glyph = "G" if kind == "generator" else ("M" if kind == "motor" else "~")
             c.drawCentredString(cx, cy - fs / 3, glyph)
         elif kind == "storage":
-            c.rect(cx - 30 * scale, cy - 20 * scale, 60 * scale, 40 * scale, stroke=1, fill=0)
+            c.setFillColor(palette["fill"])
+            c.rect(cx - 30 * scale, cy - 20 * scale, 60 * scale, 40 * scale, stroke=1, fill=1)
+            c.setFillColor(ink)
             c.setFont("Helvetica-Bold", fs)
             c.drawCentredString(cx, cy - fs / 3, "BESS")
         elif kind == "load":
+            c.setFillColor(palette["fill"])
             p = c.beginPath()
             p.moveTo(cx - 24 * scale, cy + 18 * scale)
             p.lineTo(cx + 24 * scale, cy + 18 * scale)
             p.lineTo(cx, cy - 20 * scale)
             p.close()
-            c.drawPath(p, stroke=1, fill=0)
+            c.drawPath(p, stroke=1, fill=1)
+            c.setFillColor(ink)
         elif kind == "shunt":
-            c.rect(cx - 18 * scale, cy - 17 * scale, 36 * scale, 34 * scale, stroke=1, fill=0)
+            c.setFillColor(palette["fill"])
+            c.rect(cx - 18 * scale, cy - 17 * scale, 36 * scale, 34 * scale, stroke=1, fill=1)
+            c.setFillColor(ink)
         elif kind == "switch":
             sw_kind = str(getattr(el, "kind", "CB") or "CB").upper()
             instrument = str(getattr(el, "instrument", "") or "").upper()
-            half_w, half_h = 22 * scale, 12 * scale
+            closed = is_closed(el)
+            gx, gy = node.get("dir", (0.0, 1.0))
+            vx, vy = gx, -gy  # grid y-down -> PDF y-up
+            vnorm = math.hypot(vx, vy) or 1.0
+            vx, vy = vx / vnorm, vy / vnorm
+            px, py = -vy, vx
+            half_len = _switch_half_length(scale)
+            half_w = max(5.0, 10 * scale)
+            p1x, p1y = cx - half_len * vx, cy - half_len * vy
+            p2x, p2y = cx + half_len * vx, cy + half_len * vy
+
+            c.setStrokeColor(ink if closed else accent)
             if sw_kind == "FUSE":
-                c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
-                c.line(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
-                c.line(cx - half_w, cy + half_h, cx + half_w, cy - half_h)
-            elif sw_kind == "DS":
-                c.line(cx, cy - half_h - 8 * scale, cx, cy)
-                c.line(cx, cy, cx + half_w, cy + half_h + 4 * scale)
-                if ieee:
-                    c.line(cx + half_w - 8 * scale, cy + half_h + 4 * scale, cx + half_w + 8 * scale, cy + half_h + 4 * scale)
-            elif sw_kind == "LBS":
-                c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
-                if ieee:
-                    c.line(cx, cy - half_h, cx, cy + half_h)
-                else:
-                    c.line(cx - half_w * 0.6, cy - half_h, cx + half_w * 0.6, cy + half_h)
-            else:  # CB
-                if ieee:
-                    c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=0)
-                    c.line(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
-                    c.line(cx - half_w, cy + half_h, cx + half_w, cy - half_h)
-                else:
-                    c.setFillColor(ink)
-                    c.rect(cx - half_w, cy - half_h, 2 * half_w, 2 * half_h, stroke=1, fill=1)
+                if closed:
                     c.setFillColor(palette["fill"])
-                    c.line(cx - half_w * 0.6, cy - half_h * 0.6, cx + half_w * 0.6, cy + half_h * 0.6)
-                    c.setFillColor(ink)
+                    p = c.beginPath()
+                    p.moveTo(p1x - half_w * px, p1y - half_w * py)
+                    p.lineTo(p2x - half_w * px, p2y - half_w * py)
+                    p.lineTo(p2x + half_w * px, p2y + half_w * py)
+                    p.lineTo(p1x + half_w * px, p1y + half_w * py)
+                    p.close()
+                    c.drawPath(p, stroke=1, fill=1)
+                    c.line(p1x, p1y, p2x, p2y)
+                else:
+                    c.circle(p1x, p1y, max(1.8, 2.5 * scale), stroke=1, fill=1)
+                    c.circle(p2x, p2y, max(1.8, 2.5 * scale), stroke=1, fill=1)
+                    blade_x = p1x + half_len * 1.45 * vx + half_len * 0.9 * px
+                    blade_y = p1y + half_len * 1.45 * vy + half_len * 0.9 * py
+                    c.line(p1x, p1y, blade_x, blade_y)
+            elif sw_kind == "DS":
+                c.setFillColor(ink if closed else palette["bg"])
+                c.circle(p1x, p1y, max(1.8, 2.4 * scale), stroke=1, fill=1)
+                c.circle(p2x, p2y, max(1.8, 2.4 * scale), stroke=1, fill=1)
+                tick = max(4.0, 7.0 * scale)
+                c.line(p2x - tick * px, p2y - tick * py, p2x + tick * px, p2y + tick * py)
+                if closed:
+                    c.line(p1x, p1y, p2x, p2y)
+                else:
+                    blade_x = p1x + half_len * 1.4 * vx + half_len * 0.95 * px
+                    blade_y = p1y + half_len * 1.4 * vy + half_len * 0.95 * py
+                    c.line(p1x, p1y, blade_x, blade_y)
+            elif sw_kind == "LBS":
+                if closed:
+                    c.setFillColor(palette["fill"])
+                    c.rect(cx - half_w, cy - half_w, 2 * half_w, 2 * half_w, stroke=1, fill=1)
+                    c.line(p1x, p1y, p2x, p2y)
+                else:
+                    c.setFillColor(palette["bg"])
+                    c.rect(cx - half_w, cy - half_w, 2 * half_w, 2 * half_w, stroke=1, fill=1)
+                    c.circle(p1x, p1y, max(1.5, 2.0 * scale), stroke=1, fill=0)
+                    c.circle(p2x, p2y, max(1.5, 2.0 * scale), stroke=1, fill=0)
+            else:  # CB
+                if closed:
+                    if ieee:
+                        c.setFillColor(palette["fill"])
+                        c.rect(cx - half_w, cy - half_w, 2 * half_w, 2 * half_w, stroke=1, fill=1)
+                        c.line(cx - half_w, cy - half_w, cx + half_w, cy + half_w)
+                        c.line(cx - half_w, cy + half_w, cx + half_w, cy - half_w)
+                    else:
+                        c.setFillColor(ink)
+                        c.rect(cx - half_w, cy - half_w, 2 * half_w, 2 * half_w, stroke=1, fill=1)
+                        c.setStrokeColor(palette["fill"])
+                        c.line(cx - half_w * 0.55, cy - half_w * 0.55, cx + half_w * 0.55, cy + half_w * 0.55)
+                        c.setStrokeColor(ink)
+                else:
+                    c.setFillColor(palette["bg"])
+                    c.rect(cx - half_w, cy - half_w, 2 * half_w, 2 * half_w, stroke=1, fill=1)
+                    c.circle(cx - half_w * 0.45 * vx, cy - half_w * 0.45 * vy, max(1.4, 1.8 * scale), stroke=1, fill=0)
+                    c.circle(cx + half_w * 0.45 * vx, cy + half_w * 0.45 * vy, max(1.4, 1.8 * scale), stroke=1, fill=0)
             if instrument == "CT":
                 r = max(7.0, 11 * scale)
-                c.circle(cx - r * 0.6, cy - half_h - r - 2 * scale, r, stroke=1, fill=0)
-                c.circle(cx + r * 0.6, cy - half_h - r - 2 * scale, r, stroke=1, fill=0)
+                c.circle(cx - r * 0.6, cy - half_w - r - 2 * scale, r, stroke=1, fill=0)
+                c.circle(cx + r * 0.6, cy - half_w - r - 2 * scale, r, stroke=1, fill=0)
             elif instrument == "PT":
                 r = max(7.0, 11 * scale)
-                iy = cy - half_h - r - 2 * scale
+                iy = cy - half_w - r - 2 * scale
                 c.circle(cx, iy, r, stroke=1, fill=0)
                 c.setFont("Helvetica-Bold", max(6.0, fs - 1))
                 c.drawCentredString(cx, iy - (fs - 1) / 3, "V")
                 c.setFont("Helvetica-Bold", fs)
+            c.setFillColor(ink if closed else accent)
+            c.setFont("Helvetica-Bold" if not closed else "Helvetica", max(5.5, fs - 0.5))
+            sw_label = label if closed else f"{label} [OPEN]"
+            if abs(vy) >= abs(vx):
+                c.drawString(cx + half_w + 4, cy - fs / 3, sw_label)
+            else:
+                c.drawCentredString(cx, cy - half_w - fs - 3, sw_label)
+            continue
         else:
             c.rect(cx - 30 * scale, cy - 20 * scale, 60 * scale, 40 * scale, stroke=1, fill=0)
         c.setFillColor(ink)

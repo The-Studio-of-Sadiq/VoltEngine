@@ -14,8 +14,18 @@ least the pair's `required_cti_s` (default 0.30 s).
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 
 from voltengine.cgm.models import Relay, VoltGrid
+from voltengine.solvers.bus_fusion import (
+    connected_windings,
+    fault_infeed_buses,
+    fuse_buses,
+    name_some,
+    open_branches,
+    open_ends,
+    reachable_buses,
+)
 
 # IEEE C37.112 coefficients: t = TMS * (A / (M**p - 1) + B)
 _IEEE_COEFFS = {
@@ -66,37 +76,108 @@ def relay_operating_time(relay: Relay, fault_current_a: float) -> float | None:
     return curve_time(relay.curve, fault_current_a / relay.pickup_a, relay.tms)
 
 
+def _infeeds(grid: VoltGrid, group: tuple[str, ...], sources: list[str]) -> list[str]:
+    """The bus of ``group`` where each infeed of a fault enters, one entry per infeed.
+
+    ``sources`` holds the bus of everything that feeds a fault. Infeeds are the
+    sources on the group and every circuit whose other side reaches a source
+    without passing the group.
+    """
+    supplied = reachable_buses(grid, sources, without=group)
+    ends, opened = open_ends(grid), open_branches(grid)
+    circuits = [
+        ((ln.from_bus, ln.to_bus), ln.parallel)
+        for ln in grid.lines
+        if ln.in_service and ("line", ln.id) not in opened
+    ]
+    circuits += [
+        ((tr.hv_bus, tr.lv_bus), tr.parallel)
+        for tr in grid.transformers
+        if tr.in_service and ("transformer", tr.id) not in opened
+    ]
+    circuits += [(connected_windings(t3, ends), 1) for t3 in grid.transformers3w if t3.in_service]
+    entries = [bus for bus in sources if bus in group]
+    for buses, count in circuits:
+        if supplied & set(buses):
+            entries += [bus for bus in dict.fromkeys(buses) if bus in group] * max(count or 1, 1)
+    return entries
+
+
 def clearing_times_from_relays(
     grid: VoltGrid,
     fault_currents_a: dict[str, float],
     breaker_time_s: float = 0.05,
+    *,
+    default_time_s: float = 0.2,
+    entered: Collection[str] = (),
+    messages: list[str] | None = None,
+    standard: str | None = None,
+    case: str = "max",
 ) -> dict[str, dict]:
     """Per-bus clearing times derived from TCC curves (A3 remainder).
 
-    For each bus with a fault current, the protecting relay is the fastest
-    in-service relay assigned to that bus whose curve trips at the fault
-    current. Clearing time = relay operating time + breaker time.
-    Buses without a tripping relay are omitted (caller falls back to a
-    default clearing time).
+    Clearing time = relay operating time + breaker time. Buses joined by closed
+    bus switches share one fault. A relay sees the whole fault current only when
+    there is a single infeed, so only then, and when every relay on the bus where
+    it enters trips, the time counts as derived (``source`` "tcc"): the slowest of
+    these relays clears. In every other case the slowest relay that trips on an
+    infeed bus gives a lower limit; the time is the larger of it and
+    ``default_time_s`` (``source`` "assumed").
+
+    Buses without such a relay are omitted: the caller uses its default time.
+    ``messages`` gets a line for every group of buses whose time is assumed or the
+    default. Buses in ``entered`` have a time from the user and are not mentioned.
+    ``standard`` and ``case`` are those of the study that gave the fault currents.
     """
     by_bus: dict[str, list[Relay]] = {}
     for relay in grid.relays:
         by_bus.setdefault(relay.bus, []).append(relay)
+
+    fusion = fuse_buses(grid)
+    sources = fault_infeed_buses(grid, standard, case)
+    infeeds: dict[str, list[str]] = {}
+    unsure: dict[tuple[str, str], list[str]] = {}
     out: dict[str, dict] = {}
     for bus_id, fault_a in fault_currents_a.items():
-        best: tuple[float, Relay] | None = None
-        for relay in by_bus.get(bus_id, []):
-            t = relay_operating_time(relay, float(fault_a))
-            if t is not None and (best is None or t < best[0]):
-                best = (t, relay)
-        if best is not None:
-            relay_time, relay = best
-            out[bus_id] = {
-                "time_s": relay_time + breaker_time_s,
-                "relay_time_s": relay_time,
-                "breaker_time_s": breaker_time_s,
-                "relay_id": relay.id,
-            }
+        rep = fusion.bus_map.get(bus_id, bus_id)
+        if rep not in infeeds:
+            infeeds[rep] = _infeeds(grid, fusion.groups.get(rep, (bus_id,)), sources)
+        relays = [r for bus in dict.fromkeys(infeeds[rep]) for r in by_bus.get(bus, [])]
+        timed = [(relay_operating_time(r, float(fault_a)), r) for r in relays]
+        tripping = [(t, r) for t, r in timed if t is not None and math.isfinite(t)]
+        if not tripping:
+            unsure.setdefault(
+                (rep, f"no relay on an incoming supply trips, so the default clearing time of "
+                      f"{default_time_s:g} s is used"), []
+            ).append(bus_id)
+            continue
+        relay_time, relay = max(tripping, key=lambda x: x[0])
+        time_s, source = relay_time + breaker_time_s, "tcc"
+        if len(infeeds[rep]) != 1 or len(tripping) < len(relays):
+            time_s, source = max(float(default_time_s), time_s), "assumed"
+            why = (
+                "a relay on the incoming supply does not trip at this fault current"
+                if len(infeeds[rep]) == 1
+                else "several supplies or motors feed the fault and the current in each relay is not known"
+            )
+            unsure.setdefault(
+                (rep, f"{why}, so a clearing time of {time_s:.3g} s is assumed"), []
+            ).append(bus_id)
+        out[bus_id] = {
+            "time_s": time_s,
+            "relay_time_s": relay_time,
+            "breaker_time_s": breaker_time_s,
+            "relay_id": relay.id,
+            "source": source,
+        }
+    if messages is not None:
+        for (_, reason), buses in unsure.items():
+            shown = [bus for bus in buses if bus not in entered]
+            if shown:
+                messages.append(
+                    f"{name_some(grid, shown)}: {reason}. The real time and the arc energy can be "
+                    "higher. Enter the clearing time."
+                )
     return out
 
 

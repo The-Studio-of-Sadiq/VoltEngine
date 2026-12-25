@@ -1,9 +1,29 @@
+import type { Grid } from "./flow";
+
 export type BomItem = { element_id: string; catalog_ref?: string | null; description?: string | null; unit: string; quantity: number; material_total: number; installation_total: number; line_total: number };
 export type BomPayload = { currency: string; items: BomItem[]; totals: { material: number; installation: number; grand_total: number } };
-type Listed = { id: string; kind: string; label: string; name: string };
+export type Listed = { id: string; kind: string; label: string; name: string };
 export type ScheduleRow = { key: string; label: string; quantity: string; description: string; cost: { material: number; installation: number; total: number } | null };
 
 const UNITS: Record<string, string> = { meter: "m", each: "" };
+
+export function scheduleEquipment(grid: Grid, equipment: Listed[]): Listed[] {
+  const buses = new Map((grid.buses ?? []).map((bus) => [bus.id, bus]));
+  const switches = new Map((grid.switches ?? []).map((item) => [item.id, item]));
+  return equipment.flatMap((element) => {
+    if (element.kind === "bus") {
+      const bus = buses.get(element.id);
+      return bus?.kind === "node" ? [] : [{ ...element, label: "Busbar" }];
+    }
+    if (element.kind !== "switch") return [element];
+    const kind = switches.get(element.id)?.kind ?? "CB";
+    return [{
+      ...element,
+      kind: kind === "CB" ? "breaker" : kind === "DS" ? "disconnector" : "other-switch",
+      label: kind === "CB" ? "Circuit breaker" : kind === "DS" ? "Disconnector" : "Other switch",
+    }];
+  });
+}
 
 /** One row per catalogue item, then one per kind of equipment that has no rate. Nothing on the drawing is left out. */
 export function bomSchedule(equipment: Listed[], items: BomItem[], busVoltages: string): ScheduleRow[] {

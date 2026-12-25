@@ -30,6 +30,38 @@ export function loadPower(item: Load): number {
   return total * (item.scaling ?? 1);
 }
 
+export type ShortCircuitFault = { ikss_ka?: number | null; ip_ka?: number | null; ith_ka?: number | null; skss_mw?: number | null };
+
+/** Return the worse fault level for a switch: bus switches check both ends, matching the engine. */
+export function switchFault<T extends ShortCircuitFault>(
+  sw: { kind?: string | null; bus: string; element_type?: string | null; element?: string | null; rated_breaking_ka?: number | null; rated_making_ka?: number | null },
+  faults: Record<string, T> | undefined,
+): T | undefined {
+  if (!faults) return undefined;
+  const a = faults[sw.bus];
+  if (sw.element_type !== "bus" || !sw.element) return a;
+  const b = faults[sw.element];
+  if (!a) return b;
+  if (!b) return a;
+  const dutyA = breakerDuty(sw, a);
+  const dutyB = breakerDuty(sw, b);
+  if (dutyA && dutyB) {
+    if (dutyB.used > dutyA.used) return b;
+    if (dutyA.used > dutyB.used) return a;
+  } else if (dutyB && !dutyA) {
+    return b;
+  } else if (dutyA && !dutyB) {
+    return a;
+  }
+  const aIk = a.ikss_ka != null && Number.isFinite(a.ikss_ka) ? a.ikss_ka : -Infinity;
+  const bIk = b.ikss_ka != null && Number.isFinite(b.ikss_ka) ? b.ikss_ka : -Infinity;
+  if (bIk > aIk) return b;
+  if (aIk > bIk) return a;
+  const aIp = a.ip_ka != null && Number.isFinite(a.ip_ka) ? a.ip_ka : -Infinity;
+  const bIp = b.ip_ka != null && Number.isFinite(b.ip_ka) ? b.ip_ka : -Infinity;
+  return bIp > aIp ? b : a;
+}
+
 /** How hard a fault works a breaker. The worse of breaking and making decides.
  *  `makingUnchecked`: the breaker has a making rating, but this fault type gave no peak current to test it with. */
 export function breakerDuty(sw: { kind?: string | null; rated_breaking_ka?: number | null; rated_making_ka?: number | null }, fault: { ikss_ka?: number | null; ip_ka?: number | null } | undefined) {
@@ -120,7 +152,7 @@ export function annotate(grid: Grid, overlays: Overlays, mode: Mode, faultBus: s
   }
   for (const item of grid.switches ?? []) {
     const rating = item.rated_breaking_ka;
-    const duty = breakerDuty(item, sc?.short_circuit?.[item.bus]);
+    const duty = breakerDuty(item, switchFault(item, sc?.short_circuit));
     const sub = [item.closed === false ? "Open" : "", rating ? `Icu ${+rating.toFixed(1)} kA` : item.rated_current_a ? `${item.rated_current_a} A` : ""].filter(Boolean).join(", ");
     if (duty) put(item.id, sub, [{ value: fixed(duty.used, 0), unit: duty.limitedByMaking ? "% of Icm" : duty.makingUnchecked ? "% of Icu, not Icm" : "% of Icu", tone: duty.tone }], `${fixed(duty.used, 0)} %`);
     else put(item.id, sub, [], item.closed === false ? "Open" : rating ? `${+rating.toFixed(1)} kA` : "");

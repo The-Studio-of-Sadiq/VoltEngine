@@ -104,6 +104,14 @@ from typing import Literal
 import numpy as np
 
 from voltengine.solvers.ansi_mf_curves import MF_CPT_CYCLES, MF_CURVES, MF_XR
+from voltengine.solvers.bus_fusion import (
+    connected_windings,
+    expand_bus_results,
+    fuse_buses,
+    open_branches,
+    open_ends,
+    reachable_buses,
+)
 
 from voltengine.cgm.models import Load, Motor, VoltGrid
 
@@ -367,14 +375,6 @@ def _parse_motor_load(load: Load) -> tuple[AnsiMotorContribution | None, list[st
     return contrib, assumptions
 
 
-def _open_branches(grid: VoltGrid) -> set[tuple[str, str]]:
-    return {
-        (sw.element_type, sw.element)
-        for sw in grid.switches
-        if not sw.closed and sw.element_type != "bus"
-    }
-
-
 def _zero_seq_cc(vector_group: str) -> int:
     """PSS/E zero-seq transformer code: 1=YNyn, 2=YNd, 3=Dyn, 4=isolated."""
     m = re.match(r"^\s*(YN|Y|D|Z|ZN)(yn|y|d|z|zn)", vector_group or "", re.IGNORECASE)
@@ -507,6 +507,7 @@ def _min_trafo_distances(
     source_bus: str,
 ) -> dict[str, int]:
     """0-1 BFS distance counting minimum transformer crossings from ``source_bus``."""
+    ends = open_ends(grid)
     adj: dict[str, list[tuple[str, int]]] = {bid: [] for bid in bus_ids}
     for line in grid.lines:
         if line.in_service and ("line", line.id) not in opened:
@@ -519,11 +520,13 @@ def _min_trafo_distances(
                 adj[trafo.hv_bus].append((trafo.lv_bus, 1))
                 adj[trafo.lv_bus].append((trafo.hv_bus, 1))
     for t3 in grid.transformers3w:
-        if t3.in_service and ("transformer3w", t3.id) not in opened:
-            for a, b in ((t3.hv_bus, t3.mv_bus), (t3.hv_bus, t3.lv_bus), (t3.mv_bus, t3.lv_bus)):
-                if a in adj and b in adj:
-                    adj[a].append((b, 1))
-                    adj[b].append((a, 1))
+        if not t3.in_service:
+            continue
+        active = [b for b in connected_windings(t3, ends) if b in adj]
+        for idx_a, a in enumerate(active):
+            for b in active[idx_a + 1:]:
+                adj[a].append((b, 1))
+                adj[b].append((a, 1))
 
     dist: dict[str, int] = {source_bus: 0}
     dq: deque[str] = deque([source_bus])
@@ -565,7 +568,8 @@ def _build_duty_networks(
     n = len(keep_bus_ids)
     idx = {bid: i for i, bid in enumerate(keep_bus_ids)}
     vn = {b.id: float(b.vn_kv) for b in grid.buses if b.in_service}
-    opened = _open_branches(grid)
+    opened = open_branches(grid)
+    ends = open_ends(grid)
 
     gr = np.zeros((n, n), dtype=float)
     bx = np.zeros((n, n), dtype=float)
@@ -614,10 +618,12 @@ def _build_duty_networks(
     # Pair impedances are converted from each pair's smaller-winding MVA base
     # to the common system base before Z_h=(Z_hm+Z_hl-Z_ml)/2, etc.
     for trafo in grid.transformers3w:
-        if not trafo.in_service or ("transformer3w", trafo.id) in opened:
+        if not trafo.in_service:
             continue
         buses = (trafo.hv_bus, trafo.mv_bus, trafo.lv_bus)
-        if any(bus not in idx for bus in buses):
+        connected = connected_windings(trafo, ends)
+        closed_idx = [k for k in range(3) if buses[k] in connected and buses[k] in idx]
+        if len(closed_idx) < 2:
             continue
         ratings = (trafo.sn_hv_mva, trafo.sn_mv_mva, trafo.sn_lv_mva)
         pairs = (
@@ -632,6 +638,20 @@ def _build_duty_networks(
             r = float(r_pct) / 100.0 * scale
             x = math.sqrt(max(float(z_pct) ** 2 - float(r_pct) ** 2, 0.0)) / 100.0 * scale
             z_pairs[(a, b)] = complex(r, x)
+        if len(closed_idx) == 2:
+            p, q = closed_idx[0], closed_idx[1]
+            zp = z_pairs[(p, q)]
+            r_pq, x_pq = zp.real, zp.imag
+            if r_pq <= 0.0 and x_pq > 0.0 and branch_xr_default > 0.0:
+                r_pq = x_pq / branch_xr_default
+            if x_pq <= 0.0 and r_pq > 0.0:
+                x_pq = 1e-9
+            ia, ib = idx[buses[p]], idx[buses[q]]
+            _stamp_branch_real(gr, ia, ib, r_pq)
+            _stamp_branch_real(bx, ia, ib, x_pq)
+            if yc is not None:
+                _stamp_branch_cpx(yc, ia, ib, complex(r_pq, x_pq))
+            continue
         z_h = (z_pairs[(0, 1)] + z_pairs[(0, 2)] - z_pairs[(1, 2)]) / 2.0
         z_m = (z_pairs[(0, 1)] + z_pairs[(1, 2)] - z_pairs[(0, 2)]) / 2.0
         z_l = (z_pairs[(0, 2)] + z_pairs[(1, 2)] - z_pairs[(0, 1)]) / 2.0
@@ -763,7 +783,7 @@ def _build_zero_seq_networks(
     n = len(keep_bus_ids)
     idx = {bid: i for i, bid in enumerate(keep_bus_ids)}
     vn = {b.id: float(b.vn_kv) for b in grid.buses if b.in_service}
-    opened = _open_branches(grid)
+    opened = open_branches(grid)
 
     gr0 = np.zeros((n, n), dtype=float)
     bx0 = np.zeros((n, n), dtype=float)
@@ -912,33 +932,7 @@ def _source_buses_and_reachable(grid: VoltGrid, case: str, include_motors: bool,
     if not source_buses:
         return bus_ids, set(), errors
 
-    opened = _open_branches(grid)
-    adj: dict[str, set[str]] = {bid: set() for bid in bus_ids}
-    for line in grid.lines:
-        if line.in_service and ("line", line.id) not in opened:
-            if line.from_bus in adj and line.to_bus in adj:
-                adj[line.from_bus].add(line.to_bus)
-                adj[line.to_bus].add(line.from_bus)
-    for trafo in grid.transformers:
-        if trafo.in_service and ("transformer", trafo.id) not in opened:
-            if trafo.hv_bus in adj and trafo.lv_bus in adj:
-                adj[trafo.hv_bus].add(trafo.lv_bus)
-                adj[trafo.lv_bus].add(trafo.hv_bus)
-    for trafo in grid.transformers3w:
-        if trafo.in_service and ("transformer3w", trafo.id) not in opened:
-            for a, b in ((trafo.hv_bus, trafo.mv_bus), (trafo.hv_bus, trafo.lv_bus), (trafo.mv_bus, trafo.lv_bus)):
-                if a in adj and b in adj:
-                    adj[a].add(b)
-                    adj[b].add(a)
-
-    seen = set(source_buses)
-    frontier = list(source_buses)
-    while frontier:
-        u = frontier.pop()
-        for v in adj.get(u, ()):
-            if v not in seen:
-                seen.add(v)
-                frontier.append(v)
+    seen = reachable_buses(grid, source_buses)
     return bus_ids, seen, errors
 
 
@@ -1008,7 +1002,14 @@ def run_c37010_short_circuit(
     machine_xr_default: float = 80.0,
 ) -> AnsiShortCircuitResult:
     """Solve IEEE Std C37.010 (and C37.13 LV) short-circuit duties on ``grid``."""
-    freq = float(grid.frequency_hz)
+    fusion = fuse_buses(grid)
+    work_grid = fusion.reduced_grid
+    orig_motor_bus = {
+        **{ld.id: ld.bus for ld in grid.loads},
+        **{m.id: m.bus for m in grid.motors},
+    }
+
+    freq = float(work_grid.frequency_hz)
     if contact_parting_s is not None:
         cpt_s = float(contact_parting_s)
         cpt_cyc = cpt_s * freq
@@ -1039,27 +1040,31 @@ def run_c37010_short_circuit(
 
     motors: list[AnsiMotorContribution] = []
     if include_motors:
-        for load in grid.loads:
+        for load in work_grid.loads:
             if not load.in_service or load.kind != "motor":
                 continue
             contrib, m_assumptions = _parse_motor_load(load)
             if contrib is not None:
                 motors.append(contrib)
-                result.motors.append(contrib)
+                result.motors.append(
+                    replace(contrib, bus=orig_motor_bus.get(contrib.load_id, contrib.bus))
+                )
                 result.assumptions.extend(m_assumptions)
-        for motor_el in grid.motors:
+        for motor_el in work_grid.motors:
             if not motor_el.in_service or motor_el.kind != "induction":
                 continue
             contrib, m_assumptions = _parse_motor_element(motor_el)
             if contrib is not None:
                 motors.append(contrib)
-                result.motors.append(contrib)
+                result.motors.append(
+                    replace(contrib, bus=orig_motor_bus.get(contrib.load_id, contrib.bus))
+                )
                 result.assumptions.extend(m_assumptions)
-        for smotor in grid.motors:
+        for smotor in work_grid.motors:
             if smotor.in_service and smotor.kind == "synchronous" and smotor.xdss_pu is None:
                 result.messages.append(f"Synchronous motor {smotor.id} has no xdss_pu: left out of the ANSI networks.")
 
-    bus_ids, reachable, errors = _source_buses_and_reachable(grid, case, include_motors, motors)
+    bus_ids, reachable, errors = _source_buses_and_reachable(work_grid, case, include_motors, motors)
     if errors:
         result.messages.extend(errors)
     if not reachable:
@@ -1071,7 +1076,15 @@ def run_c37010_short_circuit(
         return result
 
     keep = [bid for bid in bus_ids if bid in reachable]
-    isolated = sorted(set(bus_ids) - reachable)
+    isolated_reps = set(bus_ids) - reachable
+    if fusion.merged_switch_count > 0:
+        isolated = sorted(
+            b.id
+            for b in grid.buses
+            if b.in_service and fusion.bus_map[b.id] in isolated_reps
+        )
+    else:
+        isolated = sorted(isolated_reps)
     if isolated:
         result.messages.append(f"Buses without a source path (no ANSI fault duty): {isolated}")
     if not keep:
@@ -1079,23 +1092,23 @@ def run_c37010_short_circuit(
 
     need_cpx = impedance_method == "e_over_z_complex"
     net_first = _build_duty_networks(
-        grid, case, keep, motors, "first_cycle", branch_xr_default, machine_xr_default, need_cpx
+        work_grid, case, keep, motors, "first_cycle", branch_xr_default, machine_xr_default, need_cpx
     )
     net_int = _build_duty_networks(
-        grid, case, keep, motors, "interrupting", branch_xr_default, machine_xr_default, need_cpx
+        work_grid, case, keep, motors, "interrupting", branch_xr_default, machine_xr_default, need_cpx
     )
 
     net_delayed = None
     if fault in ("3ph", "2ph"):
         net_delayed = _build_duty_networks(
-            grid, case, keep, motors, "time_delayed", branch_xr_default, machine_xr_default, need_cpx
+            work_grid, case, keep, motors, "time_delayed", branch_xr_default, machine_xr_default, need_cpx
         )
-        no_xdp = [g.id for g in grid.generators if g.in_service and g.xdss_pu is not None and g.xdp_pu is None]
+        no_xdp = [g.id for g in work_grid.generators if g.in_service and g.xdss_pu is not None and g.xdp_pu is None]
         if no_xdp:
             result.messages.append(
                 f"30-cycle network: generators without xdp_pu use x''d (understates the decay): {no_xdp}"
             )
-    if grid.transformers3w and fault == "1ph":
+    if work_grid.transformers3w and fault == "1ph":
         result.messages.append(
             "Three-winding transformers carry no zero-sequence path in the ANSI SLG calculation yet."
         )
@@ -1104,13 +1117,13 @@ def run_c37010_short_circuit(
     z0_reachable: set[str] = set()
     if fault == "1ph":
         z0_map, z0_reachable = _build_zero_seq_networks(
-            grid, case, keep, branch_xr_default, machine_xr_default
+            work_grid, case, keep, branch_xr_default, machine_xr_default
         )
 
-    opened = _open_branches(grid)
+    opened = open_branches(work_grid)
     machine_buses = {src_bus for src_bus, kind, _ in net_int.sources if kind == "machine"}
     trafo_dists = {
-        mb: _min_trafo_distances(keep, grid, opened, mb) for mb in machine_buses
+        mb: _min_trafo_distances(keep, work_grid, opened, mb) for mb in machine_buses
     }
 
     e_pu = float(prefault_voltage_pu)
@@ -1299,6 +1312,22 @@ def run_c37010_short_circuit(
                     delayed_sym_ka=i_d,
                     delayed_xr=(x_d / r_d) if r_d > 1e-12 else float("inf"),
                 )
+
+    if fusion.merged_switch_count > 0:
+        in_service_orig = {b.id for b in grid.buses if b.in_service}
+        result.buses = expand_bus_results(
+            result.buses, fusion.bus_map, only_buses=in_service_orig
+        )
+        if fusion.collapsed_branch_ids:
+            result.messages.append(
+                "Left out because both ends are on one bus: "
+                + ", ".join(fusion.collapsed_branch_ids) + "."
+            )
+        if fusion.tied_transformers3w:
+            result.messages.append(
+                "Two windings on one bus, solved as an equivalent two-winding transformer: "
+                + ", ".join(fusion.tied_transformers3w) + "."
+            )
 
     result.converged = bool(result.buses)
     result.messages.append(

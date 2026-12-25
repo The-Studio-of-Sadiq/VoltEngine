@@ -98,6 +98,7 @@ import math
 import numpy as np
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.solvers.bus_fusion import live_network, supply_buses
 
 _DEFAULT_H = 5.0
 _DEFAULT_D = 1.0
@@ -152,6 +153,14 @@ def _downsample_indices(n: int, limit: int = _MAX_POINTS) -> np.ndarray:
     return idx
 
 
+def _slack_bus(grid: VoltGrid) -> list[str]:
+    """The bus that ``run_andes`` makes the slack: the first external grid, else the first slack
+    generator, else the first machine."""
+    live = {b.id for b in grid.buses if b.in_service}
+    machines = [g.bus for g in grid.generators if g.in_service and g.bus in live]
+    return (supply_buses(grid) or machines)[:1]
+
+
 def run_andes(
     grid: VoltGrid,
     events: list[dict] | None = None,
@@ -186,6 +195,11 @@ def run_andes(
         raise ValueError("tf, dt and base_mva must be positive")
     events = list(events or [])
     machine_params = machine_params or {}
+    # ANDES reports 1.0 pu at a bus nothing reaches, so only the part around the
+    # slack bus chosen below goes into the system.
+    part = live_network(grid, _slack_bus)
+    grid = part.grid
+    messages: list[str] = list(part.messages)
     freq = float(grid.frequency_hz)
 
     buses = [b for b in grid.buses if b.in_service]
@@ -196,7 +210,7 @@ def run_andes(
 
     gens = [g for g in grid.generators if g.in_service and g.bus in bus_idx]
     if not gens:
-        return _empty_result(["No in-service synchronous generators."])
+        return _empty_result([*messages, "No in-service synchronous generators."])
 
     opened = {
         (sw.element_type, sw.element)
@@ -220,7 +234,12 @@ def run_andes(
             slack_p0_pu = float(on_slack.p_mw) / base_mva
             slack_q0_pu = _gen_q_mvar(on_slack.p_mw, on_slack.cos_phi) / base_mva
     else:
-        first = gens[0]
+        first = next((g for g in gens if g.slack), gens[0])
+        if not first.slack:
+            messages.append(
+                f"No external grid or slack generator is in service: {first.name or first.id} "
+                "is assumed to hold the voltage."
+            )
         slack_bus_id = first.bus
         slack_v0 = float(first.vm_pu)
         slack_a0 = 0.0
@@ -496,9 +515,15 @@ def run_andes(
             raise ValueError(f"event must be a dict, got {type(ev).__name__}")
         etype = str(ev.get("type", "")).lower()
         if etype == "fault":
-            bus_id = ev.get("bus")
+            bus_id = part.fusion.bus_map.get(ev.get("bus"))
+            if ev.get("bus") in part.elsewhere:
+                raise ValueError(
+                    f"The faulted bus is fed by another supply, which is not simulated: {ev.get('bus')!r}"
+                )
             if bus_id not in bus_idx:
-                raise ValueError(f"fault event references unknown bus {bus_id!r}")
+                raise ValueError(
+                    f"fault event references a bus that is unknown or has no supply: {ev.get('bus')!r}"
+                )
             t_on = ev.get("t_on", ev.get("time_s", ev.get("t")))
             if t_on is None:
                 raise ValueError("fault event requires t_on")
@@ -549,11 +574,11 @@ def run_andes(
             )
 
     if not ss.setup():
-        return _empty_result(["ANDES system setup failed."])
+        return _empty_result([*messages, "ANDES system setup failed."])
 
     pflow_ok = bool(ss.PFlow.run())
     if not pflow_ok:
-        return _empty_result(["ANDES power flow did not converge."])
+        return _empty_result([*messages, "ANDES power flow did not converge."])
 
     ss.TDS.config.tf = float(tf)
     ss.TDS.config.tstep = float(dt)
@@ -562,7 +587,6 @@ def run_andes(
     ss.TDS.config.criteria = 0
     ss.TDS.config.no_tqdm = 1
 
-    messages: list[str] = []
     tds_ok = False
     try:
         tds_ok = bool(ss.TDS.run())
@@ -577,6 +601,14 @@ def run_andes(
         messages.append(msg)
 
     t_arr, gen_angle, gen_speed, bus_vm = _extract_series(ss, gencls_idx_by_gen, bus_idx)
+    finite = all(
+        bool(np.isfinite(np.asarray(series, dtype=float)).all())
+        for group in (gen_angle, gen_speed, bus_vm)
+        for series in group.values()
+    )
+    if not finite:
+        messages.append("ANDES gave results that are not finite numbers.")
+        tds_ok = False
     separation = _separation_deg(gen_angle)
     loss: list[str] = []
     if len(gen_angle) == 1:
@@ -607,10 +639,12 @@ def run_andes(
             gid: [float(x) for x in np.asarray(series)[keep]]
             for gid, series in gen_speed.items()
         },
-        "bus_vm_pu": {
-            bid: [float(x) for x in np.asarray(series)[keep]]
-            for bid, series in bus_vm.items()
-        },
+        "bus_vm_pu": part.spread(
+            {
+                bid: [float(x) for x in np.asarray(series)[keep]]
+                for bid, series in bus_vm.items()
+            }
+        ),
         "max_angle_separation_deg": float(separation),
         "machine_models": dict(machine_model_by_gen),
         "detailed_machines": sorted(g for g, m in machine_model_by_gen.items() if m == "GENROU"),

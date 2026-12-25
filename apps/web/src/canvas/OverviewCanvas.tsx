@@ -11,6 +11,7 @@ import {
 } from "@xyflow/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { annotate } from "../model/annotate";
+import { isConnectionPoint } from "../model/busbarTemplates";
 import { elementColours } from "../model/colour";
 import { gridToFlow, type ElementKind } from "../model/flow";
 import {
@@ -26,7 +27,7 @@ import {
 } from "../model/substations";
 import { hasEditor } from "../shell/editor/kinds";
 import { Icon } from "../shell/icons";
-import { AddSubstationsDialog } from "../shell/SubstationDialogs";
+import { AddSubstationsDialog, busSelectionSummary } from "../shell/SubstationDialogs";
 import { useEditor, type ColorMode, type LabelMode } from "../store";
 import {
   EquipmentNode,
@@ -235,12 +236,22 @@ export function OverviewCanvas({
   const colours = useMemo(() => elementColours(colorMode, grid, results), [colorMode, grid, results]);
 
   const subtitleByBlock = useMemo(() => {
+    const busById = new Map((grid.buses ?? []).map((b) => [b.id, b]));
     const map = new Map<string, string>();
     for (const block of blocks.values()) {
       const voltages = voltagesOf(grid, block);
       if (block.ungrouped) {
-        const n = block.buses?.length ?? 0;
-        const countText = `${n} ${n === 1 ? "busbar" : "busbars"}`;
+        let barCount = 0;
+        let nodeCount = 0;
+        for (const id of block.buses ?? []) {
+          const b = busById.get(id);
+          if (!b) continue;
+          if (isConnectionPoint(b)) nodeCount += 1;
+          else barCount += 1;
+        }
+        const countText = barCount > 0
+          ? `${barCount} ${barCount === 1 ? "busbar" : "busbars"}`
+          : `${nodeCount} ${nodeCount === 1 ? "connection point" : "connection points"}`;
         map.set(block.id, voltages ? `${voltages}, ${countText}` : countText);
       } else {
         map.set(block.id, voltages);
@@ -292,15 +303,15 @@ export function OverviewCanvas({
     [empty, geometry.wires, mode, notes.faultPath, notes.solved],
   );
 
-  const { substationCount, ungroupedBusCount } = useMemo(() => {
+  const { substationCount, ungrouped } = useMemo(() => {
     let subs = 0;
-    let ungrBuses = 0;
+    const loose: string[] = [];
     for (const b of blocks.values()) {
-      if (b.ungrouped) ungrBuses += b.buses?.length ?? 0;
+      if (b.ungrouped) loose.push(...(b.buses ?? []));
       else subs += 1;
     }
-    return { substationCount: subs, ungroupedBusCount: ungrBuses };
-  }, [blocks]);
+    return { substationCount: subs, ungrouped: loose.length ? busSelectionSummary(grid, loose) : "" };
+  }, [blocks, grid]);
 
   const insideSelected = useMemo(() => {
     if (empty || !selectedId || blockIds.has(selectedId)) return null;
@@ -537,9 +548,9 @@ export function OverviewCanvas({
           <div className="canvas-foot">
             <div className="canvas-legend">
               <span className="chip">Substations: {substationCount}</span>
-              {ungroupedBusCount > 0 && (
+              {ungrouped && (
                 <span className="chip blue">
-                  Not grouped: {ungroupedBusCount} {ungroupedBusCount === 1 ? "busbar" : "busbars"}
+                  Not grouped: {ungrouped}
                 </span>
               )}
               <span className="chip">Normal</span>

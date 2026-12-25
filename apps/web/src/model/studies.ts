@@ -875,10 +875,26 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
     }
     case "breaker_duty": {
       const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
-      const over = rows.filter((r) => r.ok === false || r.within_rating === false);
+      const having = (status: string) => rows.filter((r) => r.status === status);
+      const over = having("critical");
+      const near = having("warning");
+      const within = having("ok");
+      const verdicts = [
+        over.length ? `${over.length} over the rating` : "",
+        near.length ? `${near.length} inside the safety margin` : "",
+        having("making-not-checked").length ? `${having("making-not-checked").length} with making duty not checked` : "",
+        having("no-rating").length ? `${having("no-rating").length} without a breaking rating` : "",
+        having("no-duty").length ? `${having("no-duty").length} without a fault current` : "",
+      ].filter(Boolean);
+      const other = rows.length - within.length;
       return [
-        `${rows.length} switch(es) checked (solver: ${String(body.solver ?? "—")}).`,
-        over.length ? `${over.length} switch(es) exceed rating incl. margin — see table.` : "All switches within rating incl. margin.",
+        `${rows.length} breaker(s) and fuse(s) listed (solver: ${String(body.solver ?? "—")}).`,
+        !rows.length
+          ? "No breakers or fuses to check."
+          : !other
+            ? "All within their ratings, safety margin included."
+            : `${verdicts.join(", ") || `${other} not judged`}. ${within.length} within rating.`,
+        ...[...over, ...near].slice(0, 6).map((r) => `${String(r.switch_id ?? "?")}: ${String(r.message ?? r.status)}`),
       ];
     }
     case "cable_sizing": {

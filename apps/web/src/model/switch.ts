@@ -136,7 +136,11 @@ export function fromSwitchCatalogue(
 export function canApplySwitchCatalogue(
   record: Record<string, unknown>,
   rating: number | null,
+  currentKind?: string | null,
 ): string | null {
+  if (currentKind === "DS") {
+    return "Disconnectors cannot use a breaker type from the catalogue.";
+  }
   const range = catalogueRatingRange(record);
   const fixed = positiveNumber(record.rated_current_a);
   if (range) {

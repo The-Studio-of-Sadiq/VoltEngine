@@ -404,12 +404,13 @@ def to_pandapower(grid: VoltGrid, mode: Literal["load_flow", "short_circuit"] = 
 
     element_type = {"line": "l", "transformer": "t", "transformer3w": "t3", "bus": "b"}
     for switch in grid.switches:
+        closed = switch.closed and switch.in_service if switch.element_type == "bus" else switch.closed
         index = pp.create_switch(
             net,
             bus=ids.pp_ref(switch.bus),
             element=ids.pp_ref(switch.element),
             et=element_type[switch.element_type],
-            closed=switch.closed,
+            closed=closed,
             type=switch.kind,
             name=switch.name,
         )

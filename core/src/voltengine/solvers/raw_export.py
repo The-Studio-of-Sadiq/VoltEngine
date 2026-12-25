@@ -56,6 +56,15 @@ import re
 from pathlib import Path
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.solvers.bus_fusion import (
+    connected_windings,
+    fuse_buses,
+    name_some,
+    open_ends,
+    reachable_buses,
+    supply_buses,
+    switch_off_dead_parts,
+)
 
 _FREQUENCY_HZ = 50.0
 
@@ -95,7 +104,7 @@ def _solved_voltages(grid: VoltGrid) -> dict[str, tuple[float, float]]:
     for bus_id, bus_result in buses.items():
         vm = getattr(bus_result, "vm_pu", None)
         va = getattr(bus_result, "va_degree", None)
-        if vm is not None:
+        if vm is not None and math.isfinite(vm):
             out[bus_id] = (float(vm), float(va or 0.0))
     return out
 
@@ -119,13 +128,13 @@ def _shift_start_angles(grid: VoltGrid, roots: dict[str, float]) -> dict[str, fl
     for t in grid.transformers:
         if t.in_service:
             link(t.hv_bus, t.lv_bus, -float(t.shift_degree))
+    ends = open_ends(grid)
     for t3 in grid.transformers3w:
         if t3.in_service:
-            link(t3.hv_bus, t3.mv_bus, -float(t3.shift_mv_degree))
-            link(t3.hv_bus, t3.lv_bus, -float(t3.shift_lv_degree))
-    for sw in grid.switches:
-        if sw.element_type == "bus" and sw.closed:
-            link(sw.bus, sw.element, 0.0)
+            lag = {t3.hv_bus: 0.0, t3.mv_bus: t3.shift_mv_degree, t3.lv_bus: t3.shift_lv_degree}
+            first, *rest = connected_windings(t3, ends)
+            for bus in rest:
+                link(first, bus, float(lag[first]) - float(lag[bus]))
     ang = dict(roots)
     stack = list(roots)
     while stack:
@@ -135,6 +144,26 @@ def _shift_start_angles(grid: VoltGrid, roots: dict[str, float]) -> dict[str, fl
                 ang[v] = ((ang[u] + d + 180.0) % 360.0) - 180.0
                 stack.append(v)
     return ang
+
+
+def _switched_state(grid: VoltGrid) -> VoltGrid:
+    """Copy of ``grid`` with everything that open switches or dead buses disconnect out of service.
+
+    A RAW file has no switches on lines and transformers, only a status per record.
+    """
+    return switch_off_dead_parts(grid, [b.id for b in grid.buses if b.in_service])
+
+
+def _three_winding_status(trafo, ends: set[tuple[str, str, str]], off_buses: set[str]) -> int:
+    """PSS/E STAT: 1 all windings in, 4/2/3 only winding 1/2/3 out, 0 the whole unit out."""
+    if not trafo.in_service:
+        return 0
+    windings = (trafo.hv_bus, trafo.mv_bus, trafo.lv_bus)
+    connected = connected_windings(trafo, ends)
+    out = [k for k, b in enumerate(windings) if b not in connected or b in off_buses]
+    if not out:
+        return 1
+    return {0: 4, 1: 2, 2: 3}[out[0]] if len(out) == 1 else 0
 
 
 def _induction_rx(motor, vn_kv: float) -> float:
@@ -241,6 +270,41 @@ _RAW_TAIL_AFTER_INDUCTION = [
 def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     """Export ``grid`` as PSS(R)E RAW v36 text; returns (text, notes)."""
     notes: list[str] = []
+    fusion = fuse_buses(grid)
+    if fusion.merged_switch_count or fusion.open_bus_switches:
+        note = f"{fusion.merged_switch_count} closed bus switch(es) merged into single buses"
+        if fusion.open_bus_switches:
+            note += "; open ones left out: " + ", ".join(fusion.open_bus_switches)
+        notes.append(note + ".")
+    if fusion.collapsed_branch_ids:
+        notes.append(
+            "Left out because both ends are on one bus: "
+            + ", ".join(fusion.collapsed_branch_ids) + "."
+        )
+    if fusion.tied_transformers3w:
+        notes.append(
+            "Three-winding transformers with two windings on one bus, written as equivalent "
+            "two-winding units: " + ", ".join(fusion.tied_transformers3w) + "."
+        )
+    grid = _switched_state(fusion.reduced_grid)
+    ends = open_ends(grid)
+    off_buses = {b.id for b in grid.buses if not b.in_service}
+    if off_buses:
+        notes.append(
+            f"Out of service with everything on them ({len(off_buses)}): {name_some(grid, off_buses)}."
+        )
+    switched_out = {sw.element for sw in grid.switches if sw.element_type != "bus" and not sw.closed}
+    if switched_out:
+        notes.append(
+            "Written as disconnected because a switch is open: " + ", ".join(sorted(switched_out)) + "."
+        )
+    supplies = supply_buses(grid)
+    unsupplied = {b.id for b in grid.buses if b.in_service} - reachable_buses(grid, supplies)
+    if supplies and unsupplied:
+        notes.append(
+            f"No supply reaches these buses ({len(unsupplied)}): {name_some(grid, unsupplied)}. "
+            "PSS/E may ask to disconnect them before it solves."
+        )
     sbase = float(grid.sn_mva or 100.0)
     freq = float(grid.frequency_hz or _FREQUENCY_HZ)
     numbers = _bus_numbers(grid)
@@ -294,7 +358,9 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     lines.append("0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA")
     for bus in grid.buses:
         number = numbers[bus.id]
-        if bus.id in slack_buses:
+        if bus.id in off_buses:
+            ide = 4
+        elif bus.id in slack_buses:
             ide = 3
         elif any(g.in_service for g in gens_by_bus.get(bus.id, [])) or any(
             m.in_service for m in grid.motors if m.bus == bus.id and m.kind == "synchronous"
@@ -451,11 +517,12 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     # ---- switching device ratings + branches -------------------------------
     lines.append("0 / END OF GENERATOR DATA, BEGIN SWITCHING DEVICE RATING SET DATA")
     lines.append("0 / END OF SWITCHING DEVICE RATING SET DATA, BEGIN BRANCH DATA")
-    branch_counters: dict[tuple[int, int], int] = {}
+    # One circuit id per pair of buses, whichever way round a line or transformer is drawn.
+    circuits: dict[tuple[int, int], int] = {}
     for line in grid.lines:
         i, j = numbers[line.from_bus], numbers[line.to_bus]
-        key = (i, j)
-        branch_counters[key] = branch_counters.get(key, 0) + 1
+        key = (min(i, j), max(i, j))
+        circuits[key] = circuits.get(key, 0) + 1
         par = max(int(line.parallel or 1), 1)
         vn_from = bus_by_id[line.from_bus].vn_kv
         zbase = vn_from * vn_from / sbase
@@ -464,7 +531,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         b_pu = 2.0 * math.pi * freq * line.c_nf_per_km * 1e-9 * line.length_km * zbase * par
         rate1 = math.sqrt(3.0) * vn_from * line.max_i_ka * par
         lines.append(
-            f"{i:>6},{j:>6},{_ckt(branch_counters[key])},"
+            f"{i:>6},{j:>6},{_ckt(circuits[key])},"
             f"{r_pu:12.5E},{x_pu:12.5E},{b_pu:12.5E},{_qname(line.name)},"
             f"{rate1:9.2f},   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,   0.00,"
             f" 0.00000, 0.00000, 0.00000, 0.00000,{1 if line.in_service else 0}, 0,   1,{line.length_km:g},"
@@ -476,11 +543,10 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
     # ---- system switching devices + transformers ---------------------------
     lines.append("0 / END OF BRANCH DATA, BEGIN SYSTEM SWITCHING DEVICE DATA")
     lines.append("0 / END OF SYSTEM SWITCHING DEVICE DATA, BEGIN TRANSFORMER DATA")
-    trafo_counters: dict[tuple[int, int], int] = {}
     for trafo in grid.transformers:
         i, j = numbers[trafo.hv_bus], numbers[trafo.lv_bus]
-        key = (i, j)
-        trafo_counters[key] = trafo_counters.get(key, 0) + 1
+        key = (min(i, j), max(i, j))
+        circuits[key] = circuits.get(key, 0) + 1
         par = max(int(trafo.parallel or 1), 1)
         sn = float(trafo.sn_mva) * par
         r_pu = float(trafo.vkr_percent) / 100.0 / par
@@ -507,7 +573,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         shift = float(trafo.shift_degree)
         ang1 = ((shift + 180.0) % 360.0) - 180.0
         lines.append(
-            f"{i:>6},{j:>6},     0,{_ckt(trafo_counters[key])}, 2, 2, 1,"
+            f"{i:>6},{j:>6},     0,{_ckt(circuits[key])}, 2, 2, 1,"
             f" 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
             f"{1 if trafo.in_service else 0},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
         )
@@ -539,10 +605,11 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         hm = _pair_pu(trafo.vkr_hv_percent, trafo.vk_hv_percent, min(sns[0], sns[1]))
         ml = _pair_pu(trafo.vkr_mv_percent, trafo.vk_mv_percent, min(sns[1], sns[2]))
         lh = _pair_pu(trafo.vkr_lv_percent, trafo.vk_lv_percent, min(sns[0], sns[2]))
-        stat = 1 if trafo.in_service else 0
-        trafo3w_counts[(i, j, k)] = trafo3w_counts.get((i, j, k), 0) + 1
+        stat = _three_winding_status(trafo, ends, off_buses)
+        key3 = tuple(sorted((i, j, k)))
+        trafo3w_counts[key3] = trafo3w_counts.get(key3, 0) + 1
         lines.append(
-            f"{i:>6},{j:>6},{k:>6},{_ckt(trafo3w_counts[(i, j, k)])}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
+            f"{i:>6},{j:>6},{k:>6},{_ckt(trafo3w_counts[key3])}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
             f"{stat},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
         )
         lines.append(
@@ -657,6 +724,7 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
     delayed (30-cycle) network. Used only to build delayed-network
     PSS/E reference data.
     """
+    grid = _switched_state(fuse_buses(grid).reduced_grid)
     sbase = float(grid.sn_mva or 100.0)
     freq = float(grid.frequency_hz or _FREQUENCY_HZ)
     numbers = _bus_numbers(grid)
@@ -727,11 +795,11 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
     out.append("0 / END OF LOAD DATA, BEGIN ZERO SEQ. NON-TRANSFORMER BRANCH DATA")
 
     # ---- lines: same circuit ids as the RAW branch block -----------------
-    branch_counts: dict[tuple[int, int], int] = {}
+    circuits: dict[tuple[int, int], int] = {}
     for line in grid.lines:
         i, j = numbers[line.from_bus], numbers[line.to_bus]
-        key = (i, j)
-        branch_counts[key] = branch_counts.get(key, 0) + 1
+        key = (min(i, j), max(i, j))
+        circuits[key] = circuits.get(key, 0) + 1
         par = max(int(line.parallel or 1), 1)
         zbase = bus_vn[line.from_bus] ** 2 / sbase
         r0 = float(line.r0_ohm_per_km if line.r0_ohm_per_km is not None else line.r_ohm_per_km)
@@ -739,7 +807,7 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
         c0 = float(line.c0_nf_per_km if line.c0_nf_per_km is not None else line.c_nf_per_km)
         b0 = 2.0 * math.pi * freq * c0 * 1e-9 * line.length_km * zbase * par
         out.append(
-            f"{i:>6},{j:>6},{_ckt(branch_counts[key])},"
+            f"{i:>6},{j:>6},{_ckt(circuits[key])},"
             f"{r0 * line.length_km / zbase / par:.8g},{x0 * line.length_km / zbase / par:.8g},{b0:.8g},"
             "0,0,0,0,0,0"
         )
@@ -747,11 +815,10 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
     out.append("0 / END OF ZERO SEQ. MUTUAL DATA, BEGIN ZERO SEQ. TRANSFORMER DATA")
 
     # ---- transformers: system-base zero-sequence impedance ----------------
-    trafo_counts: dict[tuple[int, int], int] = {}
     for trafo in grid.transformers:
         i, j = numbers[trafo.hv_bus], numbers[trafo.lv_bus]
-        key = (i, j)
-        trafo_counts[key] = trafo_counts.get(key, 0) + 1
+        key = (min(i, j), max(i, j))
+        circuits[key] = circuits.get(key, 0) + 1
         par = max(int(trafo.parallel or 1), 1)
         vk0 = float(trafo.vk0_percent if trafo.vk0_percent is not None else trafo.vk_percent)
         vkr0 = float(trafo.vkr0_percent if trafo.vkr0_percent is not None else trafo.vkr_percent)
@@ -760,7 +827,7 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
         x0 = math.sqrt(max(vk0 * vk0 - vkr0 * vkr0, 0.0)) / 100.0 * scale
         cc = _zero_seq_cc(trafo.vector_group or "Dyn11")
         out.append(
-            f"{i:>6},{j:>6},     0,{_ckt(trafo_counts[key])},1,1,{cc},"
+            f"{i:>6},{j:>6},     0,{_ckt(circuits[key])},1,1,{cc},"
             f"0,0,{r0:.8g},{x0:.8g},0,0,0,0,0,0"
         )
 
@@ -772,7 +839,7 @@ def grid_to_seq_text(grid: VoltGrid, *, transient_machine_reactance: bool = Fals
     trafo3w_counts: dict[tuple[int, int, int], int] = {}
     for trafo in grid.transformers3w:
         i, j, k = numbers[trafo.hv_bus], numbers[trafo.mv_bus], numbers[trafo.lv_bus]
-        key = (i, j, k)
+        key = tuple(sorted((i, j, k)))
         trafo3w_counts[key] = trafo3w_counts.get(key, 0) + 1
         sns = (float(trafo.sn_hv_mva), float(trafo.sn_mv_mva), float(trafo.sn_lv_mva))
 

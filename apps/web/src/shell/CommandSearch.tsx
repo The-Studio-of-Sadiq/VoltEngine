@@ -32,6 +32,7 @@ function Dialog() {
     { name: "Undo", hint: "Ctrl Z", run: app.undo },
     { name: "Redo", hint: "Ctrl Y", run: app.redo },
     { name: "Add note", hint: "Drawing", run: app.addNote },
+    { name: "Place a busbar arrangement", hint: "Drawing", run: app.openArrangementDialog },
     { name: "Tidy layout", hint: "Drawing", run: () => void app.autoLayout() },
     { name: "Switch light or dark theme", hint: "View", run: () => app.setTheme(app.theme === "light" ? "dark" : "light") },
     { name: "Switch IEC or IEEE symbols", hint: "View", run: () => app.setSymbolStyle(app.symbolStyle === "iec" ? "ieee" : "iec") },

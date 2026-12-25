@@ -1,7 +1,8 @@
 import type { NodeChange } from "@xyflow/react";
+import { arrangementBounds, arrangementGroups, buildArrangement, type ArrangementOptions, type ArrangementResult } from "./busbarTemplates";
 import { applyElkLayout, busWidths } from "./elkLayout";
 import { allModelIds, applyFlowNodeChanges, gridToFlow, truncateCodePoints, type ElementKind, type FlowNode, type Grid } from "./flow";
-import { spotForBus, spotOnBus } from "./place";
+import { arrangementObstacles, freeArrangementOrigin, spotForBus, spotOnBus } from "./place";
 import type { Annotation, Diagram, DiagramItem, NodeLayout } from "./voltgrid";
 
 export type DiagramStart =
@@ -372,6 +373,10 @@ function overlaps(a: Box, b: Box): boolean {
   return !(a.x + a.w + PAD <= b.x || b.x + b.w + PAD <= a.x || a.y + a.h + PAD <= b.y || b.y + b.h + PAD <= a.y);
 }
 
+function intersects(a: Box, b: Box): boolean {
+  return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
 function freeSlot(candidate: Box, occupied: Box[], stepX = 150, stepY = 120): { x: number; y: number } {
   if (occupied.every((box) => !overlaps(candidate, box))) return { x: candidate.x, y: candidate.y };
   for (let row = 0; row < 20; row += 1) {
@@ -463,6 +468,85 @@ export function addToDiagram(
     ...(diagram.annotations ?? []).map((ann) => boxOf("annotation", ann.x ?? 0, ann.y ?? 0)),
   ];
 
+  // Keep arrangement groups together so "Add to diagram" never tears template nodes apart.
+  const arrGroupByBus = new Map<string, { id: string; busIds: string[] }>();
+  for (const g of arrangementGroups(grid)) {
+    for (const bid of g.busIds) arrGroupByBus.set(bid, g);
+  }
+  const groupShift = new Map<string, { dx: number; dy: number }>();
+  const computeGroupShift = (g: { id: string; busIds: string[] }): { dx: number; dy: number } => {
+    const cached = groupShift.get(g.id);
+    if (cached) return cached;
+    const addingBuses = toAdd.filter((bid) => g.busIds.includes(bid));
+    // The part already shown may have been moved, and single members dragged: follow most of them.
+    const shown = new Map<string, { dx: number; dy: number; ids: string[] }>();
+    for (const bid of g.busIds) {
+      const existing = itemById.get(bid);
+      if (!existing) continue;
+      const w = wholePosOf(bid);
+      const [dx, dy] = [existing.x - w.x, existing.y - w.y];
+      const entry = shown.get(`${dx},${dy}`) ?? { dx, dy, ids: [] };
+      entry.ids.push(bid);
+      shown.set(`${dx},${dy}`, entry);
+    }
+    const common = [...shown.values()].sort((p, q) => q.ids.length - p.ids.length)[0];
+    if (common) {
+      const boxes = addingBuses.map((bid) => {
+        const w = wholePosOf(bid);
+        return boxOf("bus", w.x + common.dx, w.y + common.dy, entryById.get(bid)?.layout?.width ?? null);
+      });
+      const others = currentItems.filter((it) => !common.ids.includes(it.id)).map((it) => boxOf(entryById.get(it.id)?.kind ?? "bus", it.x, it.y, it.width));
+      const notes = (diagram.annotations ?? []).map((ann) => boxOf("annotation", ann.x ?? 0, ann.y ?? 0));
+      const shift = { dx: common.dx, dy: common.dy };
+      if (boxes.some((box) => [...others, ...notes].some((other) => intersects(box, other)))) {
+        const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
+        const block = { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+        const slot = freeSlot(block, occupied);
+        const free = occupied.every((other) => !overlaps({ ...block, ...slot }, other));
+        shift.dx += slot.x - x;
+        shift.dy += (free ? slot.y : Math.max(...occupied.map((other) => other.y + other.h)) + 44) - y;
+      }
+      groupShift.set(g.id, shift);
+      return shift;
+    }
+    const existingBusesAtWhole = currentItems.every((it) => {
+      if (entryById.get(it.id)?.kind !== "bus") return true;
+      const w = wholePosOf(it.id);
+      return it.x === w.x && it.y === w.y;
+    });
+    const wholeFits =
+      existingBusesAtWhole &&
+      addingBuses.every((bid) => {
+        const w = wholePosOf(bid);
+        const width = entryById.get(bid)?.layout?.width ?? null;
+        const box = boxOf("bus", w.x, w.y, width);
+        return occupied.every((other) => !overlaps(box, other));
+      });
+    if (wholeFits) {
+      const shift = { dx: 0, dy: 0 };
+      groupShift.set(g.id, shift);
+      return shift;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const bid of addingBuses) {
+      const w = wholePosOf(bid);
+      const width = entryById.get(bid)?.layout?.width ?? BUS_W;
+      if (w.x < minX) minX = w.x;
+      if (w.y < minY) minY = w.y;
+      if (w.x + width > maxX) maxX = w.x + width;
+      if (w.y + BUS_H > maxY) maxY = w.y + BUS_H;
+    }
+    const tempGrid = projectDiagram(grid, { ...diagram, items: currentItems });
+    const spot = spotForBus(tempGrid);
+    const placed = freeSlot({ x: spot.x, y: spot.y, w: Math.max(BUS_W, maxX - minX), h: Math.max(BUS_H, maxY - minY) }, occupied);
+    const shift = { dx: placed.x - minX, dy: placed.y - minY };
+    groupShift.set(g.id, shift);
+    return shift;
+  };
+
   for (const id of toAdd) {
     const entry = entryById.get(id)!;
     const width = entry.kind === "bus" ? (entry.layout?.width ?? null) : undefined;
@@ -473,31 +557,48 @@ export function addToDiagram(
     if (explicit) {
       pos = explicit;
     } else if (entry.kind === "bus") {
-      const existingBusesAtWhole = currentItems.every((it) => {
-        if (entryById.get(it.id)?.kind !== "bus") return true;
-        const w = wholePosOf(it.id);
-        return it.x === w.x && it.y === w.y;
-      });
-      const wholePos = wholePosOf(id);
-      const wholeBox = boxOf(entry.kind, wholePos.x, wholePos.y, width);
-      if (existingBusesAtWhole && occupied.every((box) => !overlaps(wholeBox, box))) {
-        pos = wholePos;
+      const arrGroup = arrGroupByBus.get(id);
+      if (arrGroup) {
+        const shift = computeGroupShift(arrGroup);
+        const w = wholePosOf(id);
+        pos = { x: w.x + shift.dx, y: w.y + shift.dy };
       } else {
-        const tempGrid = projectDiagram(grid, { ...diagram, items: currentItems });
-        const spot = spotForBus(tempGrid);
-        pos = freeSlot(boxOf(entry.kind, spot.x, spot.y, width), occupied);
+        const existingBusesAtWhole = currentItems.every((it) => {
+          if (entryById.get(it.id)?.kind !== "bus") return true;
+          const w = wholePosOf(it.id);
+          return it.x === w.x && it.y === w.y;
+        });
+        const wholePos = wholePosOf(id);
+        const wholeBox = boxOf(entry.kind, wholePos.x, wholePos.y, width);
+        if (existingBusesAtWhole && occupied.every((box) => !overlaps(wholeBox, box))) {
+          pos = wholePos;
+        } else {
+          const tempGrid = projectDiagram(grid, { ...diagram, items: currentItems });
+          const spot = spotForBus(tempGrid);
+          pos = freeSlot(boxOf(entry.kind, spot.x, spot.y, width), occupied);
+        }
       }
     } else {
-      const allBusesAtWhole = entry.busbars.every((b) => {
+      const busShifts = entry.busbars.map((b) => {
         const it = itemById.get(b);
-        if (!it) return false;
+        if (!it) return null;
         const w = wholePosOf(b);
-        return it.x === w.x && it.y === w.y;
+        return { dx: it.x - w.x, dy: it.y - w.y };
       });
+      const firstShift = busShifts[0];
+      const sameShift =
+        firstShift !== null &&
+        busShifts.every((s) => s !== null && s.dx === firstShift.dx && s.dy === firstShift.dy);
       const wholePos = wholePosOf(id);
-      const wholeBox = boxOf(entry.kind, wholePos.x, wholePos.y, width);
-      if (allBusesAtWhole && occupied.every((box) => !overlaps(wholeBox, box))) {
-        pos = wholePos;
+      const shiftedPos = firstShift ? { x: wholePos.x + firstShift.dx, y: wholePos.y + firstShift.dy } : wholePos;
+      const shiftedBox = boxOf(entry.kind, shiftedPos.x, shiftedPos.y, width);
+      // Equipment of an arrangement keeps its place beside its bay; other equipment needs the usual distance.
+      const inArrangement = entry.busbars.some((b) => arrGroupByBus.has(b));
+      const fits = inArrangement
+        ? sameShift && occupied.every((box) => !intersects(shiftedBox, box))
+        : sameShift && firstShift.dx === 0 && firstShift.dy === 0 && occupied.every((box) => !overlaps(shiftedBox, box));
+      if (fits) {
+        pos = shiftedPos;
       } else if (entry.busbars.length === 1) {
         const tempGrid = projectDiagram(grid, { ...diagram, items: currentItems });
         const spot = spotOnBus(tempGrid, entry.busbars[0], undefined, entry.kind === "external_grid");
@@ -528,6 +629,19 @@ export function addToDiagram(
     schema_version: "1.2",
     diagrams: (grid.diagrams ?? []).map((d) => (d.id === diagramId ? { ...d, items: currentItems } : d)),
   };
+}
+
+/** Place a new arrangement near `origin`. On a diagram it gets two places: a free one there, and a free one on the whole network. */
+export function addArrangement(grid: Grid, options: ArrangementOptions, origin: { x: number; y: number }, diagramId: string | null): ArrangementResult {
+  const bounds = arrangementBounds(options);
+  const whole = freeArrangementOrigin(origin, bounds, arrangementObstacles(grid));
+  const built = buildArrangement(grid, options, whole);
+  if (!diagramId) return built;
+  const onDiagram = freeArrangementOrigin(origin, bounds, arrangementObstacles(diagramView(grid, diagramId)));
+  const added = new Set(built.busIds);
+  const positions = new Map((built.grid.buses ?? []).filter((bus) => added.has(bus.id)).map((bus) =>
+    [bus.id, { x: bus.layout!.x! + onDiagram.x - whole.x, y: bus.layout!.y! + onDiagram.y - whole.y }] as const));
+  return { ...built, grid: addToDiagram(built.grid, diagramId, built.busIds, false, positions) };
 }
 
 export function removeFromDiagram(grid: Grid, diagramId: string, id: string): Grid {

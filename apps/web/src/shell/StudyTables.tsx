@@ -1,5 +1,5 @@
 import { useApp } from "../app/controller";
-import { breakerDuty, fixed, power, volts } from "../model/annotate";
+import { breakerDuty, fixed, power, switchFault, volts } from "../model/annotate";
 import { loadingTone, voltageTone } from "../model/results";
 import { Meter, VoltageBand } from "./Gauges";
 import { DataTable, type Column } from "./DataTable";
@@ -73,7 +73,7 @@ export function FaultCurrents() {
 export function BreakerDuties() {
   const { grid, overlays } = useApp();
   const faults = overlays.short_circuit?.data.short_circuit;
-  const entries = (grid.switches ?? []).flatMap((sw) => { const fault = faults?.[sw.bus]; const duty = breakerDuty(sw, fault); return duty && fault ? [{ sw, fault, duty }] : []; });
+  const entries = (grid.switches ?? []).flatMap((sw) => { const fault = switchFault(sw, faults); const duty = breakerDuty(sw, fault); return duty && fault ? [{ sw, fault, duty }] : []; });
   const rows = entries.map(({ sw, fault, duty }) => ({ key: sw.id, name: sw.name || sw.id, ikss: fault.ikss_ka, ip: fault.ip_ka, breaking: sw.rated_breaking_ka, making: sw.rated_making_ka, used: duty.used, note: duty.limitedByMaking ? " (making)" : duty.makingUnchecked ? " (making not checked)" : "", tone: duty.tone }));
   const columns: Column<(typeof rows)[number]>[] = [
     { key: "name", label: "Breaker", render: (r) => r.name, text: (r) => r.name, value: (r) => r.name },

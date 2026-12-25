@@ -189,8 +189,8 @@ export function EditorDialog<T extends { id: string; catalog_ref?: string | null
     [catFiltered, pickedId],
   );
   const applyError = useMemo(
-    () => (pickedRecord && catalogue?.canApply ? catalogue.canApply(pickedRecord, catalogue.previewRating ?? null) : null),
-    [catalogue, pickedRecord],
+    () => (pickedRecord && catalogue?.canApply ? catalogue.canApply(pickedRecord, catalogue.previewRating ?? null, draftItem) : null),
+    [catalogue, draftItem, pickedRecord],
   );
 
   const handlePickRecord = (rec: Record<string, unknown>) => {

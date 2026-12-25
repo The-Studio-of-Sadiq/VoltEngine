@@ -2,6 +2,7 @@ import type { NodeChange } from "@xyflow/react";
 import { create } from "zustand";
 import sample from "../../../examples/factory_substation.volt.json";
 import { applyFlowNodeChanges, type ElementKind, type FlowNode, type Grid } from "./model/flow";
+import type { ArrangementOptions } from "./model/busbarTemplates";
 import { applyDiagramNodeChanges, pruneDiagrams } from "./model/diagrams";
 import { isUngroupedBlockId, moveSubstation, overviewGrid, pruneSubstations } from "./model/substations";
 import type { StudyResults } from "./model/voltgrid";
@@ -265,7 +266,7 @@ function travel(state: EditorState, target: Grid, direction: "undo" | "redo"): P
       activeDiagram: nextActive,
       overview: nextOverview,
       ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
-      ...(viewChanged ? { tool: null, revision: state.revision + 1 } : {}),
+      ...(viewChanged ? { tool: null, pendingArrangement: null, revision: state.revision + 1 } : {}),
     };
   }
   filesOf.set(state.doc, { filePath: state.currentFilePath, fileName: state.currentFileName });
@@ -279,6 +280,7 @@ function travel(state: EditorState, target: Grid, direction: "undo" | "redo"): P
     activeDiagram: null,
     overview: false,
     tool: null,
+    pendingArrangement: null,
     selectedId: nextSelectedId,
     revision: state.revision + 1,
     currentFilePath: file?.filePath ?? null,
@@ -366,6 +368,9 @@ type EditorState = {
   /** Equipment waiting to be placed on the canvas. */
   tool: ElementKind | null;
   setTool: (tool: ElementKind | null) => void;
+  /** Busbar arrangement waiting to be placed on the canvas. */
+  pendingArrangement: ArrangementOptions | null;
+  setPendingArrangement: (arrangement: ArrangementOptions | null) => void;
   overlays: Overlays;
   /** Busbar the fault is drawn at in the short-circuit view. */
   faultBus: string | null;
@@ -489,9 +494,11 @@ export const useEditor = create<EditorState>((set) => ({
       return { workspace: next };
     }),
   mode: "build",
-  setMode: (mode) => set({ mode, tool: null }),
+  setMode: (mode) => set({ mode, tool: null, pendingArrangement: null }),
   tool: null,
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) => set({ tool, pendingArrangement: null }),
+  pendingArrangement: null,
+  setPendingArrangement: (pendingArrangement) => set({ pendingArrangement, ...(pendingArrangement ? { tool: null } : {}) }),
   overlays: {},
   faultBus: null,
   activeDiagram: null,
@@ -500,8 +507,8 @@ export const useEditor = create<EditorState>((set) => ({
     set((state) => {
       const nextSelectedId = cleanViewSelection(state.grid, state.grid, state.selectedId, true, null);
       if (state.overview && state.activeDiagram === null) {
-        return nextSelectedId !== state.selectedId || state.tool !== null
-          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null }
+        return nextSelectedId !== state.selectedId || state.tool !== null || state.pendingArrangement !== null
+          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null, pendingArrangement: null }
           : state;
       }
       return {
@@ -509,6 +516,7 @@ export const useEditor = create<EditorState>((set) => ({
         activeDiagram: null,
         revision: state.revision + 1,
         tool: null,
+        pendingArrangement: null,
         ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
       };
     }),
@@ -517,8 +525,8 @@ export const useEditor = create<EditorState>((set) => ({
       const nextDiagram = id && (state.grid.diagrams ?? []).some((d) => d.id === id) ? id : null;
       const nextSelectedId = cleanViewSelection(state.grid, state.grid, state.selectedId, false, nextDiagram);
       if (nextDiagram === state.activeDiagram && !state.overview) {
-        return nextSelectedId !== state.selectedId || state.tool !== null
-          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null }
+        return nextSelectedId !== state.selectedId || state.tool !== null || state.pendingArrangement !== null
+          ? { ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}), tool: null, pendingArrangement: null }
           : state;
       }
       return {
@@ -526,6 +534,7 @@ export const useEditor = create<EditorState>((set) => ({
         overview: false,
         revision: state.revision + 1,
         tool: null,
+        pendingArrangement: null,
         ...(nextSelectedId !== state.selectedId ? { selectedId: nextSelectedId } : {}),
       };
     }),
@@ -598,6 +607,7 @@ export const useEditor = create<EditorState>((set) => ({
         overview: false,
         revision: state.revision + 1,
         tool: null,
+        pendingArrangement: null,
         grid,
         past: [...state.past.slice(-49), state.grid],
         future: [],
@@ -686,6 +696,7 @@ export const useEditor = create<EditorState>((set) => ({
       ...freshSession(),
       selectedId: null,
       tool: null,
+      pendingArrangement: null,
       revision: state.revision + 1,
     }));
     return id;
@@ -706,6 +717,7 @@ export const useEditor = create<EditorState>((set) => ({
         ...(target.session ?? freshSession()),
         selectedId: null,
         tool: null,
+        pendingArrangement: null,
         revision: state.revision + 1,
       };
     }),
@@ -730,6 +742,7 @@ export const useEditor = create<EditorState>((set) => ({
         ...(neighbour.session ?? freshSession()),
         selectedId: null,
         tool: null,
+        pendingArrangement: null,
         revision: state.revision + 1,
       };
     }),

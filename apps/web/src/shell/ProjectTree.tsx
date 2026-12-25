@@ -4,6 +4,7 @@ import { useEditor } from "../store";
 import { elementName, records } from "../app/helpers";
 import { SymbolIcon } from "../canvas/SymbolIcon";
 import { overlayState } from "../model/annotate";
+import { isConnectionPoint, sortBusIdsBarFirst } from "../model/busbarTemplates";
 import type { ElementKind, Grid } from "../model/flow";
 import type { CaseEntry } from "../model/project";
 import { Icon } from "./icons";
@@ -21,10 +22,19 @@ const GROUPS: Record<GroupId, ElementKind[]> = {
 const PAGE = 150;
 const many = (count: number, one: string, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
 
-const listOf = (grid: Grid, group: GroupId) => GROUPS[group].flatMap((kind) => records(grid, kind).map((element) => ({
-  id: element.id, name: elementName(element), kind,
-  subtype: kind === "switch" ? ((element as { instrument?: string | null }).instrument ?? (element as { kind?: string }).kind ?? undefined) : undefined,
-})));
+const listOf = (grid: Grid, group: GroupId) => GROUPS[group].flatMap((kind) => {
+  const items = kind === "bus"
+    ? (() => {
+        const raw = grid.buses ?? [];
+        const byId = new Map(raw.map((b) => [b.id, b]));
+        return sortBusIdsBarFirst(raw).map((id) => byId.get(id)!);
+      })()
+    : records(grid, kind);
+  return items.map((element) => ({
+    id: element.id, name: elementName(element), kind,
+    subtype: kind === "switch" ? ((element as { instrument?: string | null }).instrument ?? (element as { kind?: string }).kind ?? undefined) : undefined,
+  }));
+});
 
 /** The project as numbered steps. The model steps open to list their equipment. */
 export function ProjectTree() {
@@ -112,6 +122,11 @@ export function ProjectTree() {
   const [lfHint, lfDot] = status("lf", () => many(breaches, "violation"));
   const [scHint, scDot] = status("sc", () => `${overlays.short_circuit?.data.case === "min" ? "Min" : "Max"} fault`);
   const pv = records(grid, "pv").length;
+  const busbarCount = (grid.buses ?? []).filter((b) => !isConnectionPoint(b)).length;
+  const connectionPointCount = (grid.buses ?? []).filter((b) => isConnectionPoint(b)).length;
+  const busesHint = connectionPointCount > 0
+    ? `${many(busbarCount, "busbar")}, ${many(connectionPointCount, "connection point")}`
+    : many(lists.buses.length, "bus", "buses");
   const hertz = grid.frequency_hz ?? activePack?.frequency_hz ?? 50;
 
   return (
@@ -128,7 +143,7 @@ export function ProjectTree() {
       </>)}
       {(count = 2) && section("Model", () => <>
         {group("sources", "Grid & Sources", many(lists.sources.length, "source"))}
-        {group("buses", "Busbars", many(lists.buses.length, "bus", "buses"))}
+        {group("buses", "Busbars", busesHint)}
         {step("SLD Editor", mode === "build" && !page ? "active" : "", () => enterMode("build"), { current: mode === "build" && !page, dot: mode === "build" && !page ? "green" : undefined })}
         {group("transformers", "Transformers", many(lists.transformers.length, "unit"))}
         {group("branches", "Feeders & Breakers", many(lists.branches.length, "item"))}

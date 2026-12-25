@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../../app/controller";
 import { errorDetail, objectRecord, palette, records } from "../../app/helpers";
 import { volts } from "../../model/annotate";
-import { bomSchedule, type BomPayload } from "../../model/bomSchedule";
+import { bomSchedule, scheduleEquipment, type BomPayload } from "../../model/bomSchedule";
 import { Card, PageFrame, voltageLevels } from "./Page";
 
 /** Equipment on the drawing with the rates of the active pack. */
@@ -32,17 +32,28 @@ export function BomPage() {
     return () => cancel.abort();
   }, [bomCurrency, grid, packId, resolveApiBase, solverStatus]);
 
-  const everything = palette.flatMap(({ kind, label }) => records(grid, kind).map((element) => ({ id: element.id, kind, label, name: String(objectRecord(element).name || element.id) })));
+  const everything = scheduleEquipment(grid, palette.flatMap(({ kind, label }) =>
+    records(grid, kind).map((element) => ({ id: element.id, kind, label, name: String(objectRecord(element).name || element.id) })),
+  ));
   const rows = bomSchedule(everything, bom?.items ?? [], voltageLevels(grid).map(volts).join(", "));
   const money = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
   const unpriced = rows.some((row) => row.cost == null);
-  const count = (...kinds: string[]) => String(everything.filter((item) => kinds.includes(item.kind)).length);
+  const breakerCount = (grid.switches ?? []).filter((item) => !item.kind || item.kind === "CB").length;
+  const disconnectorCount = (grid.switches ?? []).filter((item) => item.kind === "DS").length;
+  const otherSwitchCount = (grid.switches ?? []).filter((item) => !!item.kind && item.kind !== "CB" && item.kind !== "DS").length;
 
   return (
     <PageFrame title="Bill of materials" subtitle={`${grid.name || grid.id}  ·  Equipment on the diagram`}
       status={error ? <span className="critical" role="alert">Costs could not be loaded: {error}</span> : !bom ? (solverStatus === "ready" ? "Loading costs…" : "Costs load once the solver is ready.") : ""}
       note={bom && <>Rates come from {activePack?.title ?? packId}. Check them before you quote.{unpriced && " Lines marked “Not priced” are left out of the total."}</>}
-      figures={[{ label: "Busbars", value: count("bus") }, { label: "Transformers", value: count("transformer", "transformer3w") }, { label: "Breakers", value: count("switch") }]}>
+      figures={[
+        { label: "Busbars", value: String((grid.buses ?? []).filter((bus) => bus.kind !== "node").length) },
+        { label: "Connection points", value: String((grid.buses ?? []).filter((bus) => bus.kind === "node").length) },
+        { label: "Transformers", value: String((grid.transformers?.length ?? 0) + (grid.transformers3w?.length ?? 0)) },
+        { label: "Breakers", value: String(breakerCount) },
+        ...(disconnectorCount ? [{ label: "Disconnectors", value: String(disconnectorCount) }] : []),
+        ...(otherSwitchCount ? [{ label: "Other switches", value: String(otherSwitchCount) }] : []),
+      ]}>
       <Card title="Equipment schedule" tools={<>
         <select aria-label="Currency" value={bomCurrency || bom?.currency || ""} onChange={(event) => setBomCurrency(event.target.value)}>{!bomCurrency && !bom && <option value="">Currency</option>}{packCurrencies.map((code) => <option key={code}>{code}</option>)}</select>
         <button type="button" className="toolbar-btn" disabled={busy} onClick={() => void exportBomFile("xlsx")}>Export XLSX</button>

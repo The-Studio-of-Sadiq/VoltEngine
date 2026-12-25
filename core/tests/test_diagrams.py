@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -195,25 +196,13 @@ def test_project_folder_round_trip_keeps_diagrams(tmp_path):
     assert loaded.diagrams[0].annotations[0].text == "Saved note"
 
 
-def _on_segment(pt: tuple[float, float], a: tuple[float, float], b: tuple[float, float], tol: float = 1.5) -> bool:
-    min_x, max_x = min(a[0], b[0]) - tol, max(a[0], b[0]) + tol
-    min_y, max_y = min(a[1], b[1]) - tol, max(a[1], b[1]) + tol
-    if not (min_x <= pt[0] <= max_x and min_y <= pt[1] <= max_y):
-        return False
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = (dx * dx + dy * dy) ** 0.5
-    if length < 1e-6:
-        return False
-    dist = abs((pt[0] - a[0]) * dy - (pt[1] - a[1]) * dx) / length
-    return dist <= tol
-
-
 def test_moved_busbars_place_breakers_between_bus_and_branch():
     import io
     from copy import deepcopy
 
     import ezdxf
 
+    from voltengine.reporting import sld_pdf
     from voltengine.reporting.dxf_export import grid_to_dxf_text
     from voltengine.reporting.sld_pdf import _collect_nodes, _edge_ports, render_sld_pdf
 
@@ -227,8 +216,28 @@ def test_moved_busbars_place_breakers_between_bus_and_branch():
             bus["layout"]["y"] += 500.0
     grid = VoltGrid.model_validate(moved)
 
-    # PDF: every breaker centre lies on the drawn segment between sw.bus and its branch.
+    # PDF: every breaker centre lies on the drawn wire between sw.bus and its branch. A wire
+    # that would run through another symbol has bends, so the wire itself is measured.
     nodes = _collect_nodes(grid)
+    routes = {}
+    with pytest.MonkeyPatch.context() as patch:
+        plan = sld_pdf.plan_wires
+        patch.setattr(sld_pdf, "plan_wires", lambda *a, **k: routes.update(plan(*a, **k)) or routes)
+        assert render_sld_pdf(grid).startswith(b"%PDF")
+
+    def between(at, p, q):
+        return math.dist(p, at) + math.dist(at, q) - math.dist(p, q) < 0.1
+
+    def on_wire(centre, key, bus_id, far):
+        route = routes[key].route
+        first, last = _edge_ports(nodes[bus_id], nodes[far])
+        near, end = (route[0], route[-1]) if math.dist(route[0], first) <= math.dist(route[-1], first) else (route[-1], route[0])
+        box, other = nodes[bus_id], nodes[far]
+        starts = near[1] == pytest.approx(first[1]) and box["x"] - 1e-6 <= near[0] <= box["x"] + box["w"] + 1e-6
+        ends = end[1] == pytest.approx(last[1]) and other["x"] - 1e-6 <= end[0] <= other["x"] + other["w"] + 1e-6
+        return starts and ends and any(between(centre, p, q) for p, q in zip(route, route[1:])) and (
+            math.dist(centre, near) < math.dist(centre, end))
+
     lines_by_id = {ln.id: ln for ln in grid.lines}
     trafos_by_id = {tr.id: tr for tr in grid.transformers}
     for sw in grid.switches:
@@ -236,45 +245,67 @@ def test_moved_busbars_place_breakers_between_bus_and_branch():
         centre = (sn["x"] + sn["w"] / 2.0, sn["y"] + sn["h"] / 2.0)
         if sw.element_type == "line":
             ln = lines_by_id[sw.element]
-            p1, p2 = _edge_ports(nodes[ln.from_bus], nodes[ln.to_bus])
-            assert _on_segment(centre, p1, p2), f"PDF switch {sw.id} off line segment"
+            far = ln.to_bus if sw.bus == ln.from_bus else ln.from_bus
+            assert on_wire(centre, ("line", ln.id), sw.bus, far), f"PDF switch {sw.id} off its line"
         elif sw.element_type == "transformer":
             tr = trafos_by_id[sw.element]
-            if sw.bus == tr.hv_bus:
-                p1, p2 = _edge_ports(nodes[tr.hv_bus], nodes[tr.id])
-            else:
-                p1, p2 = _edge_ports(nodes[tr.id], nodes[tr.lv_bus])
-            assert _on_segment(centre, p1, p2), f"PDF switch {sw.id} off trafo segment"
+            assert on_wire(centre, ("transformer", tr.id, sw.bus), sw.bus, tr.id), f"PDF switch {sw.id} off its wire"
         elif sw.element_type == "bus":
             p1, p2 = _edge_ports(nodes[sw.bus], nodes[sw.element])
             assert centre[0] == pytest.approx((p1[0] + p2[0]) / 2.0)
             assert centre[1] == pytest.approx((p1[1] + p2[1]) / 2.0)
-    assert render_sld_pdf(grid).startswith(b"%PDF")
 
-    # DXF: every breaker label sits at (pos.x, pos.y - 12) where pos is on the branch segment.
+    # DXF (y up): every breaker symbol sits on a drawn wire that starts on the bar of its
+    # bus and runs to the bar at the other end of the line, transformer or coupler.
     dxf_text, _ = grid_to_dxf_text(grid)
-    doc = ezdxf.read(io.StringIO(dxf_text))
-    sw_pos = {}
-    for ent in doc.modelspace().query("TEXT"):
-        txt = ent.dxf.text
-        if txt.startswith("SW "):
-            ins = ent.dxf.insert
-            sw_pos[txt[3:]] = (float(ins.x), float(ins.y) + 12.0)
-    bus_pos = {b.id: (b.layout.x, b.layout.y) for b in grid.buses}
+    msp = ezdxf.read(io.StringIO(dxf_text)).modelspace()
+    labels = {
+        ent.dxf.text[3:].removesuffix(" (OPEN)"): (float(ent.dxf.insert.x), float(ent.dxf.insert.y))
+        for ent in msp.query("TEXT")
+        if ent.dxf.text.startswith("SW ")
+    }
+    symbols = []
+    for ent in msp.query("LWPOLYLINE"):
+        xs, ys = zip(*((p[0], p[1]) for p in ent.get_points()))
+        if ent.dxf.layer == "VE-EQUIPMENT" and max(xs) - min(xs) == pytest.approx(20.0):
+            symbols.append(((min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0))
+    # A wire is one line, or one polyline when it has bends or passes a bar in an arc.
+    wires = [
+        [(ent.dxf.start.x, ent.dxf.start.y), (ent.dxf.end.x, ent.dxf.end.y)]
+        for ent in msp.query("LINE")
+    ]
+    wires += [[(p[0], p[1]) for p in ent.get_points()] for ent in msp.query("LWPOLYLINE") if not ent.closed]
+    bars = {
+        b.id: (b.layout.x, b.layout.x + (b.layout.width or 180.0), -(b.layout.y + 32.0))
+        for b in grid.buses
+    }
+
+    def on_bar(point, bus_id):
+        x0, x1, y = bars[bus_id]
+        return x0 - 1e-6 <= point[0] <= x1 + 1e-6 and point[1] == pytest.approx(y)
+
     for sw in grid.switches:
-        pos = sw_pos[sw.id]
+        pos = min(symbols, key=lambda s: math.dist(s, labels[sw.id]))
+        assert math.dist(pos, labels[sw.id]) < 25.0, f"DXF switch {sw.id} away from its label"
         if sw.element_type == "line":
-            ln = lines_by_id[sw.element]
-            assert _on_segment(pos, bus_pos[ln.from_bus], bus_pos[ln.to_bus]), f"DXF switch {sw.id}"
+            ends = (lines_by_id[sw.element].from_bus, lines_by_id[sw.element].to_bus)
         elif sw.element_type == "transformer":
-            tr = trafos_by_id[sw.element]
-            p_hv, p_lv = bus_pos[tr.hv_bus], bus_pos[tr.lv_bus]
-            mid = ((p_hv[0] + p_lv[0]) / 2.0, (p_hv[1] + p_lv[1]) / 2.0)
-            assert _on_segment(pos, bus_pos[sw.bus], mid), f"DXF switch {sw.id}"
-        elif sw.element_type == "bus":
-            p1, p2 = bus_pos[sw.bus], bus_pos[sw.element]
-            assert pos[0] == pytest.approx((p1[0] + p2[0]) / 2.0)
-            assert pos[1] == pytest.approx((p1[1] + p2[1]) / 2.0)
+            ends = (trafos_by_id[sw.element].hv_bus, trafos_by_id[sw.element].lv_bus)
+        else:
+            ends = (sw.bus, sw.element)
+        other = ends[1] if sw.bus == ends[0] else ends[0]
+        ways = [w for wire in wires for w in (wire, wire[::-1])]
+        starts = [w for w in ways if on_bar(w[0], sw.bus)]
+        # An open coupler has a gap at its symbol, so its two halves are joined first.
+        whole = [w for w in starts if on_bar(w[-1], other)]
+        whole += [w + v for w in starts for v in ways if on_bar(v[-1], other) and math.dist(w[-1], v[0]) < 40.0 and between(pos, w[-1], v[0])]
+        near_far = [(w[0], w[-1]) for w in whole if any(between(pos, p, q) for p, q in zip(w, w[1:]))]
+        assert near_far, f"DXF switch {sw.id} off its wire"
+        p, q = near_far[0]
+        if sw.element_type == "bus":
+            assert pos == pytest.approx(((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0))
+        else:
+            assert math.dist(pos, p) < math.dist(pos, q), f"DXF switch {sw.id} at the wrong end"
 
     # Multiple switches on the same end must not overlap; missing branch falls back to sw.layout.
     multi = VoltGrid.model_validate(

@@ -7,8 +7,8 @@ Dyn11 test case, LV vm within 0.02%):
   (LN base = vn/sqrt(3)); OpenDSS's ``calcVoltageBases`` propagation is
   not relied upon (it silently kept a 12.47 kV default base in tests).
 - The slack is a ``Vsource`` at the first in-service external-grid bus
-  (else a slack generator's bus, else the first bus), with the external
-  grid's ``vm_pu``/``va_degree``. Synchronous generators are constant-PQ
+  (else a slack generator's bus), with the external grid's
+  ``vm_pu``/``va_degree``; without a supply nothing is solved. Synchronous generators are constant-PQ
   (model 1); their voltage setpoints are not regulated in this
   unbalanced LF.
 - Transformer phase shift comes from the winding connections implied by
@@ -27,6 +27,8 @@ Dyn11 test case, LV vm within 0.02%):
 from __future__ import annotations
 
 import math
+
+from voltengine.solvers.bus_fusion import NO_SUPPLY, live_network, reachable_buses, supply_buses
 
 _PHASE_NODE = {"A": 1, "B": 2, "C": 3}
 
@@ -54,12 +56,24 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
     phases = "".join(c for c in phases.upper() if c in _PHASE_NODE) or "ABC"
     suffix = "." + ".".join(str(_PHASE_NODE[c]) for c in phases)
 
-    bus_by_id = {b.id: b for b in grid.buses}
+    if not supply_buses(grid):
+        return {
+            "converged": False,
+            "bus_voltages": {},
+            "element_powers": {},
+            "losses_kw": 0.0,
+            "iterations": 0,
+            "messages": [NO_SUPPLY],
+            "slack_bus": None,
+            "solver": "OpenDSS (opendssdirect)",
+        }
+    original = grid
+    part = live_network(grid)
+    grid = part.grid
+    messages = list(part.messages)
+    bus_by_id = {b.id: b for b in grid.buses if b.in_service}
     ext_by_bus = {e.bus: e for e in grid.external_grids if e.in_service}
-    slack_bus_id = next(iter(ext_by_bus), None)
-    if slack_bus_id is None:
-        slack_gen = next((g for g in grid.generators if g.slack and g.in_service), None)
-        slack_bus_id = slack_gen.bus if slack_gen else grid.buses[0].id
+    slack_bus_id = supply_buses(grid)[0]
     slack_bus = bus_by_id[slack_bus_id]
     ext = ext_by_bus.get(slack_bus_id)
     slack_pu = float(ext.vm_pu) if ext else 1.0
@@ -74,7 +88,14 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         f"basekv={slack_bus.vn_kv} angle={slack_ang}"
     )
 
+    if set(supply_buses(grid)) - reachable_buses(grid, [slack_bus_id]):
+        messages.append(
+            "Only the first supply is modelled here: parts fed by another supply show no voltage."
+        )
+
     for ln in grid.lines:
+        if not ln.in_service:
+            continue
         par = max(int(ln.parallel or 1), 1)
         r0 = ln.r0_ohm_per_km if ln.r0_ohm_per_km is not None else 3 * ln.r_ohm_per_km
         x0 = ln.x0_ohm_per_km if ln.x0_ohm_per_km is not None else 3 * ln.x_ohm_per_km
@@ -88,6 +109,8 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         )
 
     for tr in grid.transformers:
+        if not tr.in_service:
+            continue
         par = max(int(tr.parallel or 1), 1)
         hv_conn, lv_conn = _conn_pair(tr.vector_group)
         x1 = math.sqrt(max(float(tr.vk_percent) ** 2 - float(tr.vkr_percent) ** 2, 0.0))
@@ -157,8 +180,11 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
     dss.Text.Command("solve")
     converged = bool(dss.Solution.Converged())
 
+    known = {name.lower() for name in dss.Circuit.AllBusNames()}
     bus_voltages: dict[str, dict] = {}
-    for bus in grid.buses:
+    for bus in bus_by_id.values():
+        if bus.id.lower() not in known:  # nothing in the circuit touches this bus
+            continue
         dss.Circuit.SetActiveBus(bus.id)
         vals = dss.Bus.VMagAngle()
         vm: dict[str, float] = {}
@@ -172,6 +198,14 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
             vm[ph] = mag / ln_base_v if ln_base_v > 0 else 0.0
             va[ph] = ang
         bus_voltages[bus.id] = {"vm_pu": vm, "va_degree": va, "vln_mag": vln}
+    if not all(
+        math.isfinite(x)
+        for row in bus_voltages.values()
+        for x in (*row["vln_mag"].values(), *row["va_degree"].values())
+    ):
+        converged = False
+        messages.append("OpenDSS gave voltages that are not finite numbers.")
+    bus_voltages = part.spread(bus_voltages)
 
     element_powers: dict[str, dict[str, float]] = {}
     for kind, elements in (("Line", grid.lines), ("Transformer", grid.transformers)):
@@ -186,6 +220,10 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
                 element_powers[element.id] = {"p_kw": kw, "q_kvar": kvar}
             except Exception:
                 continue
+
+    for element in (*original.lines, *original.transformers):
+        if element.id in part.fusion.collapsed_branch_ids and element.in_service:
+            element_powers[element.id] = {"p_kw": 0.0, "q_kvar": 0.0}  # both ends on one bus
 
     try:
         losses = dss.Circuit.Losses()
@@ -203,7 +241,7 @@ def run_opendss_load_flow(grid, *, phases: str = "ABC") -> dict:
         "element_powers": element_powers,
         "losses_kw": losses_kw,
         "iterations": iterations,
-        "messages": [],
+        "messages": messages,
         "slack_bus": slack_bus_id,
         "solver": "OpenDSS (opendssdirect)",
     }

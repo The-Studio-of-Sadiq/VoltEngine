@@ -6,62 +6,232 @@ Word document. Optional dependency: ``python-docx`` (lazy import).
 from __future__ import annotations
 
 import io
+import math
 from typing import Any
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.reporting.sld_routes import has_place, plan_wires, symbols_on
+from voltengine.solvers.bus_fusion import is_closed
 
 
 def _sld_png_bytes(grid: VoltGrid) -> bytes | None:
-    """Simple schematic PNG from element layout positions (matplotlib)."""
+    """Schematic PNG reflecting busbars, connection nodes, switches, and equipment."""
     try:
         import matplotlib
 
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
+        from matplotlib import patches
     except Exception:
         return None
 
-    def pos(element: Any, default: tuple[float, float]) -> tuple[float, float]:
-        layout = getattr(element, "layout", None)
+    bus_geom: dict[str, dict[str, Any]] = {}
+    for index, bus in enumerate(grid.buses):
+        kind = getattr(bus, "kind", "busbar")
+        layout = getattr(bus, "layout", None)
         x = getattr(layout, "x", None)
         y = getattr(layout, "y", None)
-        return (float(x), float(y)) if x is not None and y is not None else default
-
-    bus_pos: dict[str, tuple[float, float]] = {}
-    for index, bus in enumerate(grid.buses):
-        bus_pos[bus.id] = pos(bus, ((index % 4) * 220.0, (index // 4) * 160.0))
-    if not bus_pos:
+        width_raw = getattr(layout, "width", None)
+        width = float(width_raw) if width_raw else (20.0 if kind == "node" else 140.0)
+        if x is not None and y is not None:
+            x0 = float(x)
+            x1 = x0 + width
+            cx = (x0 + x1) / 2.0
+            cy = float(y) + 32.0
+        else:
+            cx, cy = (index % 4) * 220.0, (index // 4) * 160.0
+            x0, x1 = cx - width / 2.0, cx + width / 2.0
+        bus_geom[bus.id] = {
+            "kind": kind,
+            "cx": cx,
+            "cy": cy,
+            "x0": x0,
+            "x1": x1,
+            "el": bus,
+        }
+    if not bus_geom:
         return None
+
+    # One wire per connection; two-winding transformers sit on the wire between their buses.
+    bars = {bid: (g["x0"], g["x1"], g["cy"]) for bid, g in bus_geom.items() if g["kind"] != "node"}
+    points: dict[Any, tuple[float, float]] = {
+        bid: (g["cx"], g["cy"]) for bid, g in bus_geom.items() if bid not in bars
+    }
+    links: list[tuple] = [(("line", ln.id), ln.from_bus, ln.to_bus) for ln in grid.lines]
+    links += [(("transformer", tr.id), tr.hv_bus, tr.lv_bus) for tr in grid.transformers]
+    for t3 in grid.transformers3w:
+        ends = [bus_geom[b] for b in (t3.hv_bus, t3.mv_bus, t3.lv_bus) if b in bus_geom]
+        if ends:
+            own = (float(t3.layout.x) + 58.0, float(t3.layout.y) + 43.0)
+            points["transformer3w", t3.id] = own if has_place(t3) else (
+                sum(g["cx"] for g in ends) / len(ends),
+                sum(g["cy"] for g in ends) / len(ends),
+            )
+            links += [
+                (("transformer3w", t3.id, g["el"].id), g["el"].id, ("transformer3w", t3.id)) for g in ends
+            ]
+    for el in (
+        *grid.external_grids, *grid.generators, *grid.static_generators, *grid.loads,
+        *grid.motors, *grid.storages, *grid.shunts,
+    ):
+        layout = getattr(el, "layout", None)
+        if layout is not None and layout.x is not None and layout.y is not None:
+            points["equipment", el.id] = (float(layout.x) + 58.0, float(layout.y) + 43.0)
+            links.append((("equipment", el.id), el.bus, ("equipment", el.id)))
+    links += [(("bus", sw.id), sw.bus, sw.element) for sw in grid.switches if sw.element_type == "bus"]
+    sw_groups: dict[tuple, list] = {}
+    for sw in grid.switches:
+        if sw.element_type == "bus":
+            key: tuple = ("bus", sw.id)
+        elif sw.element_type == "transformer3w":
+            key = ("transformer3w", sw.element, sw.bus)
+        else:
+            key = (sw.element_type, sw.element)
+        sw_groups.setdefault((key, sw.bus), []).append(sw)
+    links = [link for link in links if all(end in bars or end in points for end in link[1:])]
+    on_wires = symbols_on(links, {end: len(group) for end, group in sw_groups.items()}, "transformer")
+    wires = plan_wires(links, bars, points, on_wires)
 
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.set_aspect("equal")
+    ax.invert_yaxis()
     ax.axis("off")
 
-    def xy(bus_id: str) -> tuple[float, float]:
-        return bus_pos.get(bus_id, (0.0, 0.0))
+    # Size of the switch symbols.
+    all_xs = [g["x0"] for g in bus_geom.values()] + [g["x1"] for g in bus_geom.values()]
+    all_ys = [g["cy"] for g in bus_geom.values()]
+    span_hint = max((max(all_xs) - min(all_xs)) if all_xs else 200.0, (max(all_ys) - min(all_ys)) if all_ys else 200.0, 200.0)
+    sym_r = max(10.0, min(22.0, span_hint * 0.018))
 
-    for line in grid.lines:
-        x1, y1 = xy(line.from_bus)
-        x2, y2 = xy(line.to_bus)
-        ax.plot([x1, x2], [y1, y2], color="#5b6b7a", lw=1.2, zorder=1)
-    for trafo in grid.transformers:
-        x1, y1 = xy(trafo.hv_bus)
-        x2, y2 = xy(trafo.lv_bus)
-        ax.plot([x1, x2], [y1, y2], color="#2bb889", lw=1.6, zorder=1)
-        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-        ax.plot(mx, my, marker="o", ms=13, mfc="none", mec="#2bb889", mew=1.6, zorder=2)
+    line_ends = {ln.id: (ln.from_bus, ln.to_bus) for ln in grid.lines}
+    trafo_ends = {tr.id: (tr.hv_bus, tr.lv_bus) for tr in grid.transformers}
+    placed = []
+    gaps: dict[tuple, list[tuple[tuple[float, float], float]]] = {}
+    for (key, bus_id), group in sw_groups.items():
+        wire = wires.get(key)
+        ends = {"line": line_ends, "transformer": trafo_ends}.get(key[0], {}).get(key[1])
+        if wire is None or (ends is not None and bus_id not in ends):
+            continue
+        for index, sw in enumerate(group):
+            if key[0] == "bus":
+                pos, direction = wire.middle()
+            else:
+                pos, direction = wire.near_end(
+                    ends is not None and bus_id != ends[0],
+                    index,
+                    len(group),
+                    until=wire.middle()[0] if key[0] == "transformer" else None,
+                )
+            placed.append((sw, pos, direction))
+            if not is_closed(sw):
+                room = min(math.dist(pos, end) for end in (wire.route[0], wire.route[-1]))
+                gaps.setdefault(key, []).append((pos, min(sym_r, room)))
+
+    wire_styles = {
+        "line": ("#5b6b7a", 1.2),
+        "transformer": ("#2bb889", 1.6),
+        "transformer3w": ("#2bb889", 1.6),
+        "equipment": ("#64748b", 1.1),
+        "bus": ("#475569", 1.6),
+    }
+    for key, wire in wires.items():
+        wire_color, width = wire_styles[key[0]]
+        for piece in wire.without(gaps.get(key, [])):
+            ax.plot([p[0] for p in piece], [p[1] for p in piece], color=wire_color, lw=width, zorder=1)
+        if key[0] == "transformer":
+            ax.plot(*wire.middle()[0], marker="o", ms=12, mfc="#ffffff", mec="#2bb889", mew=1.6, zorder=2)
+    for key, at in points.items():
+        if key[0] == "transformer3w" and isinstance(key, tuple):
+            ax.plot(*at, marker="o", ms=14, mfc="#ffffff", mec="#2bb889", mew=1.6, zorder=2)
+
+    for sw, (mx, my), (ux, uy) in placed:
+        closed = is_closed(sw)
+        sw_kind = str(getattr(sw, "kind", "CB") or "CB").upper()
+        px, py = -uy, ux
+
+        color = "#20262d" if closed else "#c62828"
+        if sw_kind == "DS":
+            c1 = (mx - sym_r * ux, my - sym_r * uy)
+            c2 = (mx + sym_r * ux, my + sym_r * uy)
+            ax.plot([c1[0], c2[0]], [c1[1], c2[1]], "o", ms=3, color=color, zorder=4)
+            if closed:
+                ax.plot([c1[0], c2[0]], [c1[1], c2[1]], color=color, lw=1.8, zorder=4)
+            else:
+                bx = c1[0] + sym_r * 1.35 * ux + sym_r * 0.9 * px
+                by = c1[1] + sym_r * 1.35 * uy + sym_r * 0.9 * py
+                ax.plot([c1[0], bx], [c1[1], by], color=color, lw=1.8, zorder=4)
+        else:
+            rect = patches.Rectangle(
+                (mx - sym_r * 0.75, my - sym_r * 0.75),
+                sym_r * 1.5,
+                sym_r * 1.5,
+                facecolor=color if (closed and sw_kind == "CB") else "#ffffff",
+                edgecolor=color,
+                linewidth=1.5,
+                zorder=4,
+            )
+            ax.add_patch(rect)
+            if closed and sw_kind != "CB":
+                ax.plot([mx - sym_r * ux, mx + sym_r * ux], [my - sym_r * uy, my + sym_r * uy], color=color, lw=1.3, zorder=5)
+        if not closed:
+            is_vert = abs(uy) >= abs(ux)
+            lbl_xy = (mx + sym_r * 1.15, my) if is_vert else (mx, my + sym_r * 1.15)
+            ax.annotate(
+                f"{sw.name or sw.id} [OPEN]",
+                lbl_xy,
+                textcoords="offset points",
+                xytext=(4, 0) if is_vert else (0, -4),
+                ha="left" if is_vert else "center",
+                va="center" if is_vert else "top",
+                fontsize=6.5,
+                color="#c62828",
+                zorder=6,
+            )
+
+    # Equipment attachments (external grids, loads, generators, storages, motors, shunts)
+    eq_groups = (
+        ("EXT", "#0f6b54", "o", grid.external_grids),
+        ("G", "#20262d", "o", grid.generators),
+        ("~", "#20262d", "o", grid.static_generators),
+        ("L", "#20262d", "v", grid.loads),
+        ("M", "#20262d", "o", grid.motors),
+        ("BESS", "#20262d", "s", grid.storages),
+        ("SH", "#64748b", "s", grid.shunts),
+    )
+    for tag, eq_color, marker, items in eq_groups:
+        for el in items:
+            if el.bus not in bus_geom:
+                continue
+            if ("equipment", el.id) in points:
+                ex, ey = points["equipment", el.id]
+                ax.plot(ex, ey, marker=marker, ms=10, mfc="#ffffff", mec=eq_color, mew=1.4, zorder=3)
+                lbl = (getattr(el, "name", "") or "").strip() or el.id
+                ax.annotate(
+                    lbl,
+                    (ex, ey),
+                    textcoords="offset points",
+                    xytext=(0, -14),
+                    ha="center",
+                    fontsize=6.5,
+                    color="#475569",
+                    zorder=4,
+                )
+
     for bus in grid.buses:
-        x, y = bus_pos[bus.id]
-        width = 90.0
-        ax.plot([x - width / 2, x + width / 2], [y, y], color="#20262d", lw=5, solid_capstyle="butt", zorder=3)
-        ax.annotate(
-            bus.name or bus.id,
-            (x, y),
-            textcoords="offset points",
-            xytext=(0, 10),
-            ha="center",
-            fontsize=8,
-        )
+        g = bus_geom[bus.id]
+        if g["kind"] == "node":
+            ax.plot(g["cx"], g["cy"], marker="o", ms=5, color="#20262d", zorder=5)
+        else:
+            ax.plot([g["x0"], g["x1"]], [g["cy"], g["cy"]], color="#20262d", lw=4, solid_capstyle="butt", zorder=5)
+            ax.annotate(
+                bus.name or bus.id,
+                (g["x0"], g["cy"]),
+                textcoords="offset points",
+                xytext=(0, 8),
+                ha="left",
+                fontsize=8,
+            )
+
     fig.tight_layout()
     buffer = io.BytesIO()
     fig.savefig(buffer, format="png", dpi=150)
@@ -211,7 +381,7 @@ def build_docx_report(
         for row in arc_rows:
             cells = table.add_row().cells
             cells[0].text = str(row.get("bus") or row.get("bus_id") or "")
-            cells[1].text = str(row.get("incident_energy_cal_cm2", ""))
+            cells[1].text = str(row.get("incident_energy_cal_cm2", row.get("error", "")))
             cells[2].text = str(row.get("ppe_category", ""))
             cells[3].text = str(row.get("working_distance_mm", ""))
     else:

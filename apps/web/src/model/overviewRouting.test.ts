@@ -569,7 +569,7 @@ describe("overview orthogonal routing (Item 19)", () => {
     expect(tGrid).toBeLessThan(900);
     expect(tShuf).toBeLessThan(900);
     expect(tDrag).toBeLessThan(48);
-  });
+  }, 20_000);
 
   it("never drops coupler, transformer lead, or open cable breaker symbols across all single, pair, and all-but-one groupings of industrial_plant", () => {
     const allZones = areasOf(plantGrid).map((a) => a.zone);

@@ -1,4 +1,5 @@
 import { formatPreviewValue } from "../../model/draft";
+import { sortBusIdsBarFirst } from "../../model/busbarTemplates";
 import type { FieldDef } from "../../model/fields";
 import type { Bus } from "../../model/voltgrid";
 
@@ -39,11 +40,17 @@ export function FieldInput({
           {!buses.some((bus) => bus.id === value) && String(value ?? "") !== "" && (
             <option value={String(value)}>{String(value)}</option>
           )}
-          {buses.map((bus) => (
-            <option key={bus.id} value={bus.id}>
-              {bus.name ? `${bus.name} (${bus.id})` : bus.id}
-            </option>
-          ))}
+          {(() => {
+            const byId = new Map(buses.map((b) => [b.id, b]));
+            return sortBusIdsBarFirst(buses).map((id) => {
+              const bus = byId.get(id)!;
+              return (
+                <option key={bus.id} value={bus.id}>
+                  {bus.name ? `${bus.name} (${bus.id})` : bus.id}
+                </option>
+              );
+            });
+          })()}
         </select>
       ) : def.kind === "choice" ? (
         <select

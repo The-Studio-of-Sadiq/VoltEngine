@@ -49,8 +49,8 @@ export function Page({ id }: { id: PageId }) {
 }
 
 const INVENTORY: Array<[string, ElementKind[]]> = [
-  ["Busbars", ["bus"]], ["Transformers", ["transformer", "transformer3w"]], ["Cables and lines", ["line"]], ["Sources", ["external_grid", "generator", "storage"]],
-  ["Solar PV", ["pv"]], ["Loads", ["load", "motor"]], ["Capacitor banks", ["shunt"]], ["Breakers", ["switch"]],
+  ["Busbars", ["bus"]], ["Connection points", ["bus"]], ["Transformers", ["transformer", "transformer3w"]], ["Cables and lines", ["line"]], ["Sources", ["external_grid", "generator", "storage"]],
+  ["Solar PV", ["pv"]], ["Loads", ["load", "motor"]], ["Capacitor banks", ["shunt"]], ["Breakers", ["switch"]], ["Disconnectors", ["switch"]], ["Other switches", ["switch"]],
 ];
 const NAMED = 6;
 
@@ -58,7 +58,23 @@ function Overview() {
   const { activePack, checked, grid, packId, violations } = useApp();
   const hertz = useHertz();
   const levels = voltageLevels(grid);
-  const rows = INVENTORY.map(([label, kinds]) => ({ label, items: kinds.flatMap((kind) => records(grid, kind)) })).filter(({ items }) => items.length);
+  const switchesById = new Map((grid.switches ?? []).map((item) => [item.id, item]));
+  const busesById = new Map((grid.buses ?? []).map((item) => [item.id, item]));
+  const rows = INVENTORY.map(([label, kinds]) => {
+    let items = kinds.flatMap((kind) => records(grid, kind));
+    if (label === "Busbars") items = items.filter((item) => busesById.get(item.id)?.kind !== "node");
+    else if (label === "Connection points") items = items.filter((item) => busesById.get(item.id)?.kind === "node");
+    else if (label === "Breakers") items = items.filter((item) => {
+      const kind = switchesById.get(item.id)?.kind;
+      return !kind || kind === "CB";
+    });
+    else if (label === "Disconnectors") items = items.filter((item) => switchesById.get(item.id)?.kind === "DS");
+    else if (label === "Other switches") items = items.filter((item) => {
+      const kind = switchesById.get(item.id)?.kind;
+      return !!kind && kind !== "CB" && kind !== "DS";
+    });
+    return { label, items };
+  }).filter(({ items }) => items.length);
   return (
     <PageFrame title={grid.name || grid.id} note="Open the diagram to select equipment and edit its properties."
       subtitle={[levels.length ? `${(levels.length > 3 ? [levels[0], levels[levels.length - 1]] : levels).map(volts).join(levels.length > 3 ? " to " : " / ")} network` : "", activePack?.title ?? packId, hertz].filter(Boolean).join("  ·  ")}

@@ -36,6 +36,8 @@ import math
 import random
 from typing import Any
 
+from voltengine.solvers.bus_fusion import live_network, supply_buses
+
 _INSTALL_HINT = 'pip install "voltengine[pypsa]"'
 _EPS_PU = 1e-8
 _MAX_SNAPSHOTS = 8760
@@ -202,6 +204,17 @@ def _cost_from(costs, element_id: str, *keys: str, default: float) -> float:
     return float(default)
 
 
+def _source_buses(grid) -> list[str]:
+    """Buses that hold the voltage in a load flow. A network without one runs on its own
+    generators, or else on any other source."""
+    live = {b.id for b in grid.buses if b.in_service}
+
+    def at(sources) -> list[str]:
+        return [s.bus for s in sources if s.in_service and s.bus in live]
+
+    return supply_buses(grid) or at(grid.generators) or at((*grid.static_generators, *grid.storages))
+
+
 def _total_peak_load_mw(grid, load_profile) -> float:
     total = sum(
         float(load.p_mw) * float(load.scaling)
@@ -254,13 +267,13 @@ def _build_network(
     pypsa, pd = _import_pypsa()
     notes: list[str] = []
     periods = len(index)
-    bus_by_id = {bus.id: bus for bus in grid.buses}
+    bus_by_id = {bus.id: bus for bus in grid.buses if bus.in_service}
     _validate_bus_refs(grid, bus_by_id)
     total_peak_mw = _total_peak_load_mw(grid, load_profile)
 
     n = pypsa.Network()
     n.set_snapshots(index)
-    for bus in grid.buses:
+    for bus in bus_by_id.values():
         n.add("Bus", bus.id, v_nom=float(bus.vn_kv) * 1000.0)
 
     gen_p_nom: dict[str, float] = {}
@@ -602,8 +615,9 @@ def run_der_optimization(
     load_prof, pv_prof, wind_prof, profile_notes = _resolve_profiles(
         index, load_profile, pv_profile, wind_profile
     )
+    part = live_network(grid, _source_buses)
     ctx = _build_network(
-        grid,
+        part.grid,
         index,
         load_profile=load_prof,
         pv_profile=pv_prof,
@@ -622,18 +636,21 @@ def run_der_optimization(
 
     if not ctx["gen_p_nom"] and not ctx["storage_ids"]:
         if any(v > 0 for values in ctx["load_series"].values() for v in values):
-            messages = ["no generator or storage in service to serve the load (islanded network)"]
+            messages = [*part.messages, "no generator or storage in service to serve the load (islanded network)"]
             return _empty_result(periods, notes, messages, status="infeasible")
 
     try:
         status, condition = _solve(n, solver)
     except Exception as exc:
-        messages = [f"optimisation failed: {exc}"]
+        messages = [*part.messages, f"optimisation failed: {exc}"]
         return _empty_result(periods, notes, messages, status="error")
 
     optimal = condition == "optimal" or (status == "ok" and condition == "optimal")
     if not optimal:
-        messages = [f"solver did not reach optimality (status={status!r}, condition={condition!r})"]
+        messages = [
+            *part.messages,
+            f"solver did not reach optimality (status={status!r}, condition={condition!r})",
+        ]
         result = _empty_result(periods, notes, messages, status=condition or status or "unknown")
         return result
 
@@ -729,7 +746,7 @@ def run_der_optimization(
         "unserved_mwh": unserved_mwh,
         "peak_line_loading_percent": peak_loading,
         "notes": notes,
-        "messages": [],
+        "messages": part.messages,
     }
 
 
@@ -772,6 +789,9 @@ def hosting_capacity(
     bus_ids = {bus.id for bus in grid.buses}
     if bus_id not in bus_ids:
         raise ValueError(f"unknown bus_id {bus_id!r}")
+    part = live_network(grid, _source_buses)
+    grid = part.grid
+    target_bus = part.fusion.bus_map[bus_id]
     try:
         n_iter = int(iterations)
     except (TypeError, ValueError) as exc:
@@ -784,13 +804,13 @@ def hosting_capacity(
     load_prof, pv_prof, wind_prof, profile_notes = _resolve_profiles(
         index, load_profile, pv_profile, wind_profile
     )
-    notes = snap_notes + profile_notes
+    notes = snap_notes + profile_notes + part.messages
     notes.append("hosting search uses soft must-take PV (marginal cost -1000) and requires zero curtailment at the bus")
 
     existing_pv_mw = sum(
         float(sg.p_mw) * float(sg.scaling)
         for sg in grid.static_generators
-        if sg.in_service and sg.kind == "pv" and sg.bus == bus_id
+        if sg.in_service and sg.kind == "pv" and sg.bus == target_bus
     )
     peak_load_mw = _total_peak_load_mw(grid, load_prof)
     if upper_mw is not None:
@@ -803,10 +823,24 @@ def hosting_capacity(
     else:
         upper = max(3.0 * peak_load_mw, 0.1)
 
+    if bus_id not in part.live:
+        notes.append(f"No supply reaches {bus_id}; hosting capacity reported as 0 MW.")
+        return {
+            "bus_id": bus_id,
+            "hosting_mw": 0.0,
+            "existing_pv_mw": existing_pv_mw,
+            "binding_element": None,
+            "hours": periods,
+            "max_loading_percent": None,
+            "upper_bound_mw": upper,
+            "iterations": 0,
+            "notes": notes,
+        }
+
     def _try(candidate_mw: float):
         extra = None
         if candidate_mw > 1e-12:
-            extra = {"bus_id": bus_id, "p_mw": candidate_mw, "marginal_cost": -1000.0}
+            extra = {"bus_id": target_bus, "p_mw": candidate_mw, "marginal_cost": -1000.0}
         ctx = _build_network(
             grid,
             index,
@@ -816,11 +850,17 @@ def hosting_capacity(
             marginal_costs=marginal_costs,
             expandable_storage=False,
             extra_pv=extra,
-            pv_must_take_bus=bus_id,
+            pv_must_take_bus=target_bus,
         )
         net = ctx["network"]
         weights = ctx["weights"]
-        status, condition = _solve(net, solver)
+        try:
+            status, condition = _solve(net, solver)
+        except Exception as exc:  # judged as not feasible, so the answer can only get smaller
+            failure = f"optimisation failed: {exc}"
+            if failure not in notes:
+                notes.append(failure)
+            condition = "error"
         if condition != "optimal":
             return False, None, None, 0.0, {}
         loadings = _max_loading_by_element(net)
@@ -828,7 +868,7 @@ def hosting_capacity(
         bus_pv_ids = [
             gid
             for gid, (bus, kind) in ctx["gen_bus_kind"].items()
-            if kind == "pv" and bus == bus_id
+            if kind == "pv" and bus == target_bus
         ]
         try:
             _gen_p = net.generators_t.p

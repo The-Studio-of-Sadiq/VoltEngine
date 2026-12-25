@@ -51,12 +51,17 @@ def test_dc_two_bus_flow_and_angle():
 
 
 def test_dc_island_is_singular():
+    # The supplied part is solved as without the dead bus, which is named and left out.
     from voltengine.cgm.models import Bus
 
+    alone = run_dc_load_flow(_two_bus())
     grid = _two_bus()
     grid.buses.append(Bus(id="B3", vn_kv=11.0))
-    with pytest.raises(ValueError, match="singular"):
-        run_dc_load_flow(grid)
+    result = run_dc_load_flow(grid)
+    assert result["bus_angles_deg"] == alone["bus_angles_deg"]
+    assert result["branch_flows"] == alone["branch_flows"]
+    assert any("B3" in note for note in result["notes"])
+    assert "B3" not in flow_sensitivities(grid)["ptdf"]["L12"]
 
 
 def test_ptdf_matches_two_bus_expectation():

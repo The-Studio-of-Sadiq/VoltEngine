@@ -21,7 +21,7 @@ from voltengine.packs.loader import list_packs as _list_packs, load_pack, DEFAUL
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report
 from voltengine.checks.model_check import check_model
-from voltengine.checks.arc_flash import arc_flash_at_buses
+from voltengine.checks.arc_flash import NO_FAULT_CURRENT, arc_flash_at_buses, has_fault_current
 from voltengine.checks.harmonics import harmonic_scan
 from voltengine.checks.motor_start import motor_starting_at_bus
 from voltengine.reporting.duty import breaker_duty_table
@@ -524,8 +524,8 @@ def handle_arc_flash(args: dict[str, Any]) -> dict[str, Any]:
         for bus_id, sc_row in sorted((sc.short_circuit or {}).items()):
             bus = buses.get(bus_id)
             voc_kv = float(getattr(bus, "vn_kv", 0.0) or 0.0)
-            if voc_kv <= 0 or not sc_row.ikss_ka:
-                rows.append({"bus_id": bus_id, "edition": "2018", "error": "no bus voltage or fault current"})
+            if voc_kv <= 0 or not has_fault_current(sc_row):
+                rows.append({"bus_id": bus_id, "edition": "2018", "error": NO_FAULT_CURRENT})
                 continue
             typical = typical_geometry(voc_kv)
             result = arc_flash_2018(
@@ -538,7 +538,16 @@ def handle_arc_flash(args: dict[str, Any]) -> dict[str, Any]:
                 clearing_time_s=float(clearing.get(bus_id, args.get("default_time_s", 0.2))),
                 clearing_time_min_s=float(clearing_min[bus_id]) if bus_id in clearing_min else None,
             )
-            rows.append({"bus_id": bus_id, **result})
+            source = "entered" if bus_id in clearing else "default"
+            row_out = {
+                "bus_id": bus_id,
+                **result,
+                "clearing_time_s": float(clearing.get(bus_id, args.get("default_time_s", 0.2))),
+                "clearing_source": source,
+            }
+            if "clearing_time_min_s" in result:
+                row_out["clearing_source_min"] = "entered" if bus_id in clearing_min else source
+            rows.append(row_out)
         return {"rows": rows, "edition": "2018", "solver": sc.solver}
     rows = arc_flash_at_buses(
         grid, sc,

@@ -786,6 +786,7 @@ button.project-search-row:hover, button.git-diff-row:hover { color: var(--act-in
 }
 .substation-block-status-fix { flex: none; white-space: nowrap; }
 .sld-wire.crowded > .sld-line { opacity: 0.6; }
+.canvas-wrap:not(.past-wires) .sld-wire.crowded > .sld-line { pointer-events: stroke; }
 .substation-block-dot { flex: none; width: 9px; height: 9px; margin-top: 3px; border-radius: 50%; background: var(--mute); }
 .substation-block-status.ok { color: var(--act-ink); }
 .substation-block-status.ok .substation-block-dot { background: var(--act); }
@@ -805,3 +806,35 @@ button.project-search-row:hover, button.git-diff-row:hover { color: var(--act-in
 .substation-dialog-count { margin-right: auto; color: var(--mute); font-size: 11px; }
 .chip.muted { background: var(--soft); color: var(--mute); }
 .chip.muted::before { background: var(--mute); }
+
+/* ---------- arrangement dialog & canvas ghost ---------- */
+.arrangement-dialog { width: min(560px, calc(100vw - 32px)); }
+.arrangement-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; }
+.arrangement-choices legend { margin-bottom: 6px; color: var(--ink2); font-size: 11px; }
+.arrangement-choice { display: grid; grid-template-columns: auto 76px minmax(0, 1fr); align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.arrangement-choice:hover { border-color: var(--act); background: var(--hover); }
+.arrangement-choice.active { border-color: var(--act); background: var(--sel); color: var(--sel-ink); }
+.arrangement-choice input[type="radio"] { margin: 0; accent-color: var(--act); }
+.arrangement-pic { width: 76px; height: 38px; color: var(--wire); }
+.arrangement-choice-text { display: grid; gap: 2px; min-width: 0; }
+.arrangement-choice-text strong { font-size: 12px; font-weight: 600; color: var(--ink); }
+.arrangement-choice-text small { font-size: 10.5px; line-height: 1.3; color: var(--ink2); }
+.arrangement-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.arrangement-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.arrangement-dialog .tr-field { min-width: 0; }
+.arrangement-dialog .tr-input-wrap { min-width: 0; width: 100%; box-sizing: border-box; }
+.arrangement-dialog .tr-input-wrap > input { width: 0; min-width: 0; }
+.arrangement-dialog fieldset { min-width: 0; }
+.arrangement-checks { display: grid; gap: 6px; }
+.arrangement-bay-bars { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.arrangement-bay-pill { padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); font-size: 11px; }
+.arrangement-bay-pill:hover { border-color: var(--act); }
+.arrangement-bay-pill.bar2 { background: var(--sel); color: var(--sel-ink); border-color: var(--act); }
+.arrangement-hint { margin: 0; color: var(--mute); font-size: 11px; }
+.arrangement-counts { margin-right: auto; color: var(--ink2); font-size: 11px; }
+.sld-arrangement-ghost { fill: var(--sel); fill-opacity: 0.25; stroke: var(--act); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
+.canvas-wrap.placing-arrangement .react-flow__node,
+.canvas-wrap.placing-arrangement .react-flow__node * { pointer-events: none !important; }
+@media (max-width: 560px) {
+  .arrangement-choices, .arrangement-row-2, .arrangement-row-3 { grid-template-columns: 1fr; }
+}

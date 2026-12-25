@@ -109,7 +109,7 @@ _TEMPLATES = {
             },
             "breaker_duty": {
                 "title": "Breaker duty at {element} is at or above its rating",
-                "detail": "Fault current Ik'' at {element} is {value} kA against a breaker breaking rating of {limit} kA.",
+                "detail": "Fault current Ik'' at {element} is {value} kA against a breaker breaking rating of {limit} kA.{message_suffix}",
                 "causes": [
                     "Fault level above the breaker rating",
                     "Stiff source (low source impedance)",
@@ -120,9 +120,48 @@ _TEMPLATES = {
                     "Add a series reactor to limit fault current",
                 ],
             },
+            "breaker_duty_warning": {
+                "title": "Breaker duty at {element} is close to its rating",
+                "detail": "Fault current Ik'' at {element} is {value} kA against a breaker breaking rating of {limit} kA.{message_suffix}",
+                "causes": [
+                    "Fault level close to the breaker rating",
+                    "Stiff source (low source impedance)",
+                ],
+                "actions": [
+                    "Check breaker rating margin against future source growth",
+                    "Install a higher-rated breaker if margin is insufficient",
+                    "Add a series reactor to limit fault current",
+                ],
+            },
+            "fuse_duty": {
+                "title": "Fuse duty at {element} is at or above its rating",
+                "detail": "Fault current Ik'' at {element} is {value} kA against a fuse breaking rating of {limit} kA.{message_suffix}",
+                "causes": [
+                    "Fault level above the fuse breaking rating",
+                    "Stiff source (low source impedance)",
+                ],
+                "actions": [
+                    "Install a higher-rated fuse",
+                    "Use a current-limiting fuse or add impedance",
+                    "Add a series reactor to limit fault current",
+                ],
+            },
+            "fuse_duty_warning": {
+                "title": "Fuse duty at {element} is close to its rating",
+                "detail": "Fault current Ik'' at {element} is {value} kA against a fuse breaking rating of {limit} kA.{message_suffix}",
+                "causes": [
+                    "Fault level close to the fuse breaking rating",
+                    "Stiff source (low source impedance)",
+                ],
+                "actions": [
+                    "Verify fuse interrupting margin",
+                    "Install a higher-rated fuse if needed",
+                    "Add a series reactor to limit fault current",
+                ],
+            },
             "peak_making": {
                 "title": "Breaker making duty exceeded at {element}",
-                "detail": "Peak fault current ip at {element} is {value} kA against a breaker making rating of {limit} kA.",
+                "detail": "Peak fault current ip at {element} is {value} kA against a breaker making rating of {limit} kA.{message_suffix}",
                 "causes": [
                     "Peak fault current above the breaker making rating",
                     "Stiff source (low source impedance)",
@@ -337,7 +376,7 @@ _TEMPLATES = {
             },
             "breaker_duty": {
                 "title": "{element} ব্রেকারের ডিউটি রেটিংয়ে পৌঁছেছে বা ছাড়িয়েছে",
-                "detail": "{element} এ ফল্ট কারেন্ট Ik'' {value} kA — ব্রেকারের ব্রেকিং রেটিং {limit} kA।",
+                "detail": "{element} এ ফল্ট কারেন্ট Ik'' {value} kA — ব্রেকারের ব্রেকিং রেটিং {limit} kA।{message_suffix}",
                 "causes": [
                     "ব্রেকার রেটিংয়ের উপরে ফল্ট লেভেল",
                     "কঠিন উৎস (কম উৎস ইম্পিড্যান্স)",
@@ -348,9 +387,48 @@ _TEMPLATES = {
                     "ফল্ট কারেন্ট সীমিত করতে সিরিজ রিঅ্যাক্টর যোগ করুন",
                 ],
             },
+            "breaker_duty_warning": {
+                "title": "{element} ব্রেকারের ডিউটি রেটিংয়ের কাছাকাছি পৌঁছেছে",
+                "detail": "{element} এ ফল্ট কারেন্ট Ik'' {value} kA — ব্রেকারের ব্রেকিং রেটিং {limit} kA।{message_suffix}",
+                "causes": [
+                    "ব্রেকার রেটিংয়ের কাছাকাছি ফল্ট লেভেল",
+                    "কঠিন উৎস (কম উৎস ইম্পিড্যান্স)",
+                ],
+                "actions": [
+                    "ব্রেকারের নিরাপত্তা মার্জিন যাচাই করুন",
+                    "প্রয়োজনে উচ্চতর রেটিংয়ের ব্রেকার বসান",
+                    "ফল্ট কারেন্ট সীমিত করতে সিরিজ রিঅ্যাক্টর যোগ করুন",
+                ],
+            },
+            "fuse_duty": {
+                "title": "{element} ফিউজের ডিউটি রেটিংয়ে পৌঁছেছে বা ছাড়িয়েছে",
+                "detail": "{element} এ ফল্ট কারেন্ট Ik'' {value} kA — ফিউজের ব্রেকিং রেটিং {limit} kA।{message_suffix}",
+                "causes": [
+                    "ফিউজের ব্রেকিং রেটিংয়ের উপরে ফল্ট লেভেল",
+                    "কঠিন উৎস (কম উৎস ইম্পিড্যান্স)",
+                ],
+                "actions": [
+                    "উচ্চতর রেটিংয়ের ফিউজ বসান",
+                    "কারেন্ট-লিমিটিং ফিউজ ব্যবহার করুন",
+                    "ফল্ট কারেন্ট সীমিত করতে সিরিজ রিঅ্যাক্টর যোগ করুন",
+                ],
+            },
+            "fuse_duty_warning": {
+                "title": "{element} ফিউজের ডিউটি রেটিংয়ের কাছাকাছি পৌঁছেছে",
+                "detail": "{element} এ ফল্ট কারেন্ট Ik'' {value} kA — ফিউজের ব্রেকিং রেটিং {limit} kA।{message_suffix}",
+                "causes": [
+                    "ফিউজ রেটিংয়ের কাছাকাছি ফল্ট লেভেল",
+                    "কঠিন উৎস (কম উৎস ইম্পিড্যান্স)",
+                ],
+                "actions": [
+                    "ফিউজের নিরাপত্তা মার্জিন যাচাই করুন",
+                    "প্রয়োজনে উচ্চতর রেটিংয়ের ফিউজ বসান",
+                    "ফল্ট কারেন্ট সীমিত করতে সিরিজ রিঅ্যাক্টর যোগ করুন",
+                ],
+            },
             "peak_making": {
                 "title": "{element} ব্রেকারের মেকিং রেটিং ছাড়িয়েছে",
-                "detail": "{element} এ পিক ফল্ট কারেন্ট ip {value} kA — ব্রেকারের মেকিং রেটিং {limit} kA।",
+                "detail": "{element} এ পিক ফল্ট কারেন্ট ip {value} kA — ব্রেকারের মেকিং রেটিং {limit} kA।{message_suffix}",
                 "causes": [
                     "ব্রেকার রেটিংয়ের উপরে পিক ফল্ট কারেন্ট",
                     "কঠিন উৎস (কম উৎস ইম্পিড্যান্স)",
@@ -562,7 +640,13 @@ def _formatted_values(kind: str, value, limit, na: str) -> tuple[str, str, str, 
     )
 
 
-def _build_explanation(kind: str, violation, templates: dict) -> dict:
+def _build_explanation(
+    kind: str,
+    violation,
+    templates: dict,
+    *,
+    switches_by_id: dict | None = None,
+) -> dict:
     element = str(getattr(violation, "element", "") or "")
     rule = str(getattr(violation, "rule", "") or "")
     message = str(getattr(violation, "message", "") or "")
@@ -578,6 +662,18 @@ def _build_explanation(kind: str, violation, templates: dict) -> dict:
         )
     elif kind == "generic":
         template = templates["kinds"]["generic"]
+    elif kind == "breaker_duty":
+        sw = (switches_by_id or {}).get(element)
+        is_fuse = (
+            getattr(sw, "kind", None) == "FUSE"
+            if sw is not None
+            else ("fuse" in message.lower())
+        )
+        if is_fuse:
+            tkey = "fuse_duty_warning" if severity == "warning" else "fuse_duty"
+        else:
+            tkey = "breaker_duty_warning" if severity == "warning" else "breaker_duty"
+        template = templates["kinds"][tkey]
     else:
         template = templates["kinds"][kind]
 
@@ -589,6 +685,7 @@ def _build_explanation(kind: str, violation, templates: dict) -> dict:
         "element": element,
         "rule": rule,
         "message": message,
+        "message_suffix": f" {message}" if message else "",
         "value": value_text,
         "limit": limit_text,
         "value_pct": value_pct,
@@ -718,8 +815,14 @@ def explain_grid(grid, *, lf=None, sc=None, rules=None, lang="en") -> dict:
     except Exception:
         pass
 
+    switches_by_id = {sw.id: sw for sw in getattr(grid, "switches", []) or []}
     raw_explanations = [
-        _build_explanation(_classify(violation), violation, templates)
+        _build_explanation(
+            _classify(violation),
+            violation,
+            templates,
+            switches_by_id=switches_by_id,
+        )
         for violation in violations
     ]
     if not converged:

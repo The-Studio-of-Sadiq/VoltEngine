@@ -355,27 +355,49 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
   return result;
 }
 
+/** Cut `value` to at most `max` Unicode code points so surrogate pairs are never split. */
+export function truncateCodePoints(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length <= max ? value : chars.slice(0, max).join("");
+}
+
+/** Every id already used or referenced anywhere in `grid` (elements, diagrams, substations). */
+export function allModelIds(grid: Grid): Set<string> {
+  return new Set<string>([
+    ...(grid.buses ?? []).map((e) => e.id),
+    ...(grid.external_grids ?? []).map((e) => e.id),
+    ...(grid.lines ?? []).map((e) => e.id),
+    ...(grid.transformers ?? []).map((e) => e.id),
+    ...(grid.transformers3w ?? []).map((e) => e.id),
+    ...(grid.loads ?? []).map((e) => e.id),
+    ...(grid.motors ?? []).map((e) => e.id),
+    ...(grid.static_generators ?? []).map((e) => e.id),
+    ...(grid.generators ?? []).map((e) => e.id),
+    ...(grid.storages ?? []).map((e) => e.id),
+    ...(grid.shunts ?? []).map((e) => e.id),
+    ...(grid.switches ?? []).map((e) => e.id),
+    ...(grid.dc_buses ?? []).map((e) => e.id),
+    ...(grid.batteries ?? []).map((e) => e.id),
+    ...(grid.chargers ?? []).map((e) => e.id),
+    ...(grid.dc_loads ?? []).map((e) => e.id),
+    ...(grid.dc_lines ?? []).map((e) => e.id),
+    ...(grid.earthing_grids ?? []).map((e) => e.id),
+    ...(grid.annotations ?? []).map((e) => e.id),
+    ...(grid.relays ?? []).map((e) => e.id),
+    ...(grid.coordination_pairs ?? []).map((e) => e.id),
+    ...(grid.substations ?? []).flatMap((s) => [
+      s.id,
+      ...(s.buses ?? []),
+      ...(s.diagram_id ? [s.diagram_id] : []),
+    ]),
+    ...(grid.voltage_levels ?? []).flatMap((e) => (typeof e?.id === "string" ? [e.id] : [])),
+    ...(grid.bays ?? []).flatMap((e) => (typeof e?.id === "string" ? [e.id] : [])),
+    ...(grid.diagrams ?? []).flatMap((d) => [d.id, ...(d.annotations ?? []).map((a) => a.id)]),
+  ]);
+}
+
 export function nextId(grid: Grid, prefix: string): string {
-  const ids = new Set(
-    [
-      ...(grid.buses ?? []),
-      ...(grid.external_grids ?? []),
-      ...(grid.lines ?? []),
-      ...(grid.transformers ?? []),
-      ...(grid.transformers3w ?? []),
-      ...(grid.loads ?? []),
-      ...(grid.motors ?? []),
-      ...(grid.static_generators ?? []),
-      ...(grid.generators ?? []),
-      ...(grid.storages ?? []),
-      ...(grid.shunts ?? []),
-      ...(grid.switches ?? []),
-      ...(grid.annotations ?? []),
-      ...(grid.relays ?? []),
-      ...(grid.coordination_pairs ?? []),
-      ...(grid.diagrams ?? []).flatMap((diagram) => diagram.annotations ?? []),
-    ].map((item) => item.id),
-  );
+  const ids = allModelIds(grid);
   let index = 1;
   while (ids.has(`${prefix}-${index}`)) index += 1;
   return `${prefix}-${index}`;

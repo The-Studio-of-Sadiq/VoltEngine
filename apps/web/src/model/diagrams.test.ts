@@ -612,4 +612,24 @@ describe("store activeDiagram and undo/redo", () => {
     useEditor.getState().setActiveDiagram(created.id);
     expect(useEditor.getState().selectedId).toBe("load-main");
   });
+
+  it("createDiagram skips substation ids, dead substation diagram_ids, and preserves emoji names", () => {
+    const weird: Grid = {
+      ...factoryGrid,
+      substations: [
+        { id: "diagram-1", name: "Sub 1", buses: ["bus-04kv"], diagram_id: "diagram-2" },
+      ],
+    };
+    const created = createDiagram(weird, `${"x".repeat(127)}🚀`, { kind: "empty" });
+    expect(created.id).toBe("diagram-3");
+    const d1 = created.grid.diagrams!.find((d) => d.id === created.id)!;
+    expect(Array.from(d1.name)).toHaveLength(128);
+    expect(d1.name.endsWith("🚀")).toBe(true);
+    expect(() => encodeURIComponent(d1.name)).not.toThrow();
+
+    const dup = createDiagram(created.grid, d1.name, { kind: "empty" });
+    const d2 = dup.grid.diagrams!.find((d) => d.id === dup.id)!;
+    expect(() => encodeURIComponent(d2.name)).not.toThrow();
+    expect(Array.from(d2.name).length).toBeLessThanOrEqual(128);
+  });
 });

@@ -1,6 +1,6 @@
 import type { NodeChange } from "@xyflow/react";
 import { applyElkLayout, busWidths } from "./elkLayout";
-import { applyFlowNodeChanges, gridToFlow, type ElementKind, type FlowNode, type Grid } from "./flow";
+import { allModelIds, applyFlowNodeChanges, gridToFlow, truncateCodePoints, type ElementKind, type FlowNode, type Grid } from "./flow";
 import { spotForBus, spotOnBus } from "./place";
 import type { Annotation, Diagram, DiagramItem, NodeLayout } from "./voltgrid";
 
@@ -160,45 +160,28 @@ export function diagramView(grid: Grid, diagramId: string | null): Grid {
 }
 
 function nextDiagramId(grid: Grid): string {
-  const taken = new Set((grid.diagrams ?? []).map((d) => d.id));
+  const taken = allModelIds(grid);
   let n = 1;
   while (taken.has(`diagram-${n}`)) n += 1;
   return `diagram-${n}`;
 }
 
 function uniqueDiagramName(grid: Grid, desired: string, excludeId?: string): string {
-  const base = (desired.trim() || "Diagram").slice(0, 128);
+  const base = truncateCodePoints(desired.trim() || "Diagram", 128);
   const taken = new Set((grid.diagrams ?? []).filter((d) => d.id !== excludeId).map((d) => d.name));
   taken.add("Whole network");
   if (!taken.has(base)) return base;
   let n = 2;
   while (true) {
     const suffix = ` ${n}`;
-    const candidate = `${base.slice(0, 128 - suffix.length)}${suffix}`;
+    const candidate = `${truncateCodePoints(base, 128 - suffix.length)}${suffix}`;
     if (!taken.has(candidate)) return candidate;
     n += 1;
   }
 }
 
 export function nextDiagramNoteId(grid: Grid): string {
-  const taken = new Set<string>([
-    ...(grid.buses ?? []).map((e) => e.id),
-    ...(grid.external_grids ?? []).map((e) => e.id),
-    ...(grid.lines ?? []).map((e) => e.id),
-    ...(grid.transformers ?? []).map((e) => e.id),
-    ...(grid.transformers3w ?? []).map((e) => e.id),
-    ...(grid.loads ?? []).map((e) => e.id),
-    ...(grid.motors ?? []).map((e) => e.id),
-    ...(grid.static_generators ?? []).map((e) => e.id),
-    ...(grid.generators ?? []).map((e) => e.id),
-    ...(grid.storages ?? []).map((e) => e.id),
-    ...(grid.shunts ?? []).map((e) => e.id),
-    ...(grid.switches ?? []).map((e) => e.id),
-    ...(grid.annotations ?? []).map((e) => e.id),
-    ...(grid.relays ?? []).map((e) => e.id),
-    ...(grid.coordination_pairs ?? []).map((e) => e.id),
-    ...(grid.diagrams ?? []).flatMap((d) => [d.id, ...(d.annotations ?? []).map((a) => a.id)]),
-  ]);
+  const taken = allModelIds(grid);
   let n = 1;
   while (taken.has(`note-${n}`)) n += 1;
   return `note-${n}`;
@@ -213,7 +196,7 @@ function cloneAnnotationsWithFreshIds(grid: Grid, annotations: Annotation[]): An
   });
 }
 
-function suppliedBuses(grid: Grid, targetBus: string): Set<string> {
+export function suppliedBuses(grid: Grid, targetBus: string): Set<string> {
   const activeBuses = new Set((grid.buses ?? []).filter((b) => b.in_service !== false).map((b) => b.id));
   if (!(grid.buses ?? []).some((b) => b.id === targetBus)) return new Set();
 

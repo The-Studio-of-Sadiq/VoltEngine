@@ -5,6 +5,7 @@ Approved by owner 2026-12-24. Schema 1.2.
 ## Substations, voltage levels, bays
 - Substation: id, name, voltage levels list, bays list.
 - Equipment outside substations stays at top level (backward compat).
+- Changed in E4: a substation stores a list of busbars, its diagram and the position of its block. Equipment belongs to it through its busbars. Voltage levels and bays are not used yet.
 - Changed in E3: the main drawing keeps its positions on the equipment. Only extra diagrams store their own positions, so existing files do not change.
 
 ## Diagrams

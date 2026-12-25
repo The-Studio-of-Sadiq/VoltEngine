@@ -12,9 +12,12 @@ import type { Generator } from "../model/voltgrid";
 import { studyLabel } from "../model/i18n";
 import { loadingTone, voltageTone } from "../model/results";
 import { STUDY_ACTIONS, type StudyActionId } from "../model/studies";
+import { renameSubstation, substationStatus, voltagesOf, type OverviewBlock } from "../model/substations";
 import { RELAY_CURVES } from "../model/tcc";
+import type { Substation } from "../model/voltgrid";
 import { AndesPanel, DynScenariosPanel, LineConstantsPanel } from "../panels/StudiesPanel";
 import { Meter, VoltageBand } from "./Gauges";
+import { AddSubstationsDialog, EditSubstationBusesDialog } from "./SubstationDialogs";
 import { Fact } from "./editor/Fact";
 import { hasEditor } from "./editor/kinds";
 import { Icon } from "./icons";
@@ -67,7 +70,7 @@ const BUS_KEYS = new Set(["bus", "from_bus", "to_bus", "hv_bus", "mv_bus", "lv_b
 const PHASE_KEYS = /^(phases|[pq]_[abc]_)/;
 
 export function Inspector() {
-  const { grid, mode, relays, selected, selectedAnnotation, selectedId, showPage } = useApp();
+  const { grid, mode, relays, selected, selectedAnnotation, selectedId, selectedSubstation, selectedUngrouped, showPage } = useApp();
   const workspace = useEditor((state) => state.workspace);
   const collapsePanel = useEditor((state) => state.collapsePanel);
   const relay = mode === "tcc" ? relays.find((item) => item.id === selectedId) : undefined;
@@ -82,11 +85,122 @@ export function Inspector() {
       </header>
       {mode === "all" ? <StudySettings />
         : relay ? <RelaySettings key={relay.id} />
+        : selectedSubstation ? <SubstationSettings key={selectedSubstation.id} substation={selectedSubstation} />
+        : selectedUngrouped ? <UngroupedBlockSettings key={selectedUngrouped.id} block={selectedUngrouped} />
         : selectedAnnotation ? <NoteSettings key={selectedAnnotation.id} />
         : selected ? <ElementSettings key={selected.element.id} />
         : <div className="empty">{mode === "tcc" ? "Select a curve or a device to change its settings." : (grid.buses?.length ? "Select equipment on the drawing, in the list or in the table." : "Place a busbar to start the drawing.")}</div>}
     </aside>
   );
+}
+
+const SUB_TONES = {
+  critical: ["red", "Critical"],
+  warning: ["amber", "Warning"],
+  ok: ["", "Within limits"],
+  stale: ["amber", "Out of date"],
+  unchecked: ["muted", "Not checked"],
+  off: ["muted", "Off"],
+} as const;
+
+function SubstationSettings({ substation }: { substation: Substation }) {
+  const { grid, mode, openSubstationView, overlays, ungroupSubstation, updateGrid } = useApp();
+  const [editingBuses, setEditingBuses] = useState(false);
+  const validBusIds = new Set((grid.buses ?? []).map((b) => b.id));
+  const busCount = (substation.buses ?? []).filter((id) => validBusIds.has(id)).length;
+  const voltages = voltagesOf(grid, substation);
+  const status = substationStatus(grid, overlays, mode, substation);
+  const [chipTone, chipLabel] = SUB_TONES[status.kind];
+
+  return <>
+    <header className="selected-card">
+      <h2>{substation.name}</h2>
+      <span className={`chip ${chipTone}`}>{chipLabel}</span>
+    </header>
+    <div className="facts">
+      <Fact label="Voltages" value={voltages || "None"} />
+      <Fact label="Busbars" value={String(busCount)} />
+      <Fact label="Status" value={status.text} />
+    </div>
+    <div className="panel-head">Settings</div>
+    <Field
+      label="Name"
+      value={substation.name}
+      onSave={(name) => updateGrid((model) => renameSubstation(model, substation.id, name))}
+    />
+    {status.problems.length > 0 && (
+      <>
+        <div className="panel-head">Problems<span>{status.problems.length}</span></div>
+        {status.problems.map((problem) => (
+          <button
+            key={`${problem.kind}:${problem.quantity}:${problem.elementId}`}
+            type="button"
+            className="tree-row"
+            onClick={() => openSubstationView(substation.id, problem.elementId)}
+          >
+            <span className={`dot ${problem.kind === "critical" ? "red" : "amber"}`} aria-hidden="true" />
+            <span className="n">{problem.text}</span>
+          </button>
+        ))}
+      </>
+    )}
+    <div className="property-actions">
+      <button type="button" className="primary-button" onClick={() => openSubstationView(substation.id)}>Open</button>
+      <button type="button" className="toolbar-btn" onClick={() => setEditingBuses(true)}>Edit busbars</button>
+      <button type="button" className="danger-button" onClick={() => ungroupSubstation(substation.id)}>Remove grouping</button>
+    </div>
+    <p className="empty">Equipment and diagrams stay in the network.</p>
+    {editingBuses && <EditSubstationBusesDialog substation={substation} onClose={() => setEditingBuses(false)} />}
+  </>;
+}
+
+function UngroupedBlockSettings({ block }: { block: OverviewBlock }) {
+  const { grid, mode, overlays, showInWholeNetwork } = useApp();
+  const faultBus = useEditor((state) => state.faultBus);
+  const [makingSub, setMakingSub] = useState(false);
+  const validBusIds = new Set((grid.buses ?? []).map((b) => b.id));
+  const busCount = (block.buses ?? []).filter((id) => validBusIds.has(id)).length;
+  const voltages = voltagesOf(grid, block);
+  const status = substationStatus(grid, overlays, mode, block);
+  const [chipTone, chipLabel] = SUB_TONES[status.kind];
+  const activeFault =
+    mode === "sc"
+      ? (faultBus && validBusIds.has(faultBus) ? faultBus : grid.buses?.[0]?.id ?? null)
+      : faultBus;
+  const targetBus = activeFault && block.buses?.includes(activeFault) ? activeFault : block.buses?.[0];
+
+  return <>
+    <header className="selected-card">
+      <h2>{block.name}</h2>
+      <span className={`chip ${chipTone}`}>{chipLabel}</span>
+    </header>
+    <div className="facts">
+      <Fact label="Voltages" value={voltages || "None"} />
+      <Fact label="Busbars" value={String(busCount)} />
+      <Fact label="Status" value={status.text} />
+    </div>
+    {status.problems.length > 0 && (
+      <>
+        <div className="panel-head">Problems<span>{status.problems.length}</span></div>
+        {status.problems.map((problem) => (
+          <button
+            key={`${problem.kind}:${problem.quantity}:${problem.elementId}`}
+            type="button"
+            className="tree-row"
+            onClick={() => showInWholeNetwork(problem.elementId)}
+          >
+            <span className={`dot ${problem.kind === "critical" ? "red" : "amber"}`} aria-hidden="true" />
+            <span className="n">{problem.text}</span>
+          </button>
+        ))}
+      </>
+    )}
+    <div className="property-actions">
+      <button type="button" className="primary-button" onClick={() => showInWholeNetwork(targetBus)}>Show in whole network</button>
+      <button type="button" className="toolbar-btn" onClick={() => setMakingSub(true)}>Make a substation</button>
+    </div>
+    {makingSub && <AddSubstationsDialog initialMode="choose" initialBuses={block.buses ?? []} onClose={() => setMakingSub(false)} />}
+  </>;
 }
 
 function NoteSettings() {
@@ -123,10 +237,10 @@ function RelaySettings() {
 }
 
 function ElementSettings() {
-  const { busChoices, deleteSelectedFromNetwork, diagramOnScreen, grid, mode, openEditor, properties, removeFromActiveDiagram, removeSelected, rotateSelected, selected, selectedOnDiagram, updateGrid } = useApp();
+  const { busChoices, deleteSelectedFromNetwork, diagramOnScreen, grid, mode, openEditor, overviewOnScreen, properties, removeFromActiveDiagram, removeSelected, rotateSelected, selected, selectedOnDiagram, updateGrid } = useApp();
   if (!selected) return null;
   const { kind, element } = selected;
-  const canRotate = selectedOnDiagram && kind !== "line" && kind !== "switch";
+  const canRotate = !overviewOnScreen && selectedOnDiagram && kind !== "line" && kind !== "switch";
   const save = (key: string) => (value: string) => updateGrid((model) => updateProperty(model, kind, element.id, key, value));
   const field = (spec: PropertySpec) => {
     const options = CHOICES[kind]?.[spec.key] ?? (BUS_KEYS.has(spec.key) ? busChoices.map((id) => [id, grid.buses?.find((bus) => bus.id === id)?.name || id]) : null);

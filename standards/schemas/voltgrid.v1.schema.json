@@ -3475,6 +3475,84 @@
       "title": "StudyResults",
       "type": "object"
     },
+    "Substation": {
+      "additionalProperties": true,
+      "description": "Substation container grouping busbars and an optional detail diagram (schema 1.2).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "buses": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
+          "title": "Buses",
+          "type": "array"
+        },
+        "diagram_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diagram Id"
+        },
+        "layout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubstationLayout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Substation",
+      "type": "object"
+    },
+    "SubstationLayout": {
+      "additionalProperties": false,
+      "description": "Canvas placement of a substation block on the overview (schema 1.2).",
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "SubstationLayout",
+      "type": "object"
+    },
     "Switch": {
       "additionalProperties": false,
       "description": "Breaker / disconnector at ``bus``, on the terminal of ``element``.\n\n``element_type == \"bus\"`` makes it a bus-coupler between ``bus`` and the bus\n``element``. Ratings feed the breaker-duty check (Icu >= Ik'', Icm >= ip).",
@@ -4469,8 +4547,7 @@
     "substations": {
       "description": "Substation containers (schema 1.2)",
       "items": {
-        "additionalProperties": true,
-        "type": "object"
+        "$ref": "#/$defs/Substation"
       },
       "title": "Substations",
       "type": "array"

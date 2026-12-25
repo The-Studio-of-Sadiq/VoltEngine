@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { useEffect } from "react";
 import { AppContext, useController } from "./app/controller";
 import { palette } from "./app/helpers";
+import { OverviewCanvas } from "./canvas/OverviewCanvas";
 import { SldCanvas } from "./canvas/SldCanvas";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HiddenInputs } from "./panels/HiddenInputs";
@@ -53,6 +54,7 @@ function applySizes({ panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact
 function App() {
   const controller = useController();
   const tool = useEditor((state) => state.tool);
+  const overview = useEditor((state) => state.overview);
   const { addElement, checked, enterMode, mode, notice, page, panning, violations } = controller;
   const {
     panelLeftWidth, panelRightWidth, dockHeight, ribbonCompact, collapsed,
@@ -75,9 +77,13 @@ function App() {
         <main className="center-panel">
           <ViewTabs />
           {!page && mode !== "all" && mode !== "tcc" && <DiagramStrip />}
-          {page ? <Page id={page} /> : <div className="stage">
+          {page ? <>
+            <Page id={page} />
+            {notice && <div className="notice" role="alert">{notice}</div>}
+          </> : <div className="stage">
             {mode === "all" ? <StudyCatalogue />
               : mode === "tcc" ? <CoordinationPlot />
+              : overview ? <ReactFlowProvider><OverviewCanvas panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} onOpenSubstation={controller.openSubstationView} onShowInWholeNetwork={controller.showInWholeNetwork} onDeleteSubstation={controller.ungroupSubstation} onBlockedAction={controller.overviewBlockedNotice} /></ReactFlowProvider>
               : <ReactFlowProvider><SldCanvas onPlace={addElement} toolLabel={palette.find((item) => item.kind === tool)?.label ?? ""}
                   panning={panning} problems={!checked ? "Not checked yet" : `${violations.length} ${violations.length === 1 ? "violation" : "violations"}`} onEdit={() => enterMode("build")} onOpenEditor={controller.openEditor} onAddToDiagram={controller.addSelectedToActiveDiagram} /></ReactFlowProvider>}
             {notice && <div className="notice" role="alert">{notice}</div>}

@@ -48,6 +48,34 @@ describe("numbers on the drawing", () => {
     expect(breakerDuty({ rated_breaking_ka: 50 }, { ikss_ka: 27, ip_ka: null })).toMatchObject({ makingUnchecked: false });
     expect(breakerDuty(rated, { ikss_ka: 60, ip_ka: null })).toMatchObject({ tone: "critical", makingUnchecked: true });
   });
+
+  it("106: judges CB (or missing kind) and FUSE (breaking only), ignoring DS and LBS in breakerDuty and annotate", () => {
+    for (const kind of ["DS", "LBS"] as const) {
+      expect(breakerDuty({ kind, rated_breaking_ka: 0.63 }, { ikss_ka: 10 })).toBeNull();
+    }
+    expect(breakerDuty({ kind: "CB", rated_breaking_ka: 25 }, { ikss_ka: 10 })).toMatchObject({ used: 40 });
+    expect(breakerDuty({ rated_breaking_ka: 25 }, { ikss_ka: 10 })).toMatchObject({ used: 40 });
+    // FUSE checks breaking capacity only (no making check, makingUnchecked false); 5 kA fuse at 9.4 kA is critical
+    expect(
+      breakerDuty({ kind: "FUSE", rated_breaking_ka: 5, rated_making_ka: 1 }, { ikss_ka: 9.4, ip_ka: null }),
+    ).toMatchObject({ used: 188, limitedByMaking: false, makingUnchecked: false, tone: "critical" });
+
+    const swGrid = {
+      ...grid,
+      switches: [
+        { id: "sw-cb", name: "CB", bus: "hv", element_type: "line", element: "ln", kind: "CB", rated_breaking_ka: 25 },
+        { id: "sw-fuse", name: "Fuse", bus: "hv", element_type: "line", element: "ln", kind: "FUSE", rated_breaking_ka: 5 },
+        { id: "sw-lbs", name: "LBS", bus: "hv", element_type: "line", element: "ln", kind: "LBS", rated_breaking_ka: 0.63 },
+        { id: "sw-ds", name: "DS", bus: "hv", element_type: "line", element: "ln", kind: "DS" },
+      ],
+    } as unknown as Grid;
+    const sc = { study: "short_circuit", converged: true, solver: "x", solver_version: "1", short_circuit: { hv: { ikss_ka: 9.4, ip_ka: 20 } } };
+    const { notes } = annotate(swGrid, { short_circuit: { data: sc as never, key: modelKey(swGrid) } }, "sc", null);
+    expect(notes.get("sw-cb")?.readings).toHaveLength(1);
+    expect(notes.get("sw-fuse")).toMatchObject({ tone: "critical", readings: [{ value: "188", unit: "% of Icu", tone: "critical" }] });
+    expect(notes.get("sw-lbs")?.readings).toEqual([]);
+    expect(notes.get("sw-ds")?.readings).toEqual([]);
+  });
 });
 
 describe("generators", () => {

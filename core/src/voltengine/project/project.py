@@ -439,6 +439,8 @@ def search_project(folder: str | Path, query: str, limit: int = 50) -> dict[str,
                 haystacks.append((el.id, list_name, getattr(el, "name", "") or text))
         for diagram in getattr(grid, "diagrams", []):
             haystacks.append((diagram.id, "diagrams", diagram.name or ""))
+        for sub in getattr(grid, "substations", []):
+            haystacks.append((sub.id, "substations", sub.name or ""))
         for eid, list_name, label in haystacks:
             if needle in eid.lower() or needle in label.lower():
                 if len(matches) >= limit:

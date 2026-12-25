@@ -5,7 +5,7 @@ import { studyLabel } from "../model/i18n";
 import { STUDY_ACTIONS } from "../model/studies";
 import { MODES } from "./NavRibbon";
 
-type Command = { name: string; hint: string; run: () => void; disabled?: boolean };
+type Command = { name: string; hint: string; run: () => void; disabled?: boolean; selectsEquipment?: boolean };
 
 export function CommandSearch() {
   const { commandOpen } = useApp();
@@ -19,7 +19,7 @@ function Dialog() {
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const opener = useRef(document.activeElement as HTMLElement | null);
-  const close = () => { setCommandOpen(false); opener.current?.focus?.(); };
+  const close = (restoreFocus = true) => { setCommandOpen(false); if (restoreFocus) opener.current?.focus?.(); };
 
   const commands: Command[] = [
     ...MODES.map(([id, label]) => ({ name: label, hint: "View", run: () => (id === "lf" || id === "sc" ? app.showPage(id) : app.enterMode(id)) })),
@@ -61,11 +61,19 @@ function Dialog() {
     { name: "Create project from this folder", hint: "Project", disabled: !app.voltProjectDir || app.projectBusy, run: () => void app.createProject() },
     ...STUDY_ACTIONS.map((study) => ({ name: studyLabel(study.id, study.label, lang), hint: "Study", run: () => { app.setStudyId(study.id); app.enterMode(study.id === "arc_flash" ? "arc" : "all"); } })),
   ];
-  const elements = useMemo<Command[]>(() => palette.flatMap(({ kind, label }) => records(grid, kind).map((element) => ({ name: elementName(element), hint: `${label}, ${element.id}`, run: () => select(element.id) }))), [grid, select]);
+  const elements = useMemo<Command[]>(() => palette.flatMap(({ kind, label }) => records(grid, kind).map((element) => ({ name: elementName(element), hint: `${label}, ${element.id}`, selectsEquipment: true, run: () => select(element.id) }))), [grid, select]);
   const needle = query.trim().toLowerCase();
   const usable = commands.filter((command) => !command.disabled);
   const found = (needle ? [...usable, ...elements].filter((item) => `${item.name} ${item.hint}`.toLowerCase().includes(needle)) : usable).slice(0, 60);
-  const go = (command?: Command) => { if (command) { close(); command.run(); } };
+  const go = (command?: Command) => {
+    if (!command) return;
+    const fromSubstationBlock = Boolean(command.selectsEquipment && opener.current?.closest?.(".substation-block"));
+    close(!fromSubstationBlock);
+    if (fromSubstationBlock) {
+      (opener.current?.closest<HTMLElement>(".canvas-wrap") ?? document.querySelector<HTMLElement>(".canvas-wrap"))?.focus?.();
+    }
+    command.run();
+  };
   const move = (step: number) => {
     const next = Math.max(0, Math.min(found.length - 1, at + step));
     setAt(next);

@@ -16,6 +16,7 @@ export function GitPanel() {
     newBranchName,
     projectFolder,
     select,
+    selectSubstationOnOverview,
     setActiveDiagram,
     setNewBranchName,
     setSelectedGitBranch,
@@ -26,6 +27,11 @@ export function GitPanel() {
   const rowAction = (entry: { list: string; id: string }): (() => void) | null => {
     if (entry.list === "diagrams") {
       return (grid.diagrams ?? []).some((diagram) => diagram.id === entry.id) ? () => setActiveDiagram(entry.id) : null;
+    }
+    if (entry.list === "substations") {
+      return (grid.substations ?? []).some((sub) => sub.id === entry.id)
+        ? () => selectSubstationOnOverview(entry.id)
+        : null;
     }
     return () => select(entry.id);
   };

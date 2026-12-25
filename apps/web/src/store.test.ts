@@ -1,8 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useEditor } from "./store";
 import type { StudyResults } from "./model/voltgrid";
+import { UNGROUPED_PREFIX, createSubstation, openSubstation, overviewGrid, removeSubstation, renameSubstation } from "./model/substations";
+import { deleteDiagram } from "./model/diagrams";
+import { addAnnotation, deleteElement, type Grid } from "./model/flow";
 
 const initialGrid = useEditor.getState().grid;
+
+describe("opening a file", () => {
+  it("keeps a busbar only in the first substation that lists it", () => {
+    const bus = initialGrid.buses![0].id;
+    const grid: Grid = { ...initialGrid, schema_version: "1.2", substations: [{ id: "s1", name: "One", buses: [bus] }, { id: "s2", name: "Two", buses: [bus] }] };
+    useEditor.getState().openTab(grid);
+    expect(useEditor.getState().grid.substations!.map((s) => s.buses)).toEqual([[bus], []]);
+    useEditor.getState().replaceGrid(grid);
+    expect(useEditor.getState().grid.substations!.map((s) => s.buses)).toEqual([[bus], []]);
+  });
+});
 const loadFlowResult: StudyResults = {
   study: "load_flow",
   converged: true,
@@ -323,5 +337,214 @@ describe("documents, undo and late answers", () => {
     expect(useEditor.getState()).toMatchObject({ doc, past });
     expect(useEditor.getState().overlays.load_flow).toBeDefined();
     store.closeTab(other);
+  });
+});
+
+describe("editor store overview and substations", () => {
+  beforeEach(() => {
+    useEditor.setState({
+      grid: initialGrid,
+      results: null,
+      resultKind: null,
+      selectedId: null,
+      past: [],
+      future: [],
+      dirty: false,
+      activeDiagram: null,
+      overview: false,
+      tool: null,
+      revision: 0,
+      tabs: [{ id: "tab-1", grid: initialGrid, filePath: null, fileName: "factory_substation.volt.json", dirty: false }],
+      activeTabId: "tab-1",
+    });
+  });
+
+  it("openOverview implies activeDiagram null, setActiveDiagram turns overview off, kept per tab and reset on replaceGrid", () => {
+    const { grid, id } = createSubstation(initialGrid, "LV", ["bus-04kv"]);
+    const opened = openSubstation(grid, id);
+    useEditor.setState({ grid: opened.grid, revision: 1 });
+
+    useEditor.getState().setActiveDiagram(opened.diagramId);
+    expect(useEditor.getState().activeDiagram).toBe(opened.diagramId);
+    expect(useEditor.getState().overview).toBe(false);
+
+    useEditor.getState().openOverview();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().activeDiagram).toBeNull();
+    expect(useEditor.getState().revision).toBe(3);
+
+    // Per workspace tab
+    const tab2 = useEditor.getState().openTab(initialGrid, { fileName: "second.volt.json" });
+    expect(useEditor.getState().overview).toBe(false);
+
+    useEditor.getState().switchTab("tab-1");
+    expect(useEditor.getState().overview).toBe(true);
+
+    // setActiveDiagram(null) turns overview off
+    useEditor.getState().setActiveDiagram(null);
+    expect(useEditor.getState().overview).toBe(false);
+    expect(useEditor.getState().activeDiagram).toBeNull();
+
+    // replaceGrid resets overview to false
+    useEditor.getState().openOverview();
+    useEditor.getState().replaceGrid(initialGrid, { fileName: "new.volt.json", clean: true });
+    expect(useEditor.getState().overview).toBe(false);
+    useEditor.getState().closeTab(tab2);
+  });
+
+  it("edited() prunes substations and moving a block keeps study results", () => {
+    const { grid, id } = createSubstation(initialGrid, "LV", ["bus-04kv", "bus-mcc"]);
+    useEditor.getState().updateGrid(() => grid);
+    useEditor.getState().setResult(loadFlowResult);
+    useEditor.getState().openOverview();
+
+    const { blocks } = overviewGrid(useEditor.getState().grid);
+    const nodeId = [...blocks.entries()].find(([, sub]) => sub.id === id)![0];
+    useEditor.getState().applyNodeChanges([
+      { type: "position", id: nodeId, position: { x: 400, y: 250 }, dragging: false },
+    ]);
+
+    expect(useEditor.getState().grid.substations?.[0].layout).toEqual({ x: 400, y: 250 });
+    expect(useEditor.getState().results).toBe(loadFlowResult);
+
+    // Deleting a busbar prunes it from substation
+    useEditor.getState().updateGrid((g) => deleteElement(g, "bus-mcc"));
+    expect(useEditor.getState().grid.substations?.[0].buses).toEqual(["bus-04kv"]);
+  });
+
+  it("undo/redo returns to overview on substation-only edits, stays on overview when editing there, and handles opening a substation in one undo step", () => {
+    useEditor.getState().openOverview();
+    const created = createSubstation(useEditor.getState().grid, "LV", ["bus-04kv"]);
+    useEditor.getState().updateGrid(() => created.grid);
+    useEditor.getState().updateGrid((g) => renameSubstation(g, created.id, "LV Main"));
+
+    // Switch to whole network, then undo rename -> returns to overview
+    useEditor.getState().setActiveDiagram(null);
+    expect(useEditor.getState().overview).toBe(false);
+    useEditor.getState().undo();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().grid.substations?.[0].name).toBe("LV");
+
+    // Redo rename -> stays on overview
+    useEditor.getState().redo();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().grid.substations?.[0].name).toBe("LV Main");
+
+    // Opening substation for the first time is one undo step, and undoing returns to overview without dangling activeDiagram
+    const opened = openSubstation(useEditor.getState().grid, created.id);
+    useEditor.getState().updateGrid(() => opened.grid);
+    useEditor.getState().setActiveDiagram(opened.diagramId);
+    expect(useEditor.getState().activeDiagram).toBe(opened.diagramId);
+    expect(useEditor.getState().overview).toBe(false);
+
+    useEditor.getState().undo();
+    expect(useEditor.getState().activeDiagram).toBeNull();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().grid.diagrams ?? []).toHaveLength(0);
+
+    // Deleting an element while on overview, then undoing stays on overview
+    useEditor.getState().updateGrid((g) => deleteElement(g, "load-mcc"));
+    useEditor.getState().undo();
+    expect(useEditor.getState().overview).toBe(true);
+    expect((useEditor.getState().grid as Grid).loads?.some((l) => l.id === "load-mcc")).toBe(true);
+
+    // Ungrouping and undoing returns to overview
+    useEditor.getState().updateGrid((g) => removeSubstation(g, created.id));
+    useEditor.getState().setActiveDiagram(null);
+    useEditor.getState().undo();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().grid.substations?.length).toBe(1);
+  });
+
+  it("undo jumping to overview clears a selected note and armed placement tool (item 14)", () => {
+    // Have a note on Whole network, then create & rename a substation on overview
+    useEditor.getState().updateGrid((g) => addAnnotation(g, undefined, "Hello", "note-1"));
+    useEditor.getState().openOverview();
+    const created = createSubstation(useEditor.getState().grid, "LV", ["bus-04kv"]);
+    useEditor.getState().updateGrid(() => created.grid);
+    useEditor.getState().updateGrid((g) => renameSubstation(g, created.id, "LV Main"));
+
+    // Go to Whole network, select the note, and arm a placement tool
+    useEditor.getState().setActiveDiagram(null);
+    useEditor.getState().select("note-1");
+    useEditor.getState().setTool("load");
+
+    // Undo rename -> jumps to overview and clears both note selection and tool
+    useEditor.getState().undo();
+    expect(useEditor.getState().overview).toBe(true);
+    expect(useEditor.getState().selectedId).toBeNull();
+    expect(useEditor.getState().tool).toBeNull();
+  });
+
+  it("redo of deleting a substation diagram lands on Whole network, not Substations (item 17)", () => {
+    const created = createSubstation(useEditor.getState().grid, "LV", ["bus-04kv"]);
+    const opened = openSubstation(created.grid, created.id);
+    useEditor.getState().updateGrid(() => opened.grid);
+    useEditor.getState().setActiveDiagram(opened.diagramId);
+    expect(useEditor.getState().activeDiagram).toBe(opened.diagramId);
+    expect(useEditor.getState().overview).toBe(false);
+
+    // Delete the substation's diagram -> lands on Whole network
+    useEditor.getState().updateGrid((g) => deleteDiagram(g, opened.diagramId!));
+    expect(useEditor.getState().overview).toBe(false);
+    expect(useEditor.getState().activeDiagram).toBeNull();
+
+    // Undo -> diagram returns and is shown
+    useEditor.getState().undo();
+    expect(useEditor.getState().overview).toBe(false);
+    expect(useEditor.getState().activeDiagram).toBe(opened.diagramId);
+
+    // Redo -> diagram deleted again, lands on Whole network (overview stays false)
+    useEditor.getState().redo();
+    expect(useEditor.getState().overview).toBe(false);
+    expect(useEditor.getState().activeDiagram).toBeNull();
+  });
+
+  it("ungrouped blocks cannot store positions and clear selection when leaving overview", () => {
+    const { grid } = createSubstation(initialGrid, "LV", ["bus-04kv"]);
+    useEditor.getState().updateGrid(() => grid);
+    useEditor.getState().openOverview();
+
+    const { blocks } = overviewGrid(useEditor.getState().grid);
+    const ungr = [...blocks.values()].find((b) => b.ungrouped)!;
+    expect(ungr.id.startsWith(UNGROUPED_PREFIX)).toBe(true);
+
+    useEditor.getState().select(ungr.id);
+    useEditor.getState().applyNodeChanges([
+      { type: "position", id: ungr.id, position: { x: 999, y: 999 }, dragging: false },
+    ]);
+    expect(useEditor.getState().grid.substations).toHaveLength(1);
+
+    useEditor.getState().setActiveDiagram(null);
+    expect(useEditor.getState().selectedId).toBeNull();
+  });
+
+  it("clears selectedId of an ungrouped block that no longer exists after edited, undo, or redo", () => {
+    const { grid } = createSubstation(initialGrid, "LV", ["bus-04kv"]);
+    useEditor.getState().updateGrid(() => grid);
+    useEditor.getState().openOverview();
+
+    const { blocks } = overviewGrid(useEditor.getState().grid);
+    const ungr = [...blocks.values()].find((b) => b.ungrouped)!;
+    useEditor.getState().select(ungr.id);
+    expect(useEditor.getState().selectedId).toBe(ungr.id);
+
+    // Grouping the ungrouped busbars removes that ungrouped block -> edited() clears selectedId
+    useEditor.getState().updateGrid((g) => createSubstation(g, "Rest", ungr.buses ?? []).grid);
+    expect(useEditor.getState().selectedId).toBeNull();
+
+    // Undo brings back ungrouped block; re-select it, then undo back to ungrouped state or redo -> clears when missing
+    useEditor.getState().undo();
+    useEditor.getState().select(ungr.id);
+    useEditor.getState().redo();
+    expect(useEditor.getState().selectedId).toBeNull();
+
+    // Select a different ungrouped block that only exists when only Rest is grouped, or test undo removing ungrouped block
+    useEditor.getState().undo();
+    expect(overviewGrid(useEditor.getState().grid).blocks.has(ungr.id)).toBe(true);
+    useEditor.getState().select(ungr.id);
+    // Undoing the first createSubstation merges all buses into one different ungrouped block -> old ungr.id no longer exists
+    useEditor.getState().undo();
+    expect(useEditor.getState().selectedId).toBeNull();
   });
 });

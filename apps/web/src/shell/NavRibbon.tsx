@@ -53,7 +53,16 @@ function Ribbon() {
   const { busy, enterMode, mode, nav, page, panning, setDrawer, setPanning, showPage } = app;
   const tool = useEditor((state) => state.tool);
   const setTool = useEditor((state) => state.setTool);
-  const pick = (kind: ElementKind) => { setPanning(false); if (mode !== "build" || page) enterMode("build"); setTool(tool === kind ? null : kind); };
+  const pick = (kind: ElementKind) => {
+    if (app.overview) {
+      if (mode !== "build" || page) enterMode("build");
+      app.overviewBlockedNotice();
+      return;
+    }
+    setPanning(false);
+    if (mode !== "build" || page) enterMode("build");
+    setTool(tool === kind ? null : kind);
+  };
   const equipment = ([kind, label]: [ElementKind, string]) => (
     <button key={kind} type="button" className="tool palette-item" data-kind={kind} aria-pressed={tool === kind} draggable
       title={`${label}: click, then click the drawing. Or drag it there.`}
@@ -70,11 +79,13 @@ function Ribbon() {
       </Group>
       <Group label="Edit">
         <Tool icon="undo" label="Undo" onClick={app.undo} /><Tool icon="redo" label="Redo" onClick={app.redo} />
-        <Tool icon="rotate" label="Rotate" disabled={!app.selected || app.selected.kind === "line" || app.selected.kind === "switch" || !app.selectedOnDiagram} onClick={app.rotateSelected} />
+        <Tool icon="rotate" label="Rotate" disabled={app.overviewOnScreen || !app.selected || app.selected.kind === "line" || app.selected.kind === "switch" || !app.selectedOnDiagram} onClick={app.rotateSelected} />
         {app.diagramOnScreen ? <>
           <Tool icon="trash" label="Remove from diagram" disabled={!app.selectedOnDiagram || app.selected?.kind === "line" || app.selected?.kind === "switch"} onClick={app.removeFromActiveDiagram} />
           <Tool icon="trash" label="Delete from network" disabled={!app.selected && !app.selectedAnnotation} onClick={app.deleteSelectedFromNetwork} />
-        </> : <Tool icon="trash" label="Delete" disabled={!app.selected && !app.selectedAnnotation} onClick={app.removeSelected} />}
+        </> : app.selectedSubstation ? (
+          <Tool icon="trash" label="Remove grouping" onClick={app.removeSelected} />
+        ) : <Tool icon="trash" label="Delete" disabled={!app.selected && !app.selectedAnnotation} onClick={app.removeSelected} />}
         <Tool icon="tidy" label="Tidy Layout" disabled={busy} onClick={() => void app.autoLayout()} />
       </Group>
       <Group label="Automate"><Tool icon="spark" label="Assistant" onClick={() => setDrawer("ai")} /><Tool icon="code" label="Script" onClick={() => setDrawer("script")} /></Group>

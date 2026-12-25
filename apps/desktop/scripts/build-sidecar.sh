@@ -38,6 +38,7 @@ echo "Building onedir sidecar with PyInstaller for $TARGET_TRIPLE..."
   --paths "$REPO_ROOT/core/src" \
   --copy-metadata pandapower \
   --collect-data pandapower \
+  --add-data "$REPO_ROOT/core/src/voltengine/locales/*.json:voltengine/locales" \
   --collect-submodules voltengine \
   --collect-submodules jinja2 \
   --collect-submodules xhtml2pdf \

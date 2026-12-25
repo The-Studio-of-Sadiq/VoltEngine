@@ -49,6 +49,9 @@ All notable changes to VoltEngine. Versions follow the package version in
 ### Changed
 
 - Files that name the circuit of a relay cannot be opened by older versions.
+- **Languages**: texts are kept in one file per language, so a new language needs
+  no code change and missing texts fall back to English. "Explain issues" follows
+  the language of the app. The Bengali texts were corrected by a native speaker.
 - An earth fault behind an imported transformer without a vector group can now be
   0 kA, because no earthing is invented. A message names the transformer.
 - Study results change for networks with motors. See

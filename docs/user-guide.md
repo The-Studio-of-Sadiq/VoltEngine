@@ -171,7 +171,7 @@ results table and the raw JSON for the last run. Choose a **target bus**
   current the relay measures. Set it: without it, arc flash cannot tell an
   incomer relay from a feeder relay.
 - **Explainer**: rule-based explanations of violations and
-  non-convergence, in English in the UI (Bangla/en via the API `lang`).
+  non-convergence, in the language chosen in the settings menu (API: `lang`).
 
 ### 5.4 Earthing (IEEE 80)
 

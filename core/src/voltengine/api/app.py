@@ -443,11 +443,20 @@ def compliance_dashboard(payload: dict) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _language(payload: dict) -> str:
+    from voltengine.locales import resolve_language
+
+    try:
+        return resolve_language(payload.get("lang") or "en")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/checks/explain")
 def explain_grid_endpoint(payload: dict) -> dict:
     """Rule-based explanation of violations/non-convergence (G2, no LLM).
 
-    Body: {grid, pack_id?, lang?: "en"|"bn"}. Runs load flow + model
+    Body: {grid, pack_id?, lang?} (lang: a language of voltengine.locales). Runs load flow + model
     check server-side; breaker-duty explanations appear only when a
     short-circuit result is embedded in the payload grid results.
     """
@@ -455,9 +464,7 @@ def explain_grid_endpoint(payload: dict) -> dict:
     from voltengine.checks.explainer import explain_grid
 
     grid = _parse_grid(payload)
-    lang = str(payload.get("lang", "en"))
-    if lang not in ("en", "bn"):
-        raise HTTPException(status_code=400, detail=f"unsupported lang {lang!r}; use 'en' or 'bn'")
+    lang = _language(payload)
     rules = _rules_for(payload, grid) if payload.get("pack_id") else None
     return explain_grid(grid, rules=rules, lang=lang)
 
@@ -1649,9 +1656,7 @@ def llm_narrate(payload: dict) -> dict:
 
     grid = _parse_grid(payload)
     cfg = _llm_config(payload)
-    lang = str(payload.get("lang", "en"))
-    if lang not in ("en", "bn"):
-        raise HTTPException(status_code=400, detail="lang must be 'en' or 'bn'")
+    lang = _language(payload)
     return narrate(cfg, grid, lang=lang)
 
 

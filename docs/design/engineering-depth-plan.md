@@ -50,7 +50,7 @@ Last updated 2026-12-25.
 |---|---|---|---|---|
 | 1 | F31, F32, F35, F41, F42 to F47 | Wrong or too favourable results | E5 merged | Merged in pull request 24, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) is closed |
 | 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Fixed on `fix/study-accuracy`, waiting to be merged |
-| 3 | F9 to F12, F20 to F29, F33, F34, F36 to F40, F48, F49, F55 to F65 | Rest of the fix stage | | Open |
+| 3 | F9, F10, F12, F20 to F29, F33, F34, F36 to F40, F48, F49, F55 to F66 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -449,7 +449,7 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F8 | Done: warn when the two ends of a cable or line are at different voltages |
 | F9 | Measure every "Used in" label by changing the field and comparing results |
 | F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
-| F11 | Bengali check: the owner reads through the texts in `docs/review/bengali-check.xlsx`; put the corrections into the app afterwards |
+| F11 | Done on 26 December 2026: the owner checked all 191 Bengali texts and corrected 29. Texts now live in one file per language |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
 | F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Since E3, an older file keeps its version until it gets an extra diagram. Decided on 26 December 2026: that is acceptable |
 | F20 | The OpenDSS load-flow check now includes motors, every supply and the vector group. Three-winding transformers are still missing (F36), so it can only check part of the example plant |
@@ -498,6 +498,7 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F63 | Arc flash 2002: the equipment type cannot be chosen, so low-voltage switchgear is treated as a panel, and the default "grounded" gives about 23 % less energy than an ungrounded system |
 | F64 | Arc flash: a clearing time entered for one busbar is not used for a busbar joined to it by a closed bus switch |
 | F65 | RAW and CGMES import: three-winding transformers still get a default vector group without a note |
+| F66 | Translation of the remaining fixed English texts. Set aside for now, see [issue 26](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/26) |
 
 ### Results that changed with the release blockers
 

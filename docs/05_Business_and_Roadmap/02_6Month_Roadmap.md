@@ -45,4 +45,4 @@
 
 * **Deliverables:**  
   * Field-test on real RMG factory audit SLDs and 500 kWp rooftop solar projects.  
-  * Fix UX friction, publish open-source core on GitHub, and launch Pro tier beta.
+  * Fix UX friction, and publish the project on GitHub.

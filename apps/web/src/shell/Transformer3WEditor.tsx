@@ -3,6 +3,7 @@ import { useApp } from "../app/controller";
 import { patchItem } from "../app/helpers";
 import { fixed, power } from "../model/annotate";
 import { TRANSFORMER3W_FIELDS } from "../model/fields";
+import { CONFIRM_VECTOR_GROUP, transformerPatch, vectorGroupAssumed } from "../model/transformer";
 import {
   checkTransformer3W,
   clockShift3W,
@@ -29,6 +30,12 @@ export function Transformer3WEditor({ transformer }: { transformer: Transformer3
   const { lf, faults } = useFresh();
 
   const hasResults = Boolean(lf || faults);
+  const assumed = vectorGroupAssumed(transformer);
+  const fields = useMemo(() => {
+    if (!assumed) return TRANSFORMER3W_FIELDS;
+    const idx = TRANSFORMER3W_FIELDS.findIndex((def) => def.key === "shift_lv_degree");
+    return [...TRANSFORMER3W_FIELDS.slice(0, idx + 1), CONFIRM_VECTOR_GROUP, ...TRANSFORMER3W_FIELDS.slice(idx + 1)];
+  }, [assumed]);
   const tabs = useMemo(() => (hasResults ? [...EDIT_TABS, "Results"] : [...EDIT_TABS]), [hasResults]);
 
   const handleFieldChange = useCallback(
@@ -44,15 +51,26 @@ export function Transformer3WEditor({ transformer }: { transformer: Transformer3
 
   const handleSave = useCallback(
     (patch: Record<string, unknown>) => {
-      updateGrid((model) => ({
-        ...model,
-        transformers3w: patchItem(model.transformers3w, transformer.id, patch as Partial<Transformer3W>),
-      }));
+      updateGrid((model) => {
+        const current = model.transformers3w?.find((unit) => unit.id === transformer.id) ?? transformer;
+        return {
+          ...model,
+          transformers3w: patchItem(model.transformers3w, transformer.id, transformerPatch(current, patch) as Partial<Transformer3W>),
+        };
+      });
     },
-    [transformer.id, updateGrid],
+    [transformer, updateGrid],
   );
 
-  const renderTabExtras = (tab: string, { draftItem, setField }: EditorContext<Transformer3W>) => {
+  const renderTabExtras = (tab: string, { draft: form, draftItem, setField }: EditorContext<Transformer3W>) => {
+    if (tab === "Rating" && assumed && !form.values.vector_group_confirmed && vectorGroupAssumed({ ...transformer, ...draftItem })) {
+      return (
+        <p className="tr-note">
+          The imported file gives no vector group. {String(form.values.vector_group)} was assumed from the phase shifts. Choose the real one, or confirm it.
+        </p>
+      );
+    }
+
   const draft = draftItem as unknown as Transformer3W;
     if (tab === "Impedance and losses") {
       const pairs = transformer3wPairs(draft);
@@ -232,7 +250,7 @@ export function Transformer3WEditor({ transformer }: { transformer: Transformer3
       idPrefix="tr3w"
       tabsLabel="Three-winding transformer sections"
       tabs={tabs}
-      fields={TRANSFORMER3W_FIELDS}
+      fields={fields}
       readField={readTransformer3WField}
       check={checkTransformer3W}
       onFieldChange={handleFieldChange}

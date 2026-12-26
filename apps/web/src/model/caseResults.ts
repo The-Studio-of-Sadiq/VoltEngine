@@ -6,10 +6,11 @@
  * Git differences stay readable.
  */
 
+import type { ArcRow } from "../store";
 import type { Grid } from "./flow";
 import type { StudyOptions } from "./studies";
 import type { StudyResults } from "./voltgrid";
-import { modelKey } from "./modelKey";
+import { arcFlashKey, modelKey } from "./modelKey";
 
 export type CaseResult = {
   caseId: string;
@@ -21,10 +22,15 @@ export type CaseResult = {
   /** Fingerprint of the network this result was solved for. */
   networkKey: string;
   result: StudyResults;
+  arc?: ArcRow[];
   runAt: string | null;
   /** Why the result is stale for the current model, or null when fresh. */
   staleReason: string | null;
 };
+
+function studyNetworkKey(grid: Grid, study: string): string {
+  return study === "arc_flash" ? arcFlashKey(grid) : modelKey(grid);
+}
 
 function optionKey(options: StudyOptions): string {
   return JSON.stringify(options);
@@ -39,7 +45,7 @@ export function caseResultKey(
   packVersion: string | null,
 ): string {
   return JSON.stringify({
-    network: modelKey(grid),
+    network: studyNetworkKey(grid, study),
     study,
     options: optionKey(options),
     pack_id: packId,
@@ -57,6 +63,7 @@ export function makeCaseResult(
   grid: Grid,
   result: StudyResults,
   runAt: string | null = null,
+  arc?: ArcRow[],
 ): CaseResult {
   return {
     caseId,
@@ -65,8 +72,9 @@ export function makeCaseResult(
     options,
     packId,
     packVersion,
-    networkKey: modelKey(grid),
+    networkKey: studyNetworkKey(grid, study),
     result,
+    ...(arc ? { arc } : {}),
     runAt: runAt ?? new Date().toISOString(),
     staleReason: null,
   };
@@ -83,11 +91,11 @@ export function caseResultFreshness(
   packVersion: string | null,
 ): { fresh: boolean; reason: string | null } {
   if (!stored) return { fresh: false, reason: "no result for this case yet" };
-  if (modelKey(grid) !== stored.networkKey) {
-    return { fresh: false, reason: "the network changed since this case was last run" };
-  }
   if (study !== stored.study) {
     return { fresh: false, reason: `study changed (was ${stored.study})` };
+  }
+  if (studyNetworkKey(grid, study) !== stored.networkKey) {
+    return { fresh: false, reason: "the network changed since this case was last run" };
   }
   if (optionKey(options) !== optionKey(stored.options)) {
     return { fresh: false, reason: "study options changed since this case was last run" };
@@ -133,6 +141,7 @@ export function compareCases(a: CaseResult, b: CaseResult): {
   voltages: Record<string, ComparedValue>;
   loadings: Record<string, ComparedValue>;
   faultCurrents: Record<string, ComparedValue>;
+  incidentEnergy: Record<string, ComparedValue>;
   violationsAdded: string[];
   violationsCleared: string[];
 } {
@@ -165,6 +174,15 @@ export function compareCases(a: CaseResult, b: CaseResult): {
     faultCurrents[busId] = compareValue(av, bv);
   }
 
+  const aArc = new Map((a.arc ?? []).map((row) => [row.bus_id, row.incident_energy_cal_cm2]));
+  const bArc = new Map((b.arc ?? []).map((row) => [row.bus_id, row.incident_energy_cal_cm2]));
+  const incidentEnergy: Record<string, ComparedValue> = {};
+  for (const busId of new Set([...aArc.keys(), ...bArc.keys()])) {
+    const av = numOrNull(aArc.get(busId));
+    const bv = numOrNull(bArc.get(busId));
+    incidentEnergy[busId] = compareValue(av, bv);
+  }
+
   const aViolations = new Set(listOf(rec(a.result).violations).map((v) => violationKey(rec(v))));
   const bViolations = new Set(listOf(rec(b.result).violations).map((v) => violationKey(rec(v))));
   const violationsAdded = [...bViolations].filter((k) => !aViolations.has(k)).sort();
@@ -175,6 +193,7 @@ export function compareCases(a: CaseResult, b: CaseResult): {
     voltages,
     loadings,
     faultCurrents,
+    incidentEnergy,
     violationsAdded,
     violationsCleared,
   };

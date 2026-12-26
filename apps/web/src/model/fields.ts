@@ -1868,6 +1868,17 @@ export const GENERATOR_FIELDS: FieldDef[] = [
     usedIn: ["Load flow", "Short circuit"],
   },
   {
+    key: "max_p_mw",
+    label: "Maximum active power",
+    unit: "MW",
+    tab: "Rating",
+    kind: "number",
+    min: 0,
+    optional: true,
+    help: "Highest active power the generator can give. Enter 0 for a synchronous condenser. If empty, the rated power is used.",
+    usedIn: ["Optimal power flow", "Security study", "DER/BESS dispatch"],
+  },
+  {
     key: "vn_kv",
     label: "Rated voltage",
     unit: "kV",

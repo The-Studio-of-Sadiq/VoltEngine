@@ -7,11 +7,12 @@ from typing import Any
 from voltengine.cgm.models import VoltGrid
 from voltengine.checks.arc_flash import (
     NO_FAULT_CURRENT,
-    _default_gap_mm,
     _range_error_2002,
     arc_flash_at_buses,
     arcing_current_2002,
     has_fault_current,
+    normalise_equipment_type,
+    resolve_2002_bus_options,
 )
 from voltengine.checks.arc_flash_2018 import (
     CONFIGS,
@@ -21,7 +22,7 @@ from voltengine.checks.arc_flash_2018 import (
     typical_geometry,
 )
 from voltengine.checks.tcc import clearing_times_from_relays
-from voltengine.solvers.bus_fusion import name_some
+from voltengine.solvers.bus_fusion import fuse_buses, name_some
 from voltengine.solvers.studies import run_short_circuit
 
 
@@ -38,6 +39,44 @@ def _positive_float(value: Any, name: str) -> float:
     if val <= 0.0:
         raise ValueError(f"{name} must be positive")
     return val
+
+
+def _spread_clearing_times(
+    grid: VoltGrid,
+    groups: dict[str, tuple[str, ...]],
+    times: dict[str, float],
+    *,
+    reduced: bool,
+) -> tuple[dict[str, float], dict[str, str], list[str]]:
+    """Give the time entered for one bus to all buses that closed bus switches join to it.
+
+    Returns the times, for each bus that took its time from another the bus it came
+    from, and a message for each group with different times.
+    """
+    spread = dict(times)
+    inherited: dict[str, str] = {}
+    msgs: list[str] = []
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        entered = [bid for bid in group if bid in times]
+        if not entered:
+            continue
+        values = [times[bid] for bid in entered]
+        max_val = max(values)
+        donor = next(bid for bid in entered if times[bid] == max_val)
+        if len(set(values)) > 1:
+            label = name_some(grid, entered)
+            kind = "clearing times for the reduced arcing current" if reduced else "clearing times"
+            msgs.append(
+                f"{label}: different {kind} are entered for busbars joined by closed bus switches. "
+                f"The longest, {max_val:g} s, is used for all of them."
+            )
+        for bid in group:
+            spread[bid] = max_val
+            if bid not in times or times[bid] != max_val:
+                inherited[bid] = donor
+    return spread, inherited, msgs
 
 
 def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -61,6 +100,20 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
         k: _positive_float(v, f"clearing_times_min[{k}]")
         for k, v in (opts.get("clearing_times_min") or {}).items()
     }
+    spread_messages: list[str] = []
+    inherited_avg: dict[str, str] = {}
+    inherited_min: dict[str, str] = {}
+    if clearing or clearing_min:
+        fusion = fuse_buses(grid)
+        if fusion.merged_switch_count > 0:
+            clearing, inherited_avg, msgs_avg = _spread_clearing_times(
+                grid, fusion.groups, clearing, reduced=False
+            )
+            clearing_min, inherited_min, msgs_min = _spread_clearing_times(
+                grid, fusion.groups, clearing_min, reduced=True
+            )
+            spread_messages.extend(msgs_avg)
+            spread_messages.extend(msgs_min)
     clearing_from_tcc = bool(opts.get("clearing_from_tcc"))
 
     raw_brk = opts.get("tcc_breaker_time_s")
@@ -91,16 +144,37 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
                 raise ValueError("enclosure_mm must contain 3 positive dimensions [h, w, d]")
             enclosure_tuple = vals  # type: ignore[assignment]
 
+    raw_eq_type = opts.get("equipment_type")
+    study_eq_type = normalise_equipment_type(raw_eq_type) if raw_eq_type is not None else None
+    raw_eq_types = opts.get("equipment_types")
+    if raw_eq_types is None:
+        eq_types: dict[str, str] = {}
+    elif not isinstance(raw_eq_types, dict):
+        raise ValueError("equipment_types must be a mapping of bus id to equipment type")
+    else:
+        eq_types = {k: normalise_equipment_type(v) for k, v in raw_eq_types.items()}
+    bus_ids = {bus.id for bus in grid.buses}
+    unknown_eq_buses = [bid for bid in eq_types if bid not in bus_ids]
+
+    study_cfg = opts.get("electrode_config")
+    raw_grounded = opts.get("grounded")
     kw2002: dict[str, Any] = {}
     if edition == "2002":
+        if raw_grounded is not None and not isinstance(raw_grounded, bool):
+            raise ValueError("grounded must be a boolean")
+        resolve_2002_bus_options(1.0, equipment_type=study_eq_type, electrode_config=study_cfg)
         if gap_mm is not None:
             kw2002["gap_mm"] = gap_mm
         if working_distance_mm is not None:
             kw2002["working_distance_mm"] = working_distance_mm
-        if opts.get("electrode_config") is not None:
-            kw2002["electrode_config"] = str(opts["electrode_config"])
-        if opts.get("grounded") is not None:
-            kw2002["grounded"] = bool(opts["grounded"])
+        if study_cfg is not None:
+            kw2002["electrode_config"] = study_cfg
+        if raw_grounded is not None:
+            kw2002["grounded"] = raw_grounded
+        if study_eq_type is not None:
+            kw2002["equipment_type"] = study_eq_type
+        if eq_types:
+            kw2002["equipment_types"] = eq_types
 
     sc = run_short_circuit(grid, fault="3ph", case=case, standard=standard)
     if not sc.converged:
@@ -137,7 +211,14 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             iarc, iarc_min = arcing_currents_2018(voc_kv, ik_ka, bus_gap, config)
             arcing_a[bus_id] = (iarc * 1000.0, iarc_min * 1000.0)
         else:
-            bus_gap = gap_mm if gap_mm is not None else _default_gap_mm(voc_kv)
+            _, bus_cfg, bus_gap, _ = resolve_2002_bus_options(
+                voc_kv,
+                equipment_type=study_eq_type,
+                electrode_config=study_cfg,
+                gap_mm=gap_mm,
+                working_distance_mm=working_distance_mm,
+                bus_equipment_type=eq_types.get(bus_id),
+            )
             range_err = _range_error_2002(voc_kv, ik_ka, bus_gap, bus_name=bus_name)
             if range_err is not None:
                 range_errors[bus_id] = range_err
@@ -146,8 +227,8 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             ias = arcing_current_2002(
                 voc_kv,
                 ik_ka,
-                gap_mm=gap_mm,
-                electrode_config=kw2002.get("electrode_config", "box"),
+                gap_mm=bus_gap,
+                electrode_config=bus_cfg,
             )
             arcing_a[bus_id] = tuple(ia * 1000.0 for ia in ias)
 
@@ -319,6 +400,27 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             ):
                 unused_min_buses.append(row["bus_id"])
 
+    for row in rows:
+        if "assumptions" not in row:
+            continue
+        bid = row["bus_id"]
+        if bid in inherited_avg:
+            donor = inherited_avg[bid]
+            donor_label = (buses[donor].name or "").strip() or donor
+            row["assumptions"].append(
+                f"clearing time entered for {donor_label}, joined by a closed bus switch"
+            )
+        if bid in inherited_min:
+            v_bus = float(getattr(buses.get(bid), "vn_kv", 0.0) or 0.0)
+            has_reduced = (edition == "2002" and v_bus < 1.0) or (edition == "2018" and v_bus <= 15.0)
+            if has_reduced and inherited_min[bid] != inherited_avg.get(bid):
+                donor_min = inherited_min[bid]
+                donor_min_label = (buses[donor_min].name or "").strip() or donor_min
+                row["assumptions"].append(
+                    f"clearing time for the reduced arcing current entered for {donor_min_label}, "
+                    "joined by a closed bus switch"
+                )
+
     prefix_messages: list[str] = []
     if range_errors:
         range_items = list(range_errors.items())
@@ -329,6 +431,11 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
                 f"{name_some(grid, rest)}: also outside the range of the "
                 f"IEEE 1584-{edition} model, so no arc energy is given."
             )
+    prefix_messages.extend(spread_messages)
+    if unknown_eq_buses:
+        prefix_messages.append(
+            f"Equipment type given for a busbar that is not in the project: {', '.join(unknown_eq_buses)}."
+        )
     if unused_min_buses:
         prefix_messages.append(
             f"{name_some(grid, unused_min_buses)}: the clearing time entered for the reduced "
@@ -349,6 +456,11 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             f"{name_some(grid, lv_high_band_buses)}: above 600 V and up to 1 kV the typical "
             "values of low voltage equipment are used where none are entered (gap 32 mm, "
             "working distance 457.2 mm). Enter the real values for other equipment."
+        )
+    if edition == "2018" and (study_eq_type is not None or eq_types):
+        messages.append(
+            "The IEEE 1584-2018 edition does not use the equipment type. "
+            "Enter electrode configuration, gap, working distance and enclosure instead."
         )
 
     resp: dict[str, Any] = {"rows": rows, "edition": edition, "solver": sc.solver}

@@ -46,14 +46,24 @@ andes 2.0.0 in the repo venv):
   ``H``/``D``/``xd1`` overrides via ``machine_params``. Messages name the
   machines that got a default. A machine that only a three-winding
   transformer connects to the slack bus is refused.
-- External grid -> ANDES ``Slack`` (``v0``/``a0`` from ``vm_pu``/``va_degree``).
-  If no in-service external grid exists, the first generator's bus becomes
-  the Slack (its ``p``/``q`` setpoints from schedule) and that machine's
-  GENCLS links to the Slack device. The same linking is used for a
-  generator sitting on the external-grid slack bus: experiments with
-  ANDES 2.0.0 show a separate PV + Slack pair on one bus freezes the
-  linked GENCLS, while linking GENCLS to the Slack device works.
-  Additional external grids become static ``PV`` voltage supports.
+- External grid -> one static device per external-grid busbar: ``Slack``
+  (``v0``/``a0`` from ``vm_pu``/``va_degree``) for the first busbar and
+  ``PV`` (``p0=0``, ``v0`` from ``vm_pu``) for any additional busbar. Multiple
+  in-service grids on one busbar share that single static device (with a
+  message if ``vm_pu`` differs). If no in-service external grid exists, the
+  first generator's bus becomes the Slack (its ``p``/``q`` setpoints from
+  schedule) and that machine's GENCLS links to the Slack device. For a
+  generator sitting on an external-grid busbar, a separate bus behind a
+  negligible reactance ``_X_GRID_BUS`` keeps both in ANDES (experiments with
+  ANDES 2.0.0 show a separate PV + Slack pair on one bus freezes the linked
+  GENCLS). When ``dynamics.grid_impedances`` gives a busbar an impedance
+  ``Z`` (``|Z| = 100 / level``, no IEC factor ``c``), one ``GENCLS`` with
+  ``Sn=base_mva``, ``D=0``, ``ra=R``, ``xd1=X`` (scaled to ``base_mva``),
+  and huge inertia ``M`` is linked to its static device so ANDES holds an
+  internal voltage behind ``Z``; its ``delta(0)`` is the reference angle and
+  it is excluded from reported generator outputs and weights. Without a fault
+  level the busbar stays an ideal source and a fault there raises
+  ``FAULT_AT_GRID``.
 - Loads -> ANDES ``PQ`` (``p0``/``q0`` in system-base pu, ``scaling``
   applied). Motors -> ANDES ``PQ`` via ``motors_as_loads`` (no motor
   dynamics; synchronous motors are not simulated as swinging machines).
@@ -117,6 +127,7 @@ from voltengine.solvers.dynamics import (
     apart_only_at_end,
     cut_off_message,
     estimated_rating_message,
+    grid_impedances,
     out_of_step,
     overrated_message,
     single_island_message,
@@ -129,6 +140,8 @@ _DEFAULT_XD1 = 0.25
 _MAX_POINTS = 2000
 _MIN_Z_FAULT = 1e-3
 _X_GRID_BUS = 1e-4  # pu, between the external grid and a machine on its bus
+_FIRST_EVENT_S = 1e-4  # ANDES skips part of an event at 0 s and then stops when the fault is cleared
+_EXT_GRID_M = 1e9  # huge inertia keeps an external-grid GENCLS angle constant
 
 # IEEE EXST1 exciter defaults (ANDES Kundur two-area case values).
 _EXST1_DEFAULTS = {
@@ -244,6 +257,8 @@ def run_andes(
         if not sw.closed and sw.element_type != "bus"
     }
 
+    ext_z, ext_msgs = grid_impedances(grid)
+
     ext_grid = next(
         (eg for eg in grid.external_grids if eg.in_service and eg.bus in bus_idx), None
     )
@@ -296,12 +311,24 @@ def run_andes(
         p0=slack_p0_pu,
         q0=slack_q0_pu,
     )
+    ext_static_by_bus: dict[str, tuple[str, float]] = {}
+    if ext_grid is not None:
+        ext_static_by_bus[slack_bus_id] = ("Slack_1", float(ext_grid.vm_pu))
     for eg in grid.external_grids:
         if not eg.in_service or eg.bus not in bus_idx or eg is ext_grid:
             continue
+        if eg.bus in ext_static_by_bus:
+            if abs(ext_static_by_bus[eg.bus][1] - float(eg.vm_pu)) > 1e-9:
+                messages.append(
+                    f"External grids on one busbar have different voltages; {eg.name or eg.id} "
+                    "follows the first one."
+                )
+            continue
+        pv_idx = f"{eg.id}__pv"
+        ext_static_by_bus[eg.bus] = (pv_idx, float(eg.vm_pu))
         ss.add(
             "PV",
-            idx=f"{eg.id}__pv",
+            idx=pv_idx,
             bus=bus_idx[eg.bus],
             Sn=float(base_mva),
             Vn=float(bus_by_id[eg.bus].vn_kv),
@@ -310,6 +337,9 @@ def run_andes(
             v0=float(eg.vm_pu),
             vmax=1.5,
             vmin=0.5,
+        )
+        messages.append(
+            f"Only the first external grid balances the active power in this study: {eg.name or eg.id} gives none."
         )
 
     modelled = grid.model_copy(update={"transformers3w": []})
@@ -342,11 +372,12 @@ def run_andes(
             )
         gen_bus, v_set = bus_idx[g.bus], float(g.vm_pu)
         p_pu, q_pu = float(g.p_mw) / base_mva, _gen_q_mvar(g.p_mw, g.cos_phi) / base_mva
-        if ext_grid is not None and g.bus == slack_bus_id:
+        if ext_grid is not None and g.bus in ext_static_by_bus:
             # On the grid's own bus ANDES would put the machine in place of the grid. A bus of its
             # own behind a negligible reactance keeps both; its voltage gives the entered Mvar.
+            v_grid = ext_static_by_bus[g.bus][1]
             gen_bus = len(buses) + 1 + len(gencls_idx_by_gen)
-            v_set = abs(slack_v0 + 1j * _X_GRID_BUS * complex(p_pu, -q_pu) / slack_v0)
+            v_set = abs(v_grid + 1j * _X_GRID_BUS * complex(p_pu, -q_pu) / v_grid)
             ss.add(
                 "Bus", idx=gen_bus, name=f"{g.id}__bus", Vn=float(bus.vn_kv),
                 v0=v_set, a0=slack_a0, vmax=1.5, vmin=0.5,
@@ -468,6 +499,28 @@ def run_andes(
     messages += overrated_message(orig_grid, gens)
     messages += estimated_rating_message(orig_grid, gens)
     messages += [f"{text}: {name_some(orig_grid, ids)}." for text, ids in assumed.items()]
+    messages += ext_msgs
+
+    ext_gencls_by_bus: dict[str, str] = {}
+    for bid, (static_idx, _vm) in ext_static_by_bus.items():
+        if bid not in ext_z:
+            continue
+        z_pu = ext_z[bid] * (float(base_mva) / 100.0)
+        dyn_idx = f"__ext_grid_{bus_idx[bid]}__gencls"
+        ss.add(
+            "GENCLS",
+            idx=dyn_idx,
+            bus=bus_idx[bid],
+            gen=static_idx,
+            Sn=float(base_mva),
+            Vn=float(bus_by_id[bid].vn_kv),
+            fn=freq,
+            D=0.0,
+            M=_EXT_GRID_M,
+            ra=float(z_pu.real),
+            xd1=float(z_pu.imag),
+        )
+        ext_gencls_by_bus[bid] = dyn_idx
 
     for ld in grid.loads:
         if not ld.in_service or ld.bus not in bus_idx:
@@ -601,9 +654,10 @@ def run_andes(
         )
         branch_idx_by_grid_id[tr.id] = tr.id
 
+    ideal_ext_buses = set(ext_static_by_bus) - set(ext_z)
     n_fault = 0
     n_toggle = 0
-    fault_windows: list[tuple[str, float | None]] = []
+    fault_ends: list[float | None] = []
     for ev in events:
         if not isinstance(ev, dict):
             raise ValueError(f"event must be a dict, got {type(ev).__name__}")
@@ -626,7 +680,7 @@ def run_andes(
             z_fault = float(ev.get("z", ev.get("impedance_pu", ev.get("xf", 0.05))))
             if z_fault <= 0:
                 raise ValueError("fault impedance z must be positive")
-            if ext_grid is not None and bus_id == slack_bus_id and FAULT_AT_GRID not in messages:
+            if bus_id in ideal_ext_buses and FAULT_AT_GRID not in messages:
                 messages.append(FAULT_AT_GRID)
             if z_fault < _MIN_Z_FAULT:
                 messages.append(
@@ -640,6 +694,8 @@ def run_andes(
                 if t_off <= t_on:
                     raise ValueError("fault t_off must be after t_on")
                 kwargs["tc"] = t_off
+            if t_on == 0.0 and (t_off is None or t_off > _FIRST_EVENT_S):
+                t_on = _FIRST_EVENT_S
             ss.add(
                 "Fault",
                 idx=f"Fault_{n_fault}",
@@ -650,7 +706,7 @@ def run_andes(
                 **kwargs,
             )
             n_fault += 1
-            fault_windows.append((bus_id, t_off))
+            fault_ends.append(t_off)
         elif etype == "trip":
             element = str(ev.get("element", "")).lower()
             if element not in ("line", "transformer"):
@@ -682,6 +738,7 @@ def run_andes(
     pflow_ok = bool(ss.PFlow.run())
     if not pflow_ok:
         return _empty_result([*messages, "ANDES power flow did not converge."])
+    _solve_voltages_at_faults(ss)
 
     ss.TDS.config.tf = float(tf)
     ss.TDS.config.tstep = float(dt)
@@ -714,9 +771,11 @@ def run_andes(
         tds_ok = False
     if ext_grid is not None:
         # The grid keeps its angle, so machines that slip together have lost synchronism too.
-        grid_deg = math.degrees(slack_a0)
-        separation = _separation_deg({**gen_angle, "": np.full(len(t_arr), grid_deg)})
         ref_rad = slack_a0
+        if slack_bus_id in ext_gencls_by_bus and len(t_arr) > 0:
+            ref_rad = _start_angle_rad(ss, ext_gencls_by_bus[slack_bus_id])
+        grid_deg = math.degrees(ref_rad)
+        separation = _separation_deg({**gen_angle, "": np.full(len(t_arr), grid_deg)})
     else:
         separation = _separation_deg(gen_angle)
         ref_rad = None
@@ -732,7 +791,7 @@ def run_andes(
         if tds_ok and loss and apart_only_at_end(angles_rad, weights, lost_idx, ref=ref_rad) == lost_idx:
             messages.append(apart_at_end_message(orig_grid, loss))
 
-    dead = _not_recovered(t_arr, bus_vm, fault_windows) if n_toggle == 0 else []
+    dead = _not_recovered(t_arr, bus_vm, fault_ends) if n_toggle == 0 else []
     if dead:
         messages.append(
             f"ANDES did not find the voltage again after the fault was cleared: {name_some(orig_grid, dead)} "
@@ -777,20 +836,20 @@ def run_andes(
     return result
 
 
-def _not_recovered(t_arr, bus_vm: dict, faults: list[tuple[str, float | None]]) -> list[str]:
-    """Faulted buses that stay at zero voltage for 0.1 s although every fault is cleared.
+def _not_recovered(t_arr, bus_vm: dict, faults: list[float | None]) -> list[str]:
+    """Buses that stay at zero voltage for 0.1 s although every fault is cleared.
 
     ANDES can settle on zero voltage there, which also solves its equations. When
     machines really slip, the voltage only touches zero for a moment.
     """
-    if not faults or any(t_off is None for _, t_off in faults):
+    if not faults or any(t_off is None for t_off in faults):
         return []
-    cleared = max(t_off for _, t_off in faults)
+    cleared = max(faults)
     t = np.asarray(t_arr, dtype=float)
     out = []
-    for bus in dict.fromkeys(bus for bus, _ in faults):
+    for bus, series in bus_vm.items():
         since = None
-        for time, vm in zip(t, np.asarray(bus_vm[bus], dtype=float)):
+        for time, vm in zip(t, np.asarray(series, dtype=float)):
             if time <= cleared or not abs(vm) < 0.01:
                 since = None
                 continue
@@ -799,6 +858,99 @@ def _not_recovered(t_arr, bus_vm: dict, faults: list[tuple[str, float | None]]) 
                 out.append(bus)
                 break
     return out
+
+
+def _solve_voltages_at_faults(ss) -> None:
+    """Give ANDES the bus voltages it looks for each time a fault starts or ends.
+
+    Its own first guess is the voltage before the fault, with angles that no longer fit the rotors.
+    From there it can fail, or settle on zero voltage at some bus, which also solves its equations.
+    Here the network is solved with every machine as a constant voltage behind its reactance. That
+    is exact for GENCLS and a good first guess for GENROU. The machine voltages, currents and fluxes
+    in the d and q axis must fit the new bus voltages: with the old ones the first step can still
+    lead to zero voltage.
+    """
+    if ss.Fault.n == 0:
+        return
+    a_addr, v_addr = np.asarray(ss.Bus.a.a), np.asarray(ss.Bus.v.a)
+
+    def voltages() -> np.ndarray:
+        return ss.dae.y[v_addr] * np.exp(1j * ss.dae.y[a_addr])
+
+    v_start = voltages()
+    s_load = np.zeros(len(v_start), dtype=complex)
+    if ss.PQ.n:
+        np.add.at(s_load, np.asarray(ss.PQ.a.a), ss.PQ.u.v * (ss.PQ.p0.v + 1j * ss.PQ.q0.v))
+    e_start: dict = {}
+
+    def solve() -> None:
+        lines = ss.Line.build_ybus()
+        y_bus = np.zeros((len(v_start), len(v_start)), dtype=complex)
+        np.add.at(y_bus, (np.asarray(lines.I).ravel(), np.asarray(lines.J).ravel()), np.asarray(lines.V).ravel())
+        diag = np.conj(s_load) / np.abs(v_start) ** 2
+        if ss.Shunt.n:
+            np.add.at(diag, np.asarray(ss.Shunt.a.a), ss.Shunt.u.v * (ss.Shunt.g.v + 1j * ss.Shunt.b.v))
+        np.add.at(diag, np.asarray(ss.Fault.a.a), ss.Fault.uf.v / (ss.Fault.rf.v + 1j * ss.Fault.xf.v))
+        current = np.zeros(len(v_start), dtype=complex)
+        held = np.ones(len(v_start), dtype=bool)  # by an ideal grid, if no machine replaces it
+        machines = []
+        for model in (ss.GENCLS, ss.GENROU):
+            if not model.n:
+                continue
+            at = np.asarray(model.a.a)
+            z = model.ra.v + 1j * (model.xd1.v if model is ss.GENCLS else model.xd2.v)
+            delta = ss.dae.x[np.asarray(model.delta.a)]
+            if model not in e_start:
+                v = v_start[at]
+                e_start[model] = v + z * np.conj((model.p0.v + 1j * model.q0.v) / v), np.array(model.delta0.v)
+            e, delta_start = e_start[model]
+            np.add.at(diag, at, 1.0 / z)
+            e = e * np.exp(1j * (delta - delta_start))
+            np.add.at(current, at, e / z)
+            machines.append((model, at, z, delta, e))
+            held[at] = False
+        static = {int(a) for m in (ss.Slack, ss.PV) for a in np.asarray(m.a.a)}
+        held &= np.isin(np.arange(len(v_start)), list(static))
+        y_bus[np.diag_indices_from(y_bus)] += diag
+        y_bus[held] = np.eye(len(v_start))[held]
+        current[held] = v_start[held]
+        try:
+            v_new = np.linalg.solve(y_bus, current)
+        except np.linalg.LinAlgError:
+            return
+        # The angle nearest to the one before, so that it does not jump by a full turn.
+        turn = np.angle(v_new * np.exp(-1j * ss.dae.y[a_addr]))
+        ss.dae.y[a_addr] += turn
+        ss.dae.y[v_addr] = np.abs(v_new)
+        for model, at, z, delta, e in machines:
+            to_dq = np.exp(1j * (0.5 * np.pi - delta))
+            v_dq, i_dq = v_new[at] * to_dq, (e - v_new[at]) / z * to_dq
+            psi = v_dq + model.ra.v * i_dq
+            for var, value in (
+                (model.vd, v_dq.real), (model.vq, v_dq.imag), (model.Id, i_dq.real),
+                (model.Iq, i_dq.imag), (model.psid, psi.imag), (model.psiq, -psi.real),
+            ):
+                ss.dae.y[np.asarray(var.a)] = value
+
+    def after(callback):
+        def run(is_time):
+            action = callback(is_time)
+            if action:
+                solve()
+                # Setting tiny residuals to zero stops the solution of a nearly bolted fault near a grid.
+                ss.TDS.config.reset_tiny = 0 if np.any(ss.Fault.uf.v) else 1
+            return action
+
+        return run
+
+    ss.Fault.tf.callback = after(ss.Fault.tf.callback)
+    ss.Fault.tc.callback = after(ss.Fault.tc.callback)
+
+
+def _start_angle_rad(ss, dyn_idx: str) -> float:
+    """Internal angle of a GENCLS device at the start of the run."""
+    k = [str(x) for x in ss.GENCLS.idx.v].index(dyn_idx)
+    return float(np.asarray(ss.dae.ts.x, dtype=float)[0, int(np.asarray(ss.GENCLS.delta.a).ravel()[k])])
 
 
 def _extract_series(ss, gencls_idx_by_gen: dict[str, str], bus_idx: dict[str, int]):

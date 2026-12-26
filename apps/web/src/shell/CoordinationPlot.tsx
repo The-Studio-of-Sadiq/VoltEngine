@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useApp } from "../app/controller";
-import { checkPair, relayPickup, relayTime, relayTms } from "../model/coordination";
+import { checkPair, relayPickup, relayTime, relayTms, relayVoltageScale } from "../model/coordination";
 import type { Relay } from "../model/voltgrid";
 import { fixed } from "../model/annotate";
 
@@ -41,16 +41,32 @@ function Plot() {
 
   const shown = useMemo(() => (draft ? relays.map((relay) => (relay.id === draft.id ? draft : relay)) : relays), [draft, relays]);
   const live = useMemo(() => ({ ...grid, relays: shown }), [grid, shown]);
-  const checks = coordinationPairs.map((pair) => checkPair(live, pair, tccCurrents.amps)).filter((check) => check !== null);
+  const scale = useMemo(() => relayVoltageScale(grid, relays), [grid, relays]);
+  const checks = coordinationPairs.map((pair) => checkPair(live, pair, tccCurrents.pairs)).filter((check) => check !== null);
   const check = checks.find((item) => item.upstream.id === selectedId || item.downstream.id === selectedId) ?? checks.find((item) => !item.ok) ?? checks[0];
 
   // Axes come from the saved settings, so they hold still during a drag.
   const [i0, i1] = useMemo(() => {
-    const amps = [...relays.map(relayPickup), ...Object.values(tccCurrents.amps)].filter((value) => value > 0);
-    if (!amps.length) return [1, 5];
-    const low = Math.log10(Math.min(...amps)) - 0.35;
-    return [Math.floor(low * 2) / 2, Math.max(Math.ceil((Math.log10(Math.max(...amps)) + 0.25) * 2) / 2, low + 2)];
-  }, [relays, tccCurrents]);
+    const amps: number[] = [];
+    for (const relay of relays) {
+      const f = scale.factor(relay);
+      amps.push(relayPickup(relay) * f);
+      const own = tccCurrents.relays[relay.id];
+      if (own != null && own > 0) amps.push(own * f);
+    }
+    for (const pair of coordinationPairs) {
+      const entry = tccCurrents.pairs[pair.id];
+      if (!entry) continue;
+      const up = relays.find((relay) => relay.id === pair.upstream_relay);
+      const down = relays.find((relay) => relay.id === pair.downstream_relay);
+      if (up && entry.upstream != null && entry.upstream > 0) amps.push(entry.upstream * scale.factor(up));
+      if (down && entry.downstream != null && entry.downstream > 0) amps.push(entry.downstream * scale.factor(down));
+    }
+    const positive = amps.filter((value) => value > 0);
+    if (!positive.length) return [1, 5];
+    const low = Math.log10(Math.min(...positive)) - 0.35;
+    return [Math.floor(low * 2) / 2, Math.max(Math.ceil((Math.log10(Math.max(...positive)) + 0.25) * 2) / 2, low + 2)];
+  }, [coordinationPairs, relays, scale, tccCurrents]);
   const w = size.w - PAD.left - PAD.right;
   const h = size.h - PAD.top - PAD.bottom;
   const px = (amps: number) => PAD.left + ((Math.log10(amps) - i0) / (i1 - i0)) * w;
@@ -92,29 +108,38 @@ function Plot() {
     setDraft(null);
   };
 
+  const kvText = (kv: number) => `${+kv.toFixed(4)} kV`;
   const both = check?.upstreamTime != null && check.downstreamTime != null ? { up: py(check.upstreamTime), down: py(check.downstreamTime) } : null;
-  const faultX = check?.current ? px(check.current) : null;
+  const downBaseAmps = check?.downstreamCurrent != null && check.downstreamCurrent > 0 ? check.downstreamCurrent * scale.factor(check.downstream) : null;
+  const upBaseAmps = check?.upstreamCurrent != null && check.upstreamCurrent > 0 ? check.upstreamCurrent * scale.factor(check.upstream) : null;
+  const faultX = downBaseAmps != null ? px(downBaseAmps) : null;
+  const upFaultX = upBaseAmps != null && downBaseAmps != null && Math.abs(upBaseAmps - downBaseAmps) / downBaseAmps > 0.01 ? px(upBaseAmps) : null;
   const faultBus = check && (grid.buses?.find((bus) => bus.id === check.downstream.bus)?.name || check.downstream.bus);
+  const downKv = check ? scale.busKv(check.downstream.bus) : null;
+  const upKv = check ? scale.busKv(check.upstream.bus) : null;
   const flip = faultX != null && faultX > size.w - 170;
+  const upFlip = upFaultX != null && upFaultX > size.w - 170;
+  const marginUpX = upFaultX ?? faultX;
   return (
     <div className="coordination" ref={holder}>
       <svg className="tcc-plot" width={size.w} height={size.h} role="group" aria-label="Time-current curves">
         <defs><clipPath id="tcc-area"><rect x={PAD.left} y={PAD.top} width={w} height={h} /></clipPath></defs>
         {ticks(i0, i1).map(({ value, major }) => <g key={`i${value}`}><path className={`tcc-gridline${major ? " major" : ""}`} d={`M${px(value)} ${PAD.top}v${h}`} />{(major || String(value)[0] === "3") && <text className="tcc-axis-label" x={px(value)} y={PAD.top + h + 18} textAnchor="middle">{ampText(value)}</text>}</g>)}
         {ticks(T0, T1).map(({ value, major }) => <g key={`t${value}`}><path className={`tcc-gridline${major ? " major" : ""}`} d={`M${PAD.left} ${py(value)}h${w}`} />{major && <text className="tcc-axis-label" x={PAD.left - 8} y={py(value) + 4} textAnchor="end">{value} s</text>}</g>)}
-        <text className="tcc-axis-label" x={PAD.left + w} y={size.h - 8} textAnchor="end">Current</text>
+        <text className="tcc-axis-label" x={PAD.left + w} y={size.h - 8} textAnchor="end">{scale.mixed && scale.baseKv != null ? `Current at ${kvText(scale.baseKv)}` : "Current"}</text>
         <g clipPath="url(#tcc-area)">
           {shown.map((relay, index) => {
-            const from = Math.log10(relayPickup(relay) * 1.03);
+            const f = scale.factor(relay);
+            const from = Math.log10(relayPickup(relay) * f * 1.03);
             const top = 10 ** (T1 + 0.3);
             let d = "";
             let label: { x: number; y: number } | null = null;
             for (let k = 0; k <= 140; k += 1) {
-              const amps = 10 ** (from + (k / 140) * (i1 - from));
-              const time = relayTime(relay, amps);
+              const baseAmps = 10 ** (from + (k / 140) * (i1 - from));
+              const time = relayTime(relay, baseAmps / f);
               if (time == null || time > top) continue;
-              d += `${d ? "L" : "M"}${px(amps).toFixed(1)} ${py(time).toFixed(1)}`;
-              if (!label && py(time) > PAD.top + 26 + index * 22) label = { x: px(amps) + 12, y: py(time) };
+              d += `${d ? "L" : "M"}${px(baseAmps).toFixed(1)} ${py(time).toFixed(1)}`;
+              if (!label && py(time) > PAD.top + 26 + index * 22) label = { x: px(baseAmps) + 12, y: py(time) };
             }
             const on = selectedId === relay.id;
             return (
@@ -135,10 +160,14 @@ function Plot() {
         </g>
         {faultX != null && check && <>
           <path className="tcc-fault" d={`M${faultX} ${PAD.top}v${h}`} />
-          <text className="tcc-axis-label" x={faultX + (flip ? -8 : 8)} y={PAD.top + 14} textAnchor={flip ? "end" : "start"}>Fault at {faultBus}, {fixed(check.current! / 1000, 1)} kA</text>
-          {both && <g className={check.ok ? "tcc-margin" : "tcc-margin critical"}>
-            <path d={`M${faultX - 6} ${both.up}h12M${faultX - 6} ${both.down}h12M${faultX} ${both.up}V${both.down}`} />
-            <text x={faultX + (flip ? -13 : 13)} textAnchor={flip ? "end" : "start"} y={Math.abs(both.up - both.down) < 40 ? Math.max(PAD.top + 34, Math.min(both.up, both.down) - 14) : (both.up + both.down) / 2 + 5}>{fixed(check.margin!, 2)}<tspan dx="3">s margin</tspan></text>
+          <text className="tcc-axis-label" x={faultX + (flip ? -8 : 8)} y={PAD.top + 14} textAnchor={flip ? "end" : "start"}>Fault at {faultBus}, {fixed(check.downstreamCurrent! / 1000, 1)} kA{scale.mixed && downKv != null ? ` at ${kvText(downKv)}` : ""}</text>
+          {upFaultX != null && <>
+            <path className="tcc-fault" d={`M${upFaultX} ${PAD.top}v${h}`} />
+            <text className="tcc-axis-label" x={upFaultX + (upFlip ? -8 : 8)} y={PAD.top + 28} textAnchor={upFlip ? "end" : "start"}>{check.upstream.name || check.upstream.id} sees {fixed(check.upstreamCurrent! / 1000, 1)} kA{scale.mixed && upKv != null ? ` at ${kvText(upKv)}` : ""}</text>
+          </>}
+          {both && marginUpX != null && <g className={check.ok ? "tcc-margin" : "tcc-margin critical"}>
+            <path d={`M${marginUpX - 6} ${both.up}h12M${faultX - 6} ${both.down}h12M${marginUpX} ${both.up}H${faultX}V${both.down}`} />
+            <text x={faultX + (flip ? -13 : 13)} textAnchor={flip ? "end" : "start"} y={Math.abs(both.up - both.down) < 40 ? Math.max(PAD.top + (upFaultX != null ? 46 : 34), Math.min(both.up, both.down) - 14) : (both.up + both.down) / 2 + 5}>{fixed(check.margin!, 2)}<tspan dx="3">s margin</tspan></text>
           </g>}
         </>}
       </svg>

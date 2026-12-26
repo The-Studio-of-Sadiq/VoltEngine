@@ -70,7 +70,14 @@ export function checkGenerator(
 
   const p = readNumber(item, "p_mw");
   const sn = readNumber(item, "sn_mva");
+  const maxP = readNumber(item, "max_p_mw");
   const cosPhi = readNumber(item, "cos_phi");
+  if (maxP != null && sn != null && maxP > sn) {
+    warnings.push(`Maximum active power ${maxP} MW is above the rated power of ${sn} MVA.`);
+  }
+  if (p != null && maxP != null && p > maxP) {
+    warnings.push(`Active power ${p} MW is above the maximum active power of ${maxP} MW.`);
+  }
   if (p != null && sn != null && sn > 0) {
     const rating = cosPhi != null ? sn * cosPhi : sn;
     if (Math.abs(p) > rating) {

@@ -8,7 +8,7 @@ from typing import Any
 import pandapower as pp
 
 from voltengine.cgm.models import BusResult, BranchResult, StudyResults, VoltGrid
-from voltengine.solvers.bus_fusion import switch_off_dead_parts
+from voltengine.solvers.bus_fusion import name_some, switch_off_dead_parts
 from voltengine.solvers.motor_loads import motors_as_loads
 from voltengine.solvers.pandapower_bridge import IdMap, to_pandapower
 from voltengine.solvers.studies import _isolated_buses
@@ -45,7 +45,7 @@ def _apply_costs_and_bounds(net, ids: IdMap, grid: VoltGrid, costs: dict[str, An
         pp.create_poly_cost(net, idx, "gen", cp1_eur_per_mw=price, cq1_eur_per_mvar=0.0)
         sn = gen.sn_mva
         net.gen.at[idx, "min_p_mw"] = 0.0
-        net.gen.at[idx, "max_p_mw"] = float(sn)
+        net.gen.at[idx, "max_p_mw"] = gen.mw_limit()
         if gen.min_q_mvar is not None:
             net.gen.at[idx, "min_q_mvar"] = float(gen.min_q_mvar)
         else:
@@ -95,7 +95,8 @@ def _extract_dispatch(net, ids: IdMap, grid: VoltGrid) -> dict[str, float]:
             continue
         idx = ids.pp_ref(gen.id)
         if idx in net.res_gen.index:
-            dispatch[gen.id] = float(net.res_gen.loc[idx, "p_mw"])
+            # The solver can return a tiny negative value for a unit at 0 MW.
+            dispatch[gen.id] = max(0.0, float(net.res_gen.loc[idx, "p_mw"]))
 
     for sgen in grid.static_generators:
         if not sgen.in_service:
@@ -179,7 +180,7 @@ def _no_solution_reason(grid: VoltGrid, costs: dict[str, Any] | None) -> str | N
         )
     most_mw = (
         fixed_mw
-        + sum(g.sn_mva for g in gens)
+        + sum(g.mw_limit() for g in gens)
         + sum(sg.p_mw * sg.scaling for sg in sgens if sg.id in priced)
     )
     if load_mw > most_mw:
@@ -192,6 +193,31 @@ def _no_solution_reason(grid: VoltGrid, costs: dict[str, Any] | None) -> str | N
     if load_mvar > most_mvar:
         return f"The load needs {load_mvar:.4g} Mvar but the generators can give only {most_mvar:.4g} Mvar."
     return None
+
+
+def mw_limit_messages(grid: VoltGrid) -> list[str]:
+    """Notes for in-service non-slack generators entered above their active-power limit."""
+    return [
+        f"Generator {gen.name or gen.id} is entered at {gen.p_mw:g} MW, "
+        f"above its limit of {gen.max_p_mw:g} MW. This study keeps it at or below the limit."
+        for gen in grid.generators
+        if gen.in_service
+        and not gen.slack
+        and gen.max_p_mw is not None
+        and gen.p_mw > gen.max_p_mw + 1e-6
+    ]
+
+
+def priced_storage_ids(grid: VoltGrid, costs: dict[str, Any] | None) -> list[str]:
+    """In-service storage of *grid* that appears in any price table of *costs*."""
+    if not costs:
+        return []
+    priced: set[str] = set()
+    for key in ("storages", "storage", "static_generators", "generators"):
+        table = costs.get(key)
+        if isinstance(table, dict):
+            priced.update(table)
+    return [st.id for st in grid.storages if st.in_service and st.id in priced]
 
 
 def run_opf(
@@ -208,7 +234,8 @@ def run_opf(
             - "ext_grid": $/MWh for all external grids (default 50.0)
             - "generators": {gen_id: $/MWh} for synchronous generators (default 10, 20, 30... in document order;
               a slack generator costs as much as an external grid)
-            - "static_generators": {sgen_id: $/MWh} for inverter-based generation (default 1.0)
+            - "static_generators": {sgen_id: $/MWh} for inverter-based generation (without a price a unit
+              runs at the output entered and costs nothing)
         algorithm: Load flow algorithm for OPF inner loop ("nr", "bfsw", etc.).
         enforce_q_lims: Enforce generator Q limits during OPF.
 
@@ -235,7 +262,12 @@ def run_opf(
 
     _apply_costs_and_bounds(net, ids, grid, costs)
 
-    messages: list[str] = []
+    messages: list[str] = mw_limit_messages(grid)
+    if storage_ids := priced_storage_ids(grid, costs):
+        messages.append(
+            f"The price for storage is not used: {name_some(grid, storage_ids)}. "
+            "Storage stays at the power entered."
+        )
     if any(
         trafo.in_service and trafo.tap_pos != trafo.tap_neutral and trafo.tap_step_percent > 0
         for trafo in grid.transformers

@@ -109,9 +109,15 @@ def _live_two_winding_transformers(grid: VoltGrid) -> list[Transformer2W]:
 
 def _assumed_vector_group_message(grid: VoltGrid) -> str | None:
     """Name the live transformers whose vector group the importer assumed, or None."""
+    live = reachable_buses(grid, supply_buses(grid))
+    three_winding = [
+        t3
+        for t3 in grid.transformers3w
+        if t3.in_service and live & {t3.hv_bus, t3.mv_bus, t3.lv_bus}
+    ]
     names = [
         tr.name or tr.id
-        for tr in _live_two_winding_transformers(grid)
+        for tr in (*_live_two_winding_transformers(grid), *three_winding)
         if tr.tags.get("vector_group_assumed") == tr.vector_group
     ]
     if not names:

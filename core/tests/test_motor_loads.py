@@ -519,6 +519,10 @@ def test_dashboard_trigger_dict_grid_lv_drop_and_harmonics():
     h = _hand_grid()
     hs = harmonic_scan(h, {"b": {5: 10.0}})
     hf = harmonic_frequency_scan(h, {"b": {5: 10.0}})
-    expected_harm = "Motors are not modelled at harmonic frequencies: m. They can shift a resonance, so the result is not always on the safe side."
+    expected_harm = (
+        "Motors count as their locked-rotor or subtransient reactance times the harmonic order: m. "
+        "A motor fed by a frequency converter does not act like this: take it out of service in this study. "
+        "With motors switched off the distortion can be higher."
+    )
     assert expected_harm in hs["messages"]
     assert expected_harm in hf["messages"]

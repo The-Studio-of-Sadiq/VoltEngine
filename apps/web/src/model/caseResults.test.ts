@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Grid } from "./flow";
-import { modelKey } from "./modelKey";
+import { arcFlashKey, modelKey } from "./modelKey";
 import {
   caseResultFreshness,
   caseResultKey,
@@ -98,5 +98,53 @@ describe("caseResults", () => {
     expect(Object.values(c.loadings).every((v) => !v.changed)).toBe(true);
     expect(c.violationsAdded).toEqual([]);
     expect(c.violationsCleared).toEqual([]);
+  });
+
+  it("arc_flash freshness tracks relay settings and maxExposureS", () => {
+    const arcGrid = {
+      ...grid,
+      relays: [{ id: "r1", bus: "b1", element: "l1", pickup_a: 200, tms: 0.2, curve: "iec_standard_inverse" }],
+    } as unknown as Grid;
+    const arcRes: any = { study: "short_circuit", converged: true, solver: "arc_flash", solver_version: "2018", violations: [], messages: [] };
+    const stored = makeCaseResult(
+      "arc-1",
+      "Arc one",
+      "arc_flash",
+      { fault: "3ph", faultCase: "max", maxExposureS: 0.5 },
+      "pack-1",
+      "1.0.0",
+      arcGrid,
+      arcRes,
+      "2026-01-01T00:00:00Z",
+      [{ bus_id: "b1", incident_energy_cal_cm2: 4.2 }],
+    );
+    expect(stored.networkKey).toBe(arcFlashKey(arcGrid));
+    expect(caseResultFreshness(stored, arcGrid, "arc_flash", { fault: "3ph", faultCase: "max", maxExposureS: 0.5 }, "pack-1", "1.0.0").fresh).toBe(true);
+
+    const relayChanged = {
+      ...arcGrid,
+      relays: [{ id: "r1", bus: "b1", element: "l1", pickup_a: 200, tms: 0.4, curve: "iec_standard_inverse" }],
+    } as unknown as Grid;
+    expect(caseResultFreshness(stored, relayChanged, "arc_flash", stored.options, "pack-1", "1.0.0").fresh).toBe(false);
+    expect(caseResultFreshness(stored, arcGrid, "arc_flash", { fault: "3ph", faultCase: "max", maxExposureS: 1.0 }, "pack-1", "1.0.0").fresh).toBe(false);
+    expect(caseResultFreshness(stored, arcGrid, "arc_flash", { fault: "3ph", faultCase: "max" }, "pack-1", "1.0.0").fresh).toBe(false);
+  });
+
+  it("compareCases includes incidentEnergy from arc rows", () => {
+    const arcRes: any = { study: "short_circuit", converged: true, solver: "arc_flash", solver_version: "2018", violations: [], messages: [] };
+    const a = makeCaseResult("arc-1", "Arc one", "arc_flash", { fault: "3ph", faultCase: "max" }, "pack-1", "1.0.0", grid, arcRes, "2026-01-01T00:00:00Z", [
+      { bus_id: "b1", incident_energy_cal_cm2: 4.0 },
+      { bus_id: "b2", incident_energy_cal_cm2: 12.5 },
+    ]);
+    const b = makeCaseResult("arc-2", "Arc two", "arc_flash", { fault: "3ph", faultCase: "max" }, "pack-1", "1.0.0", grid, arcRes, "2026-01-02T00:00:00Z", [
+      { bus_id: "b1", incident_energy_cal_cm2: 6.5 },
+      { bus_id: "b2", incident_energy_cal_cm2: 12.5 },
+      { bus_id: "b3", incident_energy_cal_cm2: 2.1 },
+    ]);
+    const c = compareCases(a, b);
+    expect(c.incidentEnergy.b1).toMatchObject({ a: 4.0, b: 6.5, changed: true });
+    expect(c.incidentEnergy.b1.difference).toBeCloseTo(2.5);
+    expect(c.incidentEnergy.b2).toMatchObject({ a: 12.5, b: 12.5, difference: 0, changed: false });
+    expect(c.incidentEnergy.b3).toMatchObject({ a: null, b: 2.1, difference: null, changed: true });
   });
 });

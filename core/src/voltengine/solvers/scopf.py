@@ -39,6 +39,7 @@ from voltengine.solvers.bus_fusion import (
     NO_SUPPLY,
     isolated_buses,
     live_network,
+    name_some,
     no_supply_message,
     supply_buses,
     switch_off_dead_parts,
@@ -56,19 +57,22 @@ from voltengine.solvers.contingency import (
 )
 from voltengine.solvers.dc_load_flow import _three_winding_links, build_dc_network, _reduced_inverse
 from voltengine.solvers.motor_loads import motors_as_loads
-from voltengine.solvers.opf import run_opf
+from voltengine.solvers.opf import mw_limit_messages, priced_storage_ids, run_opf
 from voltengine.solvers.sensitivities import flow_sensitivities
 from voltengine.solvers.studies import run_load_flow
+
+# Messages show one decimal, so a branch counts as overloaded from the first value shown as 100.1 %.
+OVERLOAD_PERCENT = 100.05
 
 
 def _apply_dispatch(grid: VoltGrid, dispatch_mw: dict[str, float]) -> VoltGrid:
     clone = VoltGrid.model_validate(copy.deepcopy(grid.model_dump(mode="json")))
     for gen in clone.generators:
         if gen.id in dispatch_mw and not gen.slack:
-            gen.p_mw = float(dispatch_mw[gen.id])
+            gen.p_mw = max(0.0, float(dispatch_mw[gen.id]))
     for sg in clone.static_generators:
         if sg.id in dispatch_mw:
-            sg.p_mw = float(dispatch_mw[sg.id])
+            sg.p_mw = max(0.0, float(dispatch_mw[sg.id]))
             sg.q_mvar *= sg.scaling
             sg.scaling = 1.0
     return clone
@@ -79,7 +83,7 @@ def _limits(grid: VoltGrid) -> dict[str, tuple[float, float]]:
     out: dict[str, tuple[float, float]] = {}
     for gen in grid.generators:
         if gen.in_service and not gen.slack:
-            out[gen.id] = (0.0, float(gen.sn_mva))
+            out[gen.id] = (0.0, gen.mw_limit())
     for sg in grid.static_generators:
         if sg.in_service:
             out[sg.id] = (0.0, float(sg.p_mw) * float(sg.scaling))
@@ -118,7 +122,7 @@ def _worst_violation(screen: dict) -> dict | None:
         # The DC model has no sensitivity for three-winding units, so no redispatch for them.
         by_kind = case.get("max_loading_by_kind", {})
         score = max(by_kind.get("line", 0.0), by_kind.get("transformer", 0.0))
-        if score > 100.0 and (worst is None or score > worst[0]):
+        if score > OVERLOAD_PERCENT and (worst is None or score > worst[0]):
             worst = (score, case)
     return worst[1] if worst else None
 
@@ -132,7 +136,7 @@ def _overloaded_branch(grid: VoltGrid, case: dict) -> tuple[str, float, float, f
     best: tuple[float, str, float, float, float] | None = None
     rows = {**results.lines, **results.transformers}
     for branch_id, row in rows.items():
-        if row.loading_percent is None or row.loading_percent <= 100.0:
+        if row.loading_percent is None or row.loading_percent <= OVERLOAD_PERCENT:
             continue
         flow = (row.p_from_mw**2 + row.q_from_mvar**2) ** 0.5
         limit = flow * 100.0 / row.loading_percent if row.loading_percent > 0 else flow
@@ -240,7 +244,7 @@ def _slack_range_shift(
     slack = [g for g in grid.generators if g.in_service and g.slack]
     if len(slack) != 1 or any(e.in_service for e in grid.external_grids):
         return None
-    sid, rating = slack[0].id, float(slack[0].sn_mva)
+    sid, rating = slack[0].id, slack[0].mw_limit()
     gen_ids = {g.id for g in grid.generators}
     units = list(limits)
     if not units:
@@ -279,7 +283,7 @@ def _screen_rank(screen: dict) -> tuple[int, int, float]:
     cases = [screen["base"], *screen["contingencies"]]
     return (
         sum(not c["converged"] for c in cases),
-        sum(c["max_loading_percent"] > 100.0 for c in cases),
+        sum(c["max_loading_percent"] > OVERLOAD_PERCENT for c in cases),
         max((found[0] for c in cases if (found := slack_excess(c))), default=0.0),
     )
 
@@ -290,9 +294,9 @@ def _insecure_reasons(screen: dict) -> list[str]:
     reasons = screening_gaps(
         base, cases, screen.get("cases_left_out", 0), screen.get("max_cases")
     )
-    if base["max_loading_percent"] > 100.0:
+    if base["max_loading_percent"] > OVERLOAD_PERCENT:
         reasons.append(f"{_loaded(base)} in the base case.")
-    over = [c for c in cases if c["max_loading_percent"] > 100.0]
+    over = [c for c in cases if c["max_loading_percent"] > OVERLOAD_PERCENT]
     if over:
         worst = max(over, key=lambda c: c["max_loading_percent"])
         reasons.append(
@@ -368,6 +372,38 @@ def _branch_limit_pu(grid: VoltGrid, element_id: str, base_mva: float) -> float 
         if trafo.id == element_id:
             return float(trafo.sn_mva * max(trafo.parallel, 1) / base_mva)
     return None
+
+
+def _lp_unit_cost(
+    gid: str, idx: int, is_sgen: bool, costs: dict[str, Any]
+) -> tuple[float, float]:
+    """(objective cost, total_cost_per_hour price) for a generator or static generator."""
+    if is_sgen:
+        # A price for solar in the table "generators" was always read here, so it still counts.
+        for table in (costs.get("static_generators", {}), costs.get("generators", {})):
+            if gid in table:
+                price = float(table[gid])
+                return price, price
+        return -1e-3, 0.0
+    gen_costs = costs.get("generators", {})
+    price = float(gen_costs.get(gid, 10.0 + idx * 10.0))
+    return price, price
+
+
+def _strip_storage_costs(grid: VoltGrid, costs: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not costs or not grid.storages:
+        return costs
+    storage_ids = {st.id for st in grid.storages}
+    cleaned = dict(costs)
+    for key in ("storages", "storage", "static_generators", "generators"):
+        table = cleaned.get(key)
+        if isinstance(table, dict):
+            kept = {k: v for k, v in table.items() if k not in storage_ids}
+            if kept:
+                cleaned[key] = kept
+            else:
+                cleaned.pop(key, None)
+    return cleaned or None
 
 
 def _build_lp_scopf(
@@ -540,14 +576,14 @@ def _build_lp_scopf(
     for _ in range(n_grid + n_cont * n_grid):
         bounds.append((None, None))
     for sg in slack_gens:
-        bounds.append((0.0, float(sg.sn_mva) / base_mva))
+        bounds.append((0.0, sg.mw_limit() / base_mva))
     for k, case in enumerate(contingencies):
         outaged_id = case["element_id"] if case["kind"] in ("generator", "static_generator") else None
         for sg in slack_gens:
             if sg.id == outaged_id:
                 bounds.append((0.0, 0.0))
             else:
-                bounds.append((0.0, float(sg.sn_mva) / base_mva))
+                bounds.append((0.0, sg.mw_limit() / base_mva))
     for _ in range(2 * n_cont * n_gen):
         bounds.append((0.0, None))
     if not use_costs:
@@ -561,7 +597,7 @@ def _build_lp_scopf(
     gen_costs = costs.get("generators", {}) if use_costs else {}
     if use_costs:
         for i, gid in enumerate(gen_ids):
-            c[i] = float(gen_costs.get(gid, 10.0 + i * 10.0))
+            c[i] = _lp_unit_cost(gid, i, gid not in gen_set, costs)[0]
         for g_idx in range(n_grid):
             c[off_gin + 2 * g_idx] = max(ext_grid_cost, 1e-6)
             c[off_gin + 2 * g_idx + 1] = 1e-6
@@ -802,7 +838,7 @@ def _build_lp_scopf(
                 continue
             rest = -float(sum(fixed_inj[i] for b, i in bus_index.items() if b not in cut))
             A_ub_list += [row, -row]
-            b_ub_list += [rest, float(slack_gens[0].sn_mva) / base_mva - rest]
+            b_ub_list += [rest, slack_gens[0].mw_limit() / base_mva - rest]
             n_cut_rows += 2
 
     A_eq = np.array(A_eq_list) if A_eq_list else np.zeros((0, n_vars))
@@ -837,6 +873,20 @@ def run_scopf_lp(
     - solver_status: linprog result status/message
     - load_shed_mw: {contingency_element_id: {bus_id: mw}}
     """
+    if storage_ids := priced_storage_ids(grid, costs):
+        msg = (
+            f"The linear security study cannot use a price for storage: {name_some(grid, storage_ids)}. "
+            "It keeps storage at the power entered. Remove the price to run the study."
+        )
+        return {
+            "study": "scopf",
+            "secure": False,
+            "base_opf": {"optimal": False, "messages": [msg]},
+            "dispatch_mw": {},
+            "iterations": [],
+            "messages": [msg],
+            "method": "lp-dc",
+        }
     if not supply_buses(grid):
         return {
             "study": "scopf",
@@ -849,7 +899,7 @@ def run_scopf_lp(
         }
     part = live_network(motors_as_loads(grid), models_three_winding=True)
     grid = part.grid
-    messages: list[str] = list(part.messages)
+    messages: list[str] = list(part.messages) + mw_limit_messages(grid)
 
     try:
         (c, A_ub, b_ub, A_eq, b_eq, bounds, var_names, contingencies, base_net,
@@ -1003,7 +1053,7 @@ def run_scopf_lp(
             until = []
             if not before["converged"]:
                 until.append("no load flow result")
-            elif before["max_loading_percent"] > 100.0:
+            elif before["max_loading_percent"] > OVERLOAD_PERCENT:
                 until.append(f"{before['max_loading_percent']:.1f} %")
             if slack:
                 until.append(slack[1][0].lower() + slack[1][1:])
@@ -1067,9 +1117,10 @@ def run_scopf_lp(
     if costs:
         ext_grid_cost = float(costs.get("ext_grid", 50.0))
         gen_costs = costs.get("generators", {})
+        sgen_set = {sg.id for sg in grid.static_generators}
         base_mva = base_net.base_mva
         total_cost_per_hour: float | None = sum(
-            float(gen_costs.get(gid, 10.0 + i * 10.0)) * float(res.x[i] * base_mva)
+            _lp_unit_cost(gid, i, gid in sgen_set, costs)[1] * float(res.x[i] * base_mva)
             for i, gid in enumerate(gen_ids)
         )
         total_cost_per_hour += sum(
@@ -1174,6 +1225,12 @@ def _run_scopf_heuristic(
         }
 
     dispatch = dict(base_opf.get("dispatch_mw") or {})
+    messages.extend(mw_limit_messages(grid))
+    if storage_ids := priced_storage_ids(grid, costs):
+        messages.append(
+            f"The price for storage is not used: {name_some(grid, storage_ids)}. "
+            "Storage stays at the power entered."
+        )
     dispatched = _apply_dispatch(grid, dispatch)
     screen = run_contingencies(dispatched, rules=rules, max_cases=max_cases)
     iterations: list[dict[str, Any]] = []
@@ -1236,7 +1293,9 @@ def _run_scopf_heuristic(
         may_exist = shift is None
         if shift is None:
             # Several sources share the balance: try the dispatch of the linear method instead.
-            other = run_scopf_lp(grid, costs=costs, rules=rules, max_cases=max_cases)["dispatch_mw"]
+            other = run_scopf_lp(
+                grid, costs=_strip_storage_costs(grid, costs), rules=rules, max_cases=max_cases
+            )["dispatch_mw"]
             shift = {
                 u: d
                 for u in limits
@@ -1272,7 +1331,7 @@ def _run_scopf_heuristic(
     n11_note: list[str] = []
     if n11 and secure and n11["violating_pairs"]:
         wp = n11["worst_pair"]
-        if wp["max_loading_percent"] > 100.0:
+        if wp["max_loading_percent"] > OVERLOAD_PERCENT:
             n11_note.append(
                 f"N-1-1 pair {wp['first']['element_id']} + {wp['second']['element_id']} "
                 f"overloads {wp['max_loading_element']} to {wp['max_loading_percent']:.1f} %, "
@@ -1381,7 +1440,7 @@ def _screen_pairs(grid: VoltGrid, rules: dict | None, max_cases: int, max_pairs:
         "pairs_checked": checked,
         "pairs_left_out": left_out,
         "worst_pair": worst_pair,
-        "violating_pairs": [p for p in pairs if p["max_loading_percent"] > 100.0 or slack_excess(p)],
+        "violating_pairs": [p for p in pairs if p["max_loading_percent"] > OVERLOAD_PERCENT or slack_excess(p)],
         "unchecked_pairs": [p for p in pairs if not p["converged"] or p["not_checked"]],
         "notes": notes,
     }

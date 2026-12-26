@@ -336,3 +336,35 @@ def test_parallel_paths_share_by_impedance_and_not_by_rating():
     x_around = 2.0 * (0.08**2 - 0.006**2) ** 0.5 * 20.0**2 / 10.0 + 5.0 * 0.1 * (20.0 / 10.0) ** 2
     p_direct = 8.0 * x_around / (x_direct + x_around)
     assert _peak_loading(ring) == pytest.approx(100.0 * p_direct / (3**0.5 * 0.25 * 20.0), rel=1e-4)
+
+
+def test_pypsa_respects_generator_mw_limit_and_keeps_zero_limit():
+    grid = VoltGrid.model_validate(
+        {
+            "id": "pypsa-mw-lim",
+            "buses": [{"id": "a", "vn_kv": 20.0}],
+            "external_grids": [{"id": "eg", "bus": "a"}],
+            "generators": [
+                {"id": "gen_lim", "bus": "a", "p_mw": 8.0, "sn_mva": 10.0, "max_p_mw": 4.0},
+                {"id": "condenser", "bus": "a", "p_mw": 0.0, "sn_mva": 10.0, "max_p_mw": 0.0},
+            ],
+            "loads": [{"id": "ld", "bus": "a", "p_mw": 6.0}],
+        }
+    )
+    res = run_der_optimization(
+        grid,
+        hours=2,
+        load_profile=[1.0, 1.0],
+        pv_profile=[0.0, 0.0],
+        wind_profile=[0.0, 0.0],
+        marginal_costs={"grid": 80.0, "gen_lim": 20.0, "condenser": 10.0},
+    )
+    assert res["optimal"] is True
+    assert res["dispatched_mw_by_generator"]["gen_lim"] == pytest.approx(4.0, abs=1e-4)
+    assert res["dispatched_mw_by_generator"]["condenser"] == pytest.approx(0.0, abs=1e-6)
+    assert res["dispatched_mw_by_generator"]["eg"] == pytest.approx(2.0, abs=1e-4)
+    assert (
+        "Generator gen_lim is entered at 8 MW, above its limit of 4 MW. This study keeps it at or below the limit."
+        in res["messages"]
+    )
+    assert not any("skipped" in n for n in res["notes"])

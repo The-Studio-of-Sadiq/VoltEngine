@@ -341,7 +341,8 @@ def test_dashboard_does_not_pass_voltages_it_does_not_have():
 # ---------------------------------------------------------------- finding 3: grids on one group
 
 
-def test_two_grids_on_one_group_are_one_infinite_bus():
+def test_two_grids_on_one_group_are_one_source():
+    # Each of the two has half the fault level, because the grid is a voltage behind its impedance (F57).
     def grid(two: bool, switched: bool) -> VoltGrid:
         g = _station()
         if not switched:
@@ -350,6 +351,10 @@ def test_two_grids_on_one_group_are_one_infinite_bus():
             raw["switches"], raw["lines"][0]["from_bus"] = [], "a"
             g = VoltGrid.model_validate(raw)
         if two:
+            e = g.external_grids[0]
+            for field in ("s_sc_max_mva", "s_sc_min_mva"):
+                if getattr(e, field) is not None:
+                    setattr(e, field, getattr(e, field) / 2.0)
             g.external_grids.append(
                 g.external_grids[0].model_copy(update={"id": "e2", "bus": "n" if switched else "a"}))
         return g
@@ -763,9 +768,11 @@ def test_an_entered_clearing_time_always_wins():
     for bus in entered:
         assert (rows[bus]["clearing_time_s"], rows[bus]["clearing_source"]) == (1.5, "entered")
     assert not any(bus in m for m in messages for bus in entered)
-    # Entered for one bus only: the message names the others.
-    _, messages = _arc_rows(grid, clearing_times={"bar": 1.5})
-    assert any("b1" in m and "bar" not in m.split(":")[0] for m in messages)
+    # Entered for one bus only: closed bus switches join the others to it, so they use it too (F64).
+    rows, messages = _arc_rows(grid, clearing_times={"bar": 1.5})
+    for bus in entered:
+        assert (rows[bus]["clearing_time_s"], rows[bus]["clearing_source"]) == (1.5, "entered")
+    assert not any(bus in m for m in messages for bus in entered)
 
 
 def test_arc_flash_labels_show_the_clearing_time_and_the_warning():
@@ -1359,3 +1366,35 @@ def test_a_three_winding_unit_stands_at_its_own_place(wires_of):
             grid.transformers3w[0].model_copy(update={"layout": type(grid.transformers3w[0].layout)()})]})
         ends = [p for seg in wires_of(bare) for p in seg]
         assert any(math.dist(p, (200.0, 432.0)) < 0.5 for p in ends)
+
+
+def test_assumed_three_winding_group_is_named_and_stays_assumed_when_windings_are_joined():
+    from voltengine.solvers.bus_fusion import fuse_buses
+    from voltengine.solvers.studies import _assumed_vector_group_message
+
+    data = {
+        "id": "g",
+        "name": "g",
+        "buses": [{"id": "h", "vn_kv": 110}, {"id": "m", "vn_kv": 20}, {"id": "l", "vn_kv": 20}],
+        "external_grids": [{"id": "e", "bus": "h", "s_sc_max_mva": 1000, "rx_max": 0.1}],
+        "transformers3w": [
+            {
+                "id": "T3", "hv_bus": "h", "mv_bus": "m", "lv_bus": "l",
+                "sn_hv_mva": 40, "sn_mv_mva": 20, "sn_lv_mva": 20,
+                "vn_hv_kv": 110, "vn_mv_kv": 20, "vn_lv_kv": 20,
+                "vk_hv_percent": 10, "vk_mv_percent": 10, "vk_lv_percent": 10,
+                "vkr_hv_percent": 0.5, "vkr_mv_percent": 0.5, "vkr_lv_percent": 0.5,
+                "vector_group": "Yy0y0", "shift_mv_degree": 0, "shift_lv_degree": 0,
+                "tags": {"vector_group_assumed": "Yy0y0"},
+            }
+        ],
+    }
+    grid = VoltGrid.model_validate(data)
+    assert "T3" in _assumed_vector_group_message(grid)
+    data["switches"] = [{"id": "s", "bus": "m", "element": "l", "element_type": "bus", "closed": True}]
+    joined = fuse_buses(VoltGrid.model_validate(data)).reduced_grid
+    unit = joined.transformers[0]
+    assert unit.tags["vector_group_assumed"] == unit.vector_group
+    assert "T3" in _assumed_vector_group_message(joined)
+    data["transformers3w"][0]["tags"] = {}
+    assert _assumed_vector_group_message(VoltGrid.model_validate(data)) is None

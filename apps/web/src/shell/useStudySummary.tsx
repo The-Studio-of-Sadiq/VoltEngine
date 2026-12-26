@@ -39,10 +39,15 @@ export function useStudySummary(onProblems: () => void): { summary: ReactNode; s
     const headline = top ? <>IEEE 1584-2018. Highest at {nameOf(grid.buses, top.bus_id)}, {num(top.incident_energy_cal_cm2, 1)} cal/cm².</> : solved ? "No busbar could be assessed." : "Not run yet. Press F5.";
     summary = arcMessages.length ? <><span className="warning">{arcMessages[0]}</span> {headline}</> : headline;
   } else if (mode === "tcc") {
-    const checks = coordinationPairs.map((pair) => checkPair(grid, pair, tccCurrents.amps));
-    const bad = checks.filter((check) => check?.current && !check.ok).length;
-    summary = !app.relays.length ? "Add the devices to compare." : !checks.length ? "Add a pair to check that two devices are selective." : !checks.some((check) => check?.current) ? "Fault currents not known yet. Press F5."
-      : bad ? <span className="critical">{bad} of {checks.length} pairs too close</span> : "Every pair keeps its margin.";
+    const checks = coordinationPairs.map((pair) => checkPair(grid, pair, tccCurrents.pairs));
+    const known = checks.filter((check) => check?.known).length;
+    const bad = checks.filter((check) => check?.known && !check.ok).length;
+    const unknown = checks.length - known;
+    summary = !app.relays.length ? "Add the devices to compare." : !checks.length ? "Add a pair to check that two devices are selective." : !tccCurrents.key ? "Fault currents not known yet. Press F5."
+      : bad && unknown ? <><span className="critical">{bad} of {checks.length} pairs are not selective.</span> <span className="warning">{unknown} of {checks.length} pairs could not be checked. See the table.</span></>
+        : bad ? <span className="critical">{bad} of {checks.length} pairs are not selective.</span>
+          : unknown ? <span className="warning">{unknown} of {checks.length} pairs could not be checked. See the table.</span>
+            : "Every pair keeps its margin.";
   } else summary = analysis ? null : "Pick a study above, then press F5.";
   return { summary, stale };
 }

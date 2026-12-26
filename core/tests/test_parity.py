@@ -62,3 +62,35 @@ def test_from_pandapower_assumed_vector_group_and_tag(kwargs, expected_group, ex
     assert tr.vector_group == expected_group
     assert tr.tags == expected_tags
 
+
+def test_real_mw_limit_and_vector_group_3w():
+    import math
+    from voltengine.solvers.import_pandapower import _vector_group_3w, real_mw_limit
+
+    assert real_mw_limit(None, 50.0) is None
+    assert real_mw_limit(float("nan"), 50.0) is None
+    assert real_mw_limit(-1.0, 50.0) is None
+    assert real_mw_limit(0.0, 50.0) == 0.0
+    assert real_mw_limit(45.0, 50.0) == 45.0
+    assert real_mw_limit(999.0, 50.0) is None
+    assert real_mw_limit(9999.0, 50.0) is None
+    assert real_mw_limit(99999.0, 50.0) is None
+    assert real_mw_limit(999.0, 1000.0) == 999.0
+
+    net = pp.create_empty_network(sn_mva=100.0)
+    b = pp.create_bus(net, vn_kv=20.0)
+    pp.create_gen(net, b, p_mw=5.0, sn_mva=20.0, max_p_mw=15.0)
+    pp.create_gen(net, b, p_mw=5.0, sn_mva=20.0, max_p_mw=9999.0)
+    grid = from_pandapower(net)
+    assert [g.max_p_mw for g in grid.generators] == [15.0, None]
+
+    assert _vector_group_3w(0.0, 150.0) == {
+        "vector_group": "Yy0d5",
+        "tags": {"vector_group_assumed": "Yy0d5"},
+    }
+    assert _vector_group_3w(330.0, 0.0) == {
+        "vector_group": "Yd11y0",
+        "tags": {"vector_group_assumed": "Yd11y0"},
+    }
+    assert math.isfinite(grid.generators[0].mw_limit())
+

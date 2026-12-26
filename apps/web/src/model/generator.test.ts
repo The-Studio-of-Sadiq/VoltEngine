@@ -51,6 +51,18 @@ describe("generator checks", () => {
     expect(warnings.some((warning) => warning.includes("above the generator rating"))).toBe(true);
   });
 
+  it("checks maximum active power against rating and active power", () => {
+    expect(checkGenerator(makeGenerator({ p_mw: 0, max_p_mw: 0 }), buses, grid)).toEqual({
+      errors: {},
+      warnings: [],
+    });
+    expect(checkGenerator(makeGenerator({ max_p_mw: -1 }), buses, grid).errors.max_p_mw).toBeDefined();
+    const aboveSn = checkGenerator(makeGenerator({ max_p_mw: 18 }), buses, grid);
+    expect(aboveSn.warnings).toContain("Maximum active power 18 MW is above the rated power of 15 MVA.");
+    const aboveMaxP = checkGenerator(makeGenerator({ p_mw: 12, max_p_mw: 10 }), buses, grid);
+    expect(aboveMaxP.warnings).toContain("Active power 12 MW is above the maximum active power of 10 MW.");
+  });
+
   it("warns about missing short-circuit data", () => {
     const { warnings } = checkGenerator(
       makeGenerator({ xdss_pu: undefined, cos_phi: undefined }),

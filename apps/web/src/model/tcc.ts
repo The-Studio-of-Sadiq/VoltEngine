@@ -13,6 +13,7 @@ export type RelayRow = {
   pickup_secondary_a: number;
   tms: number;
   fault_current_a: number | null;
+  relay_current_a: number | null;
   operating_time_s: number | null;
 };
 
@@ -22,11 +23,14 @@ export type PairRow = {
   downstream_relay: string;
   fault_bus: string;
   fault_current_a: number | null;
+  upstream_current_a: number | null;
+  downstream_current_a: number | null;
   downstream_time_s: number | null;
   upstream_time_s: number | null;
   margin_s: number | null;
   required_cti_s: number;
   pass: boolean;
+  messages: string[];
 };
 
 export type TccReport = {
@@ -34,6 +38,7 @@ export type TccReport = {
   pairs: PairRow[];
   curves: Record<string, CurvePoint[]>;
   all_pairs_pass: boolean;
+  messages: string[];
 };
 
 export const RELAY_CURVES: { id: string; label: string }[] = [

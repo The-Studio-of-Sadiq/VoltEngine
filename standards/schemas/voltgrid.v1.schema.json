@@ -1687,6 +1687,20 @@
           "title": "Sn Mva",
           "type": "number"
         },
+        "max_p_mw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Highest active power the unit can give (MW). Empty: the MVA rating is used",
+          "title": "Max P Mw"
+        },
         "vn_kv": {
           "anyOf": [
             {

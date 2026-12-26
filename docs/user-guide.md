@@ -164,12 +164,15 @@ results table and the raw JSON for the last run. Choose a **target bus**
   upstream/downstream pairs, plots IEC 60255 SI/VI/EI and IEEE C37.112
   MI/VI/EI curves on log-log axes, and reports PASS/FAIL against the
   required CTI margin. If no fault currents are supplied, they come from
-  an internal 3-phase short-circuit run. Simplification to know: the
-  fault current at the downstream relay's bus is assumed to flow through
-  both relays in the pair. TCC-derived clearing times can also feed the
+  an internal 3-phase short-circuit run. The fault is at the busbar of the
+  downstream relay, and each relay is read at the current it measures itself,
+  also across a transformer. The plot shows all currents at the lowest
+  voltage. Not covered: two-phase faults behind a delta-star transformer,
+  where one phase on the high-voltage side carries 15 % more, and earth-fault
+  relays. TCC-derived clearing times can also feed the
   arc-flash study. **Circuit** is the line, transformer or supply whose
   current the relay measures. Set it: without it, arc flash cannot tell an
-  incomer relay from a feeder relay.
+  incomer relay from a feeder relay, and coordination has to assume one.
 - **Explainer**: rule-based explanations of violations and
   non-convergence, in the language chosen in the settings menu (API: `lang`).
 
@@ -207,7 +210,8 @@ modelled.
 
 - **Harmonic scan**: frequency scan with illustrative harmonic injections
   at the target bus (the UI injects 5th = 50 A, 7th = 30 A) → bus THD.
-  Treat it as a screening scan: replace injections with your converter's
+  Motors are included as impedances; take converter-fed motors out of
+  service for this study. Treat it as a screening scan: replace injections with your converter's
   spectrum for a design study (API).
 - **IEEE 519 check**: per-order harmonic-current limits from Isc/IL at
   the target bus (default 5th/7th/11th), TDD and overall PASS/FAIL. Run a
@@ -387,8 +391,9 @@ inspector or Data tab.
 - OpenDSS and the three-phase load flow refuse a network, with a message, when
   a transformer connection cannot be modelled with loads that differ between
   the phases.
-- The stability studies keep the voltage at the external grid constant, so a
-  fault on its own busbar gives a result that is too favourable.
+- The stability studies use the entered fault level of the external grid, the
+  minimum if given. Without one the grid is perfectly stiff and the result is
+  too favourable.
 - A generator connected only through a three-winding transformer cannot be
   simulated in the stability studies.
 - Motors are constant power in the load-flow studies and constant impedance

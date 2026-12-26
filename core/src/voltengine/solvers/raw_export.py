@@ -284,9 +284,24 @@ def _raw_vector_group(trafo, bus_hv_vn: float, bus_lv_vn: float) -> str:
     return group[:12]
 
 
+def _raw_vector_group_3w(trafo) -> str:
+    """The group for VECGRP: windings from the highest voltage down, blank when it was only assumed."""
+    from voltengine.solvers.raw_import import reorder_group_3w
+
+    if trafo.tags.get("vector_group_assumed") == trafo.vector_group:
+        return ""
+    group = (trafo.vector_group or "").replace("'", "").strip()
+    vns = (trafo.vn_hv_kv, trafo.vn_mv_kv, trafo.vn_lv_kv)
+    order = sorted(range(3), key=lambda w: -vns[w])
+    if order != [0, 1, 2]:
+        shifts = (0.0, trafo.shift_mv_degree, trafo.shift_lv_degree)
+        group = reorder_group_3w(group, order, shifts) or ""
+    return group[:12]
+
+
 def _assumed_group_note(grid: VoltGrid) -> str | None:
     assumed = [
-        t for t in grid.transformers
+        t for t in (*grid.transformers, *grid.transformers3w)
         if t.in_service and t.tags.get("vector_group_assumed") == t.vector_group
     ]
     if not assumed:
@@ -382,7 +397,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
 
     lines: list[str] = []
     lines.append("@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ")
-    lines.append(f"0,  {sbase:.2f}, 36,     0,     1, {freq:.2f}     / VoltEngine RAW export")
+    lines.append(f"0,  {sbase:.2f}, 36,     0,     1, {freq:.2f}     / VoltEngine RAW export, PT = MW limit")
     lines.append((_qname(grid.name or grid.id, 120)[1:-1].strip() or "VoltEngine grid"))
     lines.append("Exported from VoltEngine (VoltGrid) - PSS(R)E RAW v36 format")
 
@@ -485,7 +500,7 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
             f"{numbers[gen.bus]:>6},{ident},{gen.p_mw:10.3f},     0.000,"
             f"{qt:10.3f},{qb:10.3f},{gen.vm_pu:9.5f},{numbers[gen.bus]:>6},   0,"
             f"{sn_mva:10.3f},{zr:11.5E},{zx:11.5E},0.00000E+0,0.00000E+0,1.00000,"
-            f"{1 if gen.in_service else 0},  100.0,{sn_mva * 0.9:10.3f},     0.000,0,"
+            f"{1 if gen.in_service else 0},  100.0,{gen.mw_limit():10.3f},     0.000,0,"
             f" 11,0.6667,   1,0.3333"
         )
     for ext in grid.external_grids:
@@ -651,9 +666,10 @@ def grid_to_raw_text(grid: VoltGrid) -> tuple[str, list[str]]:
         stat = _three_winding_status(trafo, ends, off_buses)
         key3 = tuple(sorted((i, j, k)))
         trafo3w_counts[key3] = trafo3w_counts.get(key3, 0) + 1
+        vecgrp3 = _raw_vector_group_3w(trafo)
         lines.append(
             f"{i:>6},{j:>6},{k:>6},{_ckt(trafo3w_counts[key3])}, 2, 2, 1, 0.00000E+00, 0.00000E+00,2,{_qname(trafo.name)},"
-            f"{stat},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'            '"
+            f"{stat},   1,1.0000,   0,1.0000,   0,1.0000,   0,1.0000,'{vecgrp3:<12}'"
         )
         lines.append(
             f"{hm[0]:12.5E},{hm[1]:12.5E},{hm[2]:9.2f},{ml[0]:12.5E},{ml[1]:12.5E},{ml[2]:9.2f},"

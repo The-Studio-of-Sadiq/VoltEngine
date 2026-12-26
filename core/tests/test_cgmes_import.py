@@ -140,3 +140,74 @@ def test_windings_that_do_not_fit_the_clock_are_kept_and_named():
     grid, report = parse_cgmes_text(_with_windings(_kind("D"), _kind("Yn") + _clock(0)))
     assert (grid.transformers[0].vector_group, grid.transformers[0].shift_degree) == ("Dyn0", 0.0)
     assert any("does not fit" in w for w in report["warnings"])
+
+
+def _three_winding_with_vg(end1: str, end2: str, end3: str, reverse_order: bool = False) -> str:
+    text = _three_winding_cim()
+    if reverse_order:
+        # Swap endNumber 1 (110 kV) and 3 (11 kV) so ratedU sorting is exercised.
+        text = text.replace(
+            "<cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber>",
+            "<cim:PowerTransformerEnd.endNumber>9</cim:PowerTransformerEnd.endNumber>",
+        )
+        text = text.replace(
+            "<cim:PowerTransformerEnd.endNumber>3</cim:PowerTransformerEnd.endNumber>",
+            "<cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber>",
+        )
+        text = text.replace(
+            "<cim:PowerTransformerEnd.endNumber>9</cim:PowerTransformerEnd.endNumber>",
+            "<cim:PowerTransformerEnd.endNumber>3</cim:PowerTransformerEnd.endNumber>",
+        )
+        e1_mark = '<cim:PowerTransformerEnd rdf:ID="_t3e1"><cim:PowerTransformerEnd.endNumber>3</cim:PowerTransformerEnd.endNumber>'
+        e3_mark = '<cim:PowerTransformerEnd rdf:ID="_t3e3"><cim:PowerTransformerEnd.endNumber>1</cim:PowerTransformerEnd.endNumber>'
+        assert text.count(e1_mark) == 1 and text.count(e3_mark) == 1
+        text = text.replace(e1_mark, e1_mark + end1).replace(e3_mark, e3_mark + end3)
+        e2_mark = '<cim:PowerTransformerEnd rdf:ID="_t3e2"><cim:PowerTransformerEnd.endNumber>2</cim:PowerTransformerEnd.endNumber>'
+        text = text.replace(e2_mark, e2_mark + end2)
+        return text
+    for eid, num, extra in (("_t3e1", 1, end1), ("_t3e2", 2, end2), ("_t3e3", 3, end3)):
+        mark = f'<cim:PowerTransformerEnd rdf:ID="{eid}"><cim:PowerTransformerEnd.endNumber>{num}</cim:PowerTransformerEnd.endNumber>'
+        assert text.count(mark) == 1
+        text = text.replace(mark, mark + extra)
+    return text
+
+
+@pytest.mark.parametrize(
+    ("end1", "end2", "end3", "reverse_order", "group", "shift_mv", "shift_lv", "assumed", "warn_substr"),
+    [
+        (_kind("Yn") + _clock(1), _kind("Yn") + _clock(1), _kind("D") + _clock(6), False, "YNyn0d5", 0.0, 150.0, False, None),
+        (_kind("Yn") + _clock(1), _kind("A") + _clock(1), _kind("D") + _clock(6), True, "YNyn0d5", 0.0, 150.0, False, None),
+        (_kind("Yn") + _NOT_EARTHED, _kind("Yn") + _clock(0), _kind("D") + _clock(5), False, "Yyn0d5", 0.0, 150.0, False, None),
+        (_kind("Yn"), _kind("Yn"), _kind("D"), False, "YNyn0d11", 0.0, 330.0, False, "phaseAngleClock missing"),
+        (_kind("Yn") + _clock(0), _kind("Yn") + _clock(1), _kind("D") + _clock(0), False, "YNyn1d0", 30.0, 0.0, False, "does not fit"),
+        (_kind("A") + _clock(0), _kind("D") + _clock(5), _kind("Y") + _clock(0), False, "Yd5y0", 150.0, 0.0, True, "gives no vector group"),
+        ("", "", "", False, "Yy0y0", 0.0, 0.0, True, "gives no vector group"),
+    ],
+)
+def test_three_winding_vector_group_from_cgmes(end1, end2, end3, reverse_order, group, shift_mv, shift_lv, assumed, warn_substr):
+    grid, report = parse_cgmes_text(_three_winding_with_vg(end1, end2, end3, reverse_order=reverse_order))
+    t3 = grid.transformers3w[0]
+    assert (t3.vector_group, t3.shift_mv_degree, t3.shift_lv_degree) == (group, shift_mv, shift_lv)
+    assert t3.tags == ({"vector_group_assumed": group} if assumed else {})
+    if warn_substr:
+        matching = [w for w in report["warnings"] if warn_substr in w]
+        assert len(matching) == 1
+        if assumed:
+            assert "T3W" in matching[0] and grid.transformers[0].name in matching[0]
+    else:
+        assert not any(
+            "T3W" in w and sub in w
+            for w in report["warnings"]
+            for sub in ("phaseAngleClock", "does not fit", "gives no vector group")
+        )
+
+
+def test_a_three_winding_unit_can_stand_first_in_the_file():
+    # The end readers were defined only while reading a two-winding unit, so this order failed.
+    text = _three_winding_cim()
+    block = text[text.index('  <cim:PowerTransformer rdf:ID="_t3">'):].split("</cim:PowerTransformer>")[0] + "</cim:PowerTransformer>"
+    first = text.index("<cim:PowerTransformer ")
+    text = text.replace(block, "")
+    text = text[:first] + block + text[first:]
+    grid, _report = parse_cgmes_text(text)
+    assert (len(grid.transformers), len(grid.transformers3w)) == (1, 1)

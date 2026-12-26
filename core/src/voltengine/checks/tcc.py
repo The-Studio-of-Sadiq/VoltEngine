@@ -5,17 +5,21 @@ definite time) and IEEE C37.112 inverse-time curves (moderately/very/
 extremely inverse), relay operating times at given fault currents, and
 coordination margins (CTI) between upstream/downstream relay pairs.
 
-Coordination assumption (documented simplification): for a fault at the
-downstream relay's bus, the same fault current is seen by both relays in the
-pair (series path). `margin_s = upstream_time - downstream_time` must be at
-least the pair's `required_cti_s` (default 0.30 s).
+Coordination assumption: for a three-phase fault at the downstream relay's
+bus, each relay sees the fault current in its own circuit at its own nominal
+voltage (or, when per-relay currents are omitted, the downstream busbar
+current converted by the nominal voltage ratio for the upstream relay).
+`margin_s = upstream_time - downstream_time` must be at least the pair's
+`required_cti_s` (default 0.30 s). Two-phase faults (such as behind a
+delta-star transformer, where one HV phase carries 1.15 times as much relative
+current) are not covered.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from voltengine.cgm.models import Bus, Line, Relay, Switch, VoltGrid
 from voltengine.solvers.bus_fusion import (
@@ -938,23 +942,389 @@ def _curve_points(relay: Relay, fault_current_a: float | None) -> list[dict]:
     return points
 
 
+@dataclass(frozen=True)
+class RelayFaultCurrents:
+    """Fault currents seen by each relay in coordination pairs and at its own busbar."""
+
+    pairs: dict[str, tuple[float | None, float | None, list[str]]] = field(default_factory=dict)
+    own: dict[str, float | None] = field(default_factory=dict)
+    messages: list[str] = field(default_factory=list)
+
+
+_TWO_PHASE_PAIR_MSG = (
+    "Only three-phase faults are checked. For a two-phase fault behind a delta-star "
+    "transformer one phase on the high-voltage side carries 1.15 times as much relative "
+    "current, so the upstream relay can be faster than shown. This is not covered; leave "
+    "extra margin."
+)
+_BUS_CURRENT_MSG = (
+    "Each relay is taken to carry the whole busbar current, converted by the voltage ratio. "
+    "The shares of parallel supplies are not calculated."
+)
+_MOTOR_PAIR_MSG = (
+    "Motor current is counted for the relay of an outgoing circuit, but not for a relay on a supply."
+)
+_INVERTER_PAIR_MSG = (
+    "Inverter current is counted for the relay of an outgoing circuit, but not for a relay on a supply."
+)
+
+
+def _no_current_message(upstream: Relay, downstream: Relay, fault_bus: Bus) -> str:
+    return (
+        f"Relay {_label(upstream)} sees no current for a fault at {_label(fault_bus)}, "
+        f"so it cannot back up relay {_label(downstream)}."
+    )
+
+
+def _switch_message(relay: Relay, label: str) -> str:
+    return (
+        f"Relay {_label(relay)} is not checked: {label} is a switch, and the current through a "
+        "switch is not calculated. Set the line, transformer or source that the relay measures."
+    )
+
+
+def _resolve_terminal(bus_id: str, terms: tuple[str, ...], bus_map: dict[str, str]) -> str | None:
+    """Return ``bus_id`` if it is a terminal in ``terms``, else a terminal in its fused busbar group."""
+    if bus_id in terms:
+        return bus_id
+    r_group = bus_map.get(bus_id, bus_id)
+    return next((b for b in terms if bus_map.get(b, b) == r_group), None)
+
+
+def _circuit_info(
+    grid: VoltGrid,
+) -> tuple[
+    dict[str, tuple[str, str, tuple[str, ...], bool, int]],
+    dict[str, tuple[str, tuple[str, ...]]],
+]:
+    """Index supply-capable circuits and other grid elements by id for relay lookup."""
+    circuit_terms: dict[str, tuple[str, str, tuple[str, ...], bool, int]] = {}
+    for ln in grid.lines:
+        circuit_terms[ln.id] = (
+            "line",
+            _label(ln),
+            (ln.from_bus, ln.to_bus),
+            ln.in_service,
+            max(int(ln.parallel or 1), 1),
+        )
+    for tr in grid.transformers:
+        circuit_terms[tr.id] = (
+            "transformer",
+            _label(tr),
+            (tr.hv_bus, tr.lv_bus),
+            tr.in_service,
+            max(int(tr.parallel or 1), 1),
+        )
+    for t3 in grid.transformers3w:
+        circuit_terms[t3.id] = (
+            "transformer3w",
+            _label(t3),
+            (t3.hv_bus, t3.mv_bus, t3.lv_bus),
+            t3.in_service,
+            1,
+        )
+    for eg in grid.external_grids:
+        circuit_terms[eg.id] = ("ext_grid", _label(eg), (eg.bus,), eg.in_service, 1)
+    for gen in grid.generators:
+        circuit_terms[gen.id] = ("gen", _label(gen), (gen.bus,), gen.in_service, 1)
+
+    other_elements: dict[str, tuple[str, tuple[str, ...]]] = {}
+    for el in grid.all_elements():
+        if el.id in circuit_terms:
+            continue
+        if isinstance(el, Switch) and el.element_type == "bus":
+            terms: tuple[str, ...] = (el.bus, el.element)
+        elif hasattr(el, "bus"):
+            terms = (el.bus,)
+        elif hasattr(el, "ac_bus"):
+            terms = (el.ac_bus,)
+        else:
+            terms = ()
+        other_elements[el.id] = (_label(el), terms)
+
+    return circuit_terms, other_elements
+
+
+def pair_fault_currents(
+    grid: VoltGrid,
+    fault_currents_a: dict[str, float] | None,
+    *,
+    standard: str | None = None,
+    case: str = "max",
+) -> RelayFaultCurrents:
+    """Resolve per-relay primary fault currents (A) for a 3-phase fault at each downstream bus."""
+    fault_currents_a = fault_currents_a or {}
+    if not grid.relays:
+        return RelayFaultCurrents()
+
+    source_ids = {s.id for s in (*grid.external_grids, *grid.generators)}
+    feeds_grid = _with_source_feeds(grid, {r.element for r in grid.relays} & source_ids)
+    shares = supply_fault_currents(feeds_grid, standard=standard, case=case)
+
+    fusion = fuse_buses(grid)
+    ends = open_ends(grid)
+    opened = open_branches(grid)
+    bus_by_id = {b.id: b for b in grid.buses}
+    bus_vn = {b.id: float(b.vn_kv) for b in grid.buses}
+    circuit_terms, other_elements = _circuit_info(grid)
+    switch_ids = {sw.id for sw in grid.switches}
+    inverter_ids = {u.id for u in (*grid.static_generators, *grid.storages)}
+
+    supply_cache: dict[str, list[_SupplyCircuit]] = {}
+    reach_cache: dict[str, set[str]] = {}
+
+    def _supply_for(fault_bus: str) -> list[_SupplyCircuit]:
+        if fault_bus not in supply_cache:
+            rep = fusion.bus_map.get(fault_bus, fault_bus)
+            group = fusion.groups.get(rep, (fault_bus,))
+            supply_cache[fault_bus] = _supply_circuits(grid, group, shares, fault_bus, case)[0]
+        return supply_cache[fault_bus]
+
+    def _reachable_from(fault_bus: str) -> set[str]:
+        if fault_bus not in reach_cache:
+            reach_cache[fault_bus] = reachable_buses(grid, [fault_bus])
+        return reach_cache[fault_bus]
+
+    def _bus_current(fault_bus: str) -> float | None:
+        val = fault_currents_a.get(fault_bus)
+        if val is None:
+            return None
+        fval = float(val)
+        return fval if math.isfinite(fval) and fval > 0.0 else None
+
+    def _downstream_current(
+        relay: Relay, fault_bus: str, fault_a: float
+    ) -> tuple[float | None, list[str]]:
+        if relay.element is None:
+            return (
+                fault_a,
+                [
+                    f"Relay {_label(relay)} does not say which circuit it is on. "
+                    "It is taken as the relay of an outgoing circuit, which carries the whole "
+                    "fault current. Set its circuit."
+                ],
+            )
+        if relay.element in circuit_terms:
+            kind, c_label, terms, in_service, parallel = circuit_terms[relay.element]
+            terminal = _resolve_terminal(relay.bus, terms, fusion.bus_map)
+            if terminal is None:
+                return (
+                    None,
+                    [f"Relay {_label(relay)} is not checked: circuit {c_label} does not end at its busbar."],
+                )
+            if not in_service or (kind, relay.element, terminal) in ends:
+                return (
+                    None,
+                    [
+                        f"Relay {_label(relay)} is not checked: circuit {c_label} is out of service "
+                        "or open at its busbar."
+                    ],
+                )
+            is_supply = any(
+                c.eid == relay.element and (terminal in c.g_terms or terminal in c.sup_terms)
+                for c in _supply_for(fault_bus)
+            )
+            if is_supply:
+                if shares.error is not None:
+                    return fault_a * bus_vn[fault_bus] / bus_vn[relay.bus], []
+                cur_a = _relay_current_a(shares, relay.element, terminal, fault_bus)
+                msgs = (
+                    [
+                        f"{c_label} has {parallel} parallel circuits. Relay {_label(relay)} is "
+                        "taken to measure one of them, which is the safe side for the relay that "
+                        "must trip first."
+                    ]
+                    if parallel > 1 and cur_a > 0.0
+                    else []
+                )
+                # A ring cable or a feeder with a generator behind it can be meant as an outgoing circuit.
+                others_a = fault_a - cur_a * parallel
+                if others_a > 1.05 * cur_a * parallel:
+                    msgs.append(
+                        f"Relay {_label(relay)} is read at the {cur_a:.0f} A that {c_label} feeds "
+                        f"into the busbar. For a fault on {c_label} itself the rest of the network "
+                        f"gives up to about {others_a:.0f} A, which is not checked."
+                    )
+                return cur_a, msgs
+            return fault_a, []
+
+        el_label, terms = other_elements.get(relay.element, (relay.element, ()))
+        if relay.element in switch_ids:
+            return None, [_switch_message(relay, el_label)]
+        if _resolve_terminal(relay.bus, terms, fusion.bus_map) is None:
+            return (
+                None,
+                [f"Relay {_label(relay)} is not checked: circuit {el_label} does not end at its busbar."],
+            )
+        return fault_a, []
+
+    def _upstream_current(
+        upstream: Relay, downstream: Relay, fault_bus: str, fault_a: float
+    ) -> tuple[float | None, list[str]]:
+        no_cur_msg = _no_current_message(upstream, downstream, bus_by_id[fault_bus])
+        if upstream.element is None:
+            if upstream.bus not in _reachable_from(fault_bus):
+                return 0.0, [no_cur_msg]
+            return (
+                fault_a * bus_vn[fault_bus] / bus_vn[upstream.bus],
+                [
+                    f"Relay {_label(upstream)} does not say which circuit it is on. "
+                    "It is taken to carry the whole fault current. Set its circuit."
+                ],
+            )
+        if upstream.element in circuit_terms:
+            kind, c_label, terms, in_service, parallel = circuit_terms[upstream.element]
+            terminal = _resolve_terminal(upstream.bus, terms, fusion.bus_map)
+            if terminal is None:
+                return (
+                    None,
+                    [f"Relay {_label(upstream)} is not checked: circuit {c_label} does not end at its busbar."],
+                )
+            if shares.error is not None:
+                is_open = (
+                    not in_service
+                    or (kind, upstream.element, terminal) in ends
+                    or (kind in ("line", "transformer") and (kind, upstream.element) in opened)
+                )
+                if is_open or upstream.bus not in _reachable_from(fault_bus):
+                    return 0.0, [no_cur_msg]
+                return fault_a * bus_vn[fault_bus] / bus_vn[upstream.bus], []
+            # One relay per circuit or one for all is not known: all is the faster, so the safe one here.
+            cur_a = _relay_current_a(shares, upstream.element, terminal, fault_bus) * parallel
+            if cur_a < 1.0:
+                return 0.0, [no_cur_msg]
+            msgs = (
+                [
+                    f"{c_label} has {parallel} parallel circuits. Relay {_label(upstream)} is "
+                    "taken to measure all of them together, which is the safe side for a backup relay."
+                ]
+                if parallel > 1
+                else []
+            )
+            return cur_a, msgs
+
+        if upstream.element in switch_ids:
+            return None, [_switch_message(upstream, other_elements[upstream.element][0])]
+        if upstream.element in inverter_ids:
+            return (
+                None,
+                [
+                    f"Relay {_label(upstream)} is not checked: the current of inverter "
+                    f"{other_elements[upstream.element][0]} is not calculated."
+                ],
+            )
+        return 0.0, [no_cur_msg]
+
+    messages: list[str] = []
+    own: dict[str, float | None] = {}
+    paired = {rid for p in grid.coordination_pairs for rid in (p.upstream_relay, p.downstream_relay)}
+    for relay in grid.relays:
+        fa = _bus_current(relay.bus)
+        own[relay.id], notes = _downstream_current(relay, relay.bus, fa) if fa is not None else (None, [])
+        if fa is not None and own[relay.id] is None and relay.id not in paired:
+            messages += notes
+
+    relays_by_id = {relay.id: relay for relay in grid.relays}
+    pairs: dict[str, tuple[float | None, float | None, list[str]]] = {}
+    for pair in grid.coordination_pairs:
+        upstream = relays_by_id[pair.upstream_relay]
+        downstream = relays_by_id[pair.downstream_relay]
+        fa = _bus_current(downstream.bus)
+        if fa is None:
+            pairs[pair.id] = (None, None, [f"No fault current at {_label(bus_by_id[downstream.bus])}."])
+            continue
+        up_a, up_msgs = _upstream_current(upstream, downstream, downstream.bus, fa)
+        down_a, down_msgs = _downstream_current(downstream, downstream.bus, fa)
+        pairs[pair.id] = (up_a, down_a, list(dict.fromkeys([*up_msgs, *down_msgs])))
+
+    if shares.error is not None:
+        messages.append(
+            f"The current of each relay could not be calculated ({shares.error}). "
+            "The whole busbar current, converted by the voltage ratio, is used."
+        )
+    if any(
+        not math.isclose(
+            bus_vn[relays_by_id[p.upstream_relay].bus],
+            bus_vn[relays_by_id[p.downstream_relay].bus],
+        )
+        for p in grid.coordination_pairs
+    ):
+        messages.append(_TWO_PHASE_PAIR_MSG)
+    if grid.coordination_pairs and any(m.in_service for m in grid.motors) and (
+        case != "min" or standard == "ANSI_C37"
+    ):
+        messages.append(_MOTOR_PAIR_MSG)
+    inverters = [*grid.static_generators, *(grid.storages if standard == "ANSI_C37" else [])]
+    if (
+        grid.coordination_pairs
+        and (case != "min" or standard == "ANSI_C37")
+        and any(u.in_service and u.sn_mva for u in inverters)
+    ):
+        messages.append(_INVERTER_PAIR_MSG)
+
+    return RelayFaultCurrents(
+        pairs=pairs,
+        own=own,
+        messages=list(dict.fromkeys(messages)),
+    )
+
+
+def _fallback_relay_currents(
+    grid: VoltGrid, fault_currents_a: dict[str, float]
+) -> RelayFaultCurrents:
+    """Voltage-ratio fallback when coordination_report is called with busbar currents only."""
+    relays_by_id = {r.id: r for r in grid.relays}
+    bus_by_id = {b.id: b for b in grid.buses}
+    bus_vn = {b.id: float(b.vn_kv) for b in grid.buses}
+
+    def _pos(bus_id: str) -> float | None:
+        val = fault_currents_a.get(bus_id)
+        if val is None:
+            return None
+        fval = float(val)
+        return fval if math.isfinite(fval) and fval > 0.0 else None
+
+    own = {r.id: _pos(r.bus) for r in grid.relays}
+    pairs: dict[str, tuple[float | None, float | None, list[str]]] = {}
+    for pair in grid.coordination_pairs:
+        up = relays_by_id[pair.upstream_relay]
+        down = relays_by_id[pair.downstream_relay]
+        fa = _pos(down.bus)
+        if fa is None:
+            pairs[pair.id] = (None, None, [f"No fault current at {_label(bus_by_id[down.bus])}."])
+            continue
+        if up.bus not in reachable_buses(grid, [down.bus]):
+            pairs[pair.id] = (0.0, fa, [_no_current_message(up, down, bus_by_id[down.bus])])
+            continue
+        pairs[pair.id] = (fa * bus_vn[down.bus] / bus_vn[up.bus], fa, [])
+    return RelayFaultCurrents(pairs=pairs, own=own, messages=[_BUS_CURRENT_MSG] if pairs else [])
+
+
 def coordination_report(
     grid: VoltGrid,
     fault_currents_a: dict[str, float] | None = None,
+    relay_currents: RelayFaultCurrents | None = None,
 ) -> dict:
     """Relay operating times, pair CTI margins, and plottable TCC curves.
 
     `fault_currents_a` maps bus id -> fault current (A) at that bus (typically
-    short-circuit Ik'' from the SC study). Relays on buses without a fault
-    current still get curves, but no operating time or pair verdict.
+    short-circuit Ik'' from the SC study). `relay_currents` supplies per-relay
+    circuit currents from `pair_fault_currents`; when omitted, each relay uses
+    its busbar current and pair upstream currents are scaled by the nominal
+    voltage ratio. Relays without a positive current still get curves, but no
+    operating time or pair verdict.
     """
     fault_currents_a = fault_currents_a or {}
+    if relay_currents is None:
+        relay_currents = _fallback_relay_currents(grid, fault_currents_a)
     relays_by_id = {relay.id: relay for relay in grid.relays}
 
     relay_rows: list[dict] = []
     curves: dict[str, list[dict]] = {}
     for relay in grid.relays:
         fault_a = fault_currents_a.get(relay.bus)
+        rel_a = relay_currents.own.get(relay.id)
+        t_rel = relay_operating_time(relay, rel_a) if rel_a and rel_a > 0 else None
         relay_rows.append(
             {
                 "id": relay.id,
@@ -967,23 +1337,30 @@ def coordination_report(
                 "pickup_secondary_a": round(pickup_secondary_a(relay), 4),
                 "tms": relay.tms,
                 "fault_current_a": fault_a,
-                "operating_time_s": (
-                    round(relay_operating_time(relay, fault_a), 6)
-                    if fault_a and relay_operating_time(relay, fault_a) is not None
-                    else None
-                ),
+                "relay_current_a": rel_a,
+                "operating_time_s": round(t_rel, 6) if t_rel is not None else None,
             }
         )
-        curves[relay.id] = _curve_points(relay, fault_a)
+        curve_ref = max(fault_a or 0.0, rel_a or 0.0) or None
+        curves[relay.id] = _curve_points(relay, curve_ref)
 
     pair_rows: list[dict] = []
     for pair in grid.coordination_pairs:
         downstream = relays_by_id[pair.downstream_relay]
         upstream = relays_by_id[pair.upstream_relay]
         fault_a = fault_currents_a.get(downstream.bus)
-        t_down = relay_operating_time(downstream, fault_a) if fault_a else None
-        t_up = relay_operating_time(upstream, fault_a) if fault_a else None
+        up_a, down_a, pair_msgs = relay_currents.pairs.get(pair.id, (None, None, []))
+        t_down = relay_operating_time(downstream, down_a) if down_a and down_a > 0 else None
+        t_up = relay_operating_time(upstream, up_a) if up_a and up_a > 0 else None
         margin = (t_up - t_down) if (t_up is not None and t_down is not None) else None
+        passed = bool(
+            up_a
+            and up_a > 0
+            and down_a
+            and down_a > 0
+            and margin is not None
+            and margin >= pair.required_cti_s
+        )
         pair_rows.append(
             {
                 "id": pair.id,
@@ -991,11 +1368,14 @@ def coordination_report(
                 "downstream_relay": pair.downstream_relay,
                 "fault_bus": downstream.bus,
                 "fault_current_a": fault_a,
+                "upstream_current_a": up_a,
+                "downstream_current_a": down_a,
                 "downstream_time_s": round(t_down, 6) if t_down is not None else None,
                 "upstream_time_s": round(t_up, 6) if t_up is not None else None,
                 "margin_s": round(margin, 6) if margin is not None else None,
                 "required_cti_s": pair.required_cti_s,
-                "pass": (margin is not None and margin >= pair.required_cti_s),
+                "pass": passed,
+                "messages": list(dict.fromkeys(pair_msgs)),
             }
         )
 
@@ -1004,4 +1384,5 @@ def coordination_report(
         "pairs": pair_rows,
         "curves": curves,
         "all_pairs_pass": bool(pair_rows) and all(row["pass"] for row in pair_rows),
+        "messages": list(dict.fromkeys(relay_currents.messages)),
     }

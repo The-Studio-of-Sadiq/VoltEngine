@@ -21,7 +21,7 @@ from voltengine.cgm.models import (
     Motor,
     VoltGrid,
 )
-from voltengine.solvers.import_pandapower import _vector_group
+from voltengine.solvers.import_pandapower import _vector_group, _vector_group_3w
 from voltengine.solvers.raw_import import _assumed_group_warning
 
 _SYSTEM_BASE_MVA = 100.0
@@ -514,6 +514,48 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
             except Exception:
                 return 0
         my_ends.sort(key=endnum)
+
+        def end_terminal(e):
+            t = None
+            for c in e:
+                if "Terminal" in _localname(c.tag):
+                    t = _ref(c)
+            if t is None:
+                t = _attr(e, "Terminal")
+            return t
+
+        def end_ratedU(e):
+            for c in e:
+                if "ratedU" in _localname(c.tag):
+                    return _float(_text(c))
+            a = _attr(e, "ratedU")
+            return _float(a) if a else 0.0
+
+        def end_ratedS(e):
+            for c in e:
+                if "ratedS" in _localname(c.tag):
+                    return _float(_text(c))
+            a = _attr(e, "ratedS")
+            return _float(a) if a else 0.0
+
+        def end_r(e):
+            for c in e:
+                if _localname(c.tag).endswith(".r") or _localname(c.tag) == "r":
+                    return _float(_text(c))
+            for k, v in e.attrib.items():
+                if _localname(k) == "r":
+                    return _float(v)
+            return 0.0
+
+        def end_x(e):
+            for c in e:
+                if _localname(c.tag).endswith(".x") or _localname(c.tag) == "x":
+                    return _float(_text(c))
+            for k, v in e.attrib.items():
+                if _localname(k) == "x":
+                    return _float(v)
+            return 0.0
+
         if len(my_ends) >= 3:
             entries = []
             for end in my_ends[:3]:
@@ -525,7 +567,7 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
                 rated_u = end_ratedU(end)
                 rated_s = end_ratedS(end)
                 resistance, reactance = end_r(end), end_x(end)
-                entries.append((bus_id, rated_u, rated_s, resistance, reactance))
+                entries.append((bus_id, rated_u, rated_s, resistance, reactance, end))
             if len(entries) != 3 or len({e[0] for e in entries}) != 3:
                 warnings.append(f"PowerTransformer {pid}: three ends lack distinct terminal buses; skipped")
                 skipped.append("PowerTransformer")
@@ -547,6 +589,47 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
                     warnings.append(f"PowerTransformer {pid}: zero impedance between ends {ia + 1}-{ib + 1}; 10 % used")
                     vk, vkr = 10.0, 0.0
                 pair_uk.append((vk, vkr, s_pair))
+            ends3 = [entry[5] for entry in entries]
+            raw_kinds = []
+            for end in ends3:
+                kind = _end_connection_kind(end)
+                if kind in ("Yn", "Zn") and _end_grounded(end) is False:
+                    kind = kind[0]
+                raw_kinds.append(kind)
+            has_yn = [k == "Yn" for k in raw_kinds]
+            kinds3 = [
+                ("Yn" if any(has_yn[j] for j in range(3) if j != i) else None) if k == "A" else k
+                for i, k in enumerate(raw_kinds)
+            ]
+            clocks_raw = [_end_phase_angle_clock(end) for end in ends3]
+            has_clock = any(c is not None for c in clocks_raw)
+            c_hv = clocks_raw[0] or 0
+            clock_mv = ((clocks_raw[1] or 0) - c_hv) % 12 if has_clock else 0
+            clock_lv = ((clocks_raw[2] or 0) - c_hv) % 12 if has_clock else 0
+            if all(k is not None for k in kinds3):
+                kind_hv, kind_mv, kind_lv = kinds3
+                odd_mv = (kind_hv[0] == "Y") != (kind_mv[0] == "Y")
+                odd_lv = (kind_hv[0] == "Y") != (kind_lv[0] == "Y")
+                if not has_clock:
+                    clock_mv = 11 if odd_mv else 0
+                    clock_lv = 11 if odd_lv else 0
+                    warnings.append(
+                        f"PowerTransformer {pid}: phaseAngleClock missing; clocks {clock_mv}/{clock_lv} used"
+                    )
+                elif (clock_mv % 2 == 1) != odd_mv or (clock_lv % 2 == 1) != odd_lv:
+                    warnings.append(
+                        f"PowerTransformer {pid}: phaseAngleClock {clock_mv}/{clock_lv} does not fit the "
+                        f"{kind_hv.upper()}{kind_mv.lower()}{kind_lv.lower()} windings; both kept as in the file"
+                    )
+                vector_group3 = f"{kind_hv.upper()}{kind_mv.lower()}{clock_mv}{kind_lv.lower()}{clock_lv}"
+                shift_mv = 30.0 * clock_mv
+                shift_lv = 30.0 * clock_lv
+                tags3 = {}
+            else:
+                shift_mv = 30.0 * clock_mv
+                shift_lv = 30.0 * clock_lv
+                assumed3 = _vector_group_3w(shift_mv, shift_lv)
+                vector_group3, tags3 = assumed3["vector_group"], assumed3["tags"]
             transformers3w.append(Transformer3W(
                 id=_unique_id(f"trafo3w-{pid}", used_ids), name=_name(pt) or pid or "transformer3w",
                 hv_bus=buses3[0], mv_bus=buses3[1], lv_bus=buses3[2],
@@ -555,47 +638,13 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
                 vk_hv_percent=pair_uk[0][0], vkr_hv_percent=min(pair_uk[0][1], pair_uk[0][0] * .95),
                 vk_mv_percent=pair_uk[1][0], vkr_mv_percent=min(pair_uk[1][1], pair_uk[1][0] * .95),
                 vk_lv_percent=pair_uk[2][0], vkr_lv_percent=min(pair_uk[2][1], pair_uk[2][0] * .95),
+                vector_group=vector_group3,
+                shift_mv_degree=shift_mv,
+                shift_lv_degree=shift_lv,
+                tags=tags3,
             ))
             continue
         e1, e2 = my_ends[0], my_ends[1]
-
-        def end_terminal(e):
-            t = None
-            for c in e:
-                if "Terminal" in _localname(c.tag):
-                    t = _ref(c)
-            if t is None:
-                t = _attr(e, "Terminal")
-            return t
-        def end_ratedU(e):
-            for c in e:
-                if "ratedU" in _localname(c.tag):
-                    return _float(_text(c))
-            a = _attr(e, "ratedU")
-            return _float(a) if a else 0.0
-        def end_ratedS(e):
-            for c in e:
-                if "ratedS" in _localname(c.tag):
-                    return _float(_text(c))
-            a = _attr(e, "ratedS")
-            return _float(a) if a else 0.0
-        def end_r(e):
-            for c in e:
-                if _localname(c.tag).endswith(".r") or _localname(c.tag) == "r":
-                    return _float(_text(c))
-            # attribute style
-            for k, v in e.attrib.items():
-                if _localname(k) == "r":
-                    return _float(v)
-            return 0.0
-        def end_x(e):
-            for c in e:
-                if _localname(c.tag).endswith(".x") or _localname(c.tag) == "x":
-                    return _float(_text(c))
-            for k, v in e.attrib.items():
-                if _localname(k) == "x":
-                    return _float(v)
-            return 0.0
 
         t1 = end_terminal(e1)
         t2 = end_terminal(e2)
@@ -915,8 +964,9 @@ def parse_cgmes_text(text: str, grid_id: str = "imported-cgmes", name: str | Non
         generators=generators,
         shunts=shunts,
     )
-    if any("vector_group_assumed" in t.tags for t in transformers):
-        warnings.append(_assumed_group_warning(transformers))
+    all_trafos = [*transformers, *transformers3w]
+    if any("vector_group_assumed" in t.tags for t in all_trafos):
+        warnings.append(_assumed_group_warning(all_trafos))
     report = {
         "warnings": warnings,
         "skipped": skipped,

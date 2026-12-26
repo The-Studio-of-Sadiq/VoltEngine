@@ -49,8 +49,9 @@ Last updated 2026-12-25.
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
 | 1 | F31, F32, F35, F41, F42 to F47 | Wrong or too favourable results | E5 merged | Merged in pull request 24, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) is closed |
-| 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Fixed on `fix/study-accuracy`, waiting to be merged |
-| 3 | F9, F10, F12, F20 to F29, F33, F34, F36 to F40, F48, F49, F55 to F66 | Rest of the fix stage | | Open |
+| 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Merged in pull request 25 |
+| 3 | F55, F57 to F60, F62 to F65 | More study results | Row 2 merged | Built on `fix/study-accuracy-2`, waiting to be merged |
+| 4 | F9, F10, F12, F20 to F29, F33, F34, F36 to F40, F48, F49, F56, F61, F66 to F72 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -487,18 +488,24 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F52 | Done: an imported transformer without a vector group gets one that fits its phase shift, marked as assumed. All five benchmarks agree with the balanced load flow. Entered zero-sequence impedances are used |
 | F53 | Done: benchmark generators have realistic ratings, marked as estimates where no published value was confirmed. Machines more than 180 degrees apart at the end of the run count as out of step |
 | F54 | Done: the 2002 method was wrong in four ways and gave 2 to 7 times too little energy in most cases. It now matches two published examples. Outside the range of either method a busbar gets a message and no energy |
-| F55 | Coordination report: both relays are read at the current of the downstream busbar, without converting it across a transformer |
+| F55 | Done: each relay of a pair is read at the current it really measures, across transformers and with parallel supplies. A pair that cannot be judged does not pass and says why |
 | F56 | PSS/E RAW: check the codes of the induction motor record; a motor at 0 % load is written as 100 %. CGMES import leaves out motor ratings |
-| F57 | Stability: the external grid is a perfectly stiff source, so a fault on its own busbar has almost no effect. A message says so. Use the entered fault level instead |
-| F58 | Harmonics leaves motors out, with a message |
-| F59 | Security study (LP): a branch at exactly 100.0 % can be called overloaded; prices entered for solar and storage are ignored |
-| F60 | Saved study cases do not keep the longest exposure time of the arc-flash study |
+| F57 | Done: both stability studies put the entered fault level of the grid behind a constant voltage. Without a fault level the grid stays stiff and a message says so |
+| F58 | Done: motors count as shunts in the harmonic study |
+| F59 | Done: a branch counts as overloaded from 100.05 %. Prices for solar are used; the LP refuses prices for storage, which it cannot dispatch |
+| F60 | Done: a case saved from the arc-flash page is an arc-flash case and keeps the longest exposure time |
 | F61 | Python tests sometimes print "Windows fatal exception 0xe0465043" although they pass. Find the cause |
-| F62 | Optimal power flow uses the MVA rating of a generator as its MW limit, so the three condensers of IEEE 14 are given active power. A separate MW limit is needed |
-| F63 | Arc flash 2002: the equipment type cannot be chosen, so low-voltage switchgear is treated as a panel, and the default "grounded" gives about 23 % less energy than an ungrounded system |
-| F64 | Arc flash: a clearing time entered for one busbar is not used for a busbar joined to it by a closed bus switch |
-| F65 | RAW and CGMES import: three-winding transformers still get a default vector group without a note |
+| F62 | Done: generators have an optional MW limit. OPF, the security study, N-1 and PyPSA use it. Without one the MVA rating counts, as before |
+| F63 | Done (API and MCP): the 2002 method takes the equipment type, and counts a system as grounded only when the network shows it |
+| F64 | Done: busbars joined by closed bus switches share an entered clearing time. The longest one counts |
+| F65 | Done: three-winding transformers keep their vector group in RAW and CGMES. A missing one is assumed, named and marked until confirmed |
 | F66 | Translation of the remaining fixed English texts. Set aside for now, see [issue 26](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/26) |
+| F67 | PSS/E RAW files older than revision 35: the generator and branch records have another layout, so ratings and impedances may be read one field too far. Test with a real old file |
+| F68 | Optimal power flow of IEEE 39 is called optimal although the load flow after it finds no solution, so there is no dispatch. A message says so |
+| F69 | IEEE 519 check: the fault current can include what motors feed in, which can choose a limit that is too generous |
+| F70 | ANDES: a second external grid on another busbar gives no active power (a message names it), and a grid angle far from zero finds no solution |
+| F71 | Coordination: two-phase faults behind a delta-star transformer, earth-fault relays and minimum faults are not checked. The file does not say whether one relay measures all parallel cables |
+| F72 | Transformers have no field for the earthing impedance of the neutral, so a star winding with a neutral counts as solidly earthed. A one-phase fault with a YNynyn transformer stops without naming it |
 
 ### Results that changed with the release blockers
 
@@ -534,6 +541,20 @@ Choices made on the way, which the owner can change:
 The short-circuit and 2018 arc-flash results of the example projects did not change.
 
 ---
+
+### Results that changed with F55 and F57 to F65
+
+Load flow, short circuit, N-1 and the 2018 arc flash give the same results as before in the three example projects and the five benchmarks.
+
+| Study | Network | Before | Now |
+|---|---|---|---|
+| Coordination | HV relay above an LV feeder relay, 33/11 kV | 5,269 A for both, too close | 1,756 / 5,269 A, selective |
+| Coordination | Two parallel transformers, HV relay above LV incomer | selective | 1,596 / 4,789 A, margin 0.21 s, too close |
+| Stability | 90 MW machine, 500 MVA grid, 0.2 s fault at the grid | 23° | 126° |
+| Harmonics | Example plant, busbar M1_11 | THD 6.14 % | THD 4.55 % |
+| Optimal power flow | IEEE 14 | 4,992 per hour, condensers give 88 MW | 7,824 per hour, condensers give 0 MW |
+| Optimal power flow | IEEE 30 | 3,361 per hour | 3,736 per hour |
+| Arc flash 2002 | Example plant, 11 kV busbar B1 | 19.4 cal/cm² | 25.2 cal/cm² (no earthed neutral at 11 kV) |
 
 ## Who does what
 

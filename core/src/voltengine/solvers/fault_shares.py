@@ -18,7 +18,13 @@ import pandapower.shortcircuit as sc
 
 from voltengine.cgm.models import VoltGrid
 from voltengine.solvers.pandapower_bridge import to_pandapower
-from voltengine.solvers.studies import run_short_circuit
+from voltengine.solvers.studies import (
+    _endtemp_message,
+    _fill_unused_endtemp,
+    _missing_endtemp_lines,
+    _power_station_gen_conflicts,
+    run_short_circuit,
+)
 
 
 @dataclass(frozen=True)
@@ -83,9 +89,18 @@ def supply_fault_currents(
         return SupplyFaultCurrents(
             error=f"Supply fault current run needs missing data: {'; '.join(missing_gens)}."
         )
+    ps_conflicts = _power_station_gen_conflicts(g0)
+    if ps_conflicts:
+        return SupplyFaultCurrents(error=" ".join(ps_conflicts))
+    if case == "min":
+        missing_endtemp = _missing_endtemp_lines(g0)
+        if missing_endtemp:
+            return SupplyFaultCurrents(error=_endtemp_message(missing_endtemp))
 
     try:
-        net, ids = to_pandapower(g0)
+        net, ids = to_pandapower(g0, mode="short_circuit")
+        if case == "min":
+            _fill_unused_endtemp(net)
         sc.calc_sc(
             net,
             fault="3ph",

@@ -5,8 +5,30 @@ All notable changes to VoltEngine. Versions follow the package version in
 
 ## Unreleased
 
+### Important
+
+- **Arc flash, IEEE 1584-2002**: earlier results were far too low, often by 2
+  to 7 times. Run them again. The API and the MCP tool use this edition unless
+  told otherwise; the app uses the 2018 edition. Causes: bolted instead of
+  arcing current, a unit factor of 4.184, and wrong distance factors and gaps.
+
 ### Fixed
 
+- **Arc flash**: a busbar outside the range of the method gets a message and no
+  energy, instead of stopping the study or showing a wrong number. Typical
+  values from 601 V to 1 kV are those of low-voltage equipment. The entered
+  time for the reduced arcing current also works for the 2002 edition.
+- **IEC short circuit**: several generators, grids and motors on one busbar each
+  count with their own R/X. The order no longer matters and the peak current is
+  no longer too low.
+- **Relays on a generator** see the current of that generator.
+- **OpenDSS**: IEEE 14 and IEEE 39 agree with the balanced load flow. Entered
+  zero-sequence impedances of transformers are used.
+- **Stability**: benchmark generators have realistic ratings, and two machines
+  without a grid count as out of step when they end up more than 180 degrees
+  apart.
+- **Imports**: a transformer without a vector group gets one that fits its phase
+  shift. It is marked as assumed until you confirm it in the transformer editor.
 - **Arc flash**: clearing times come from each relay at its own share of the
   arcing current. Relays can name the circuit they protect. A time that is not
   certain is marked "assumed".
@@ -27,6 +49,11 @@ All notable changes to VoltEngine. Versions follow the package version in
 ### Changed
 
 - Files that name the circuit of a relay cannot be opened by older versions.
+- **Languages**: texts are kept in one file per language, so a new language needs
+  no code change and missing texts fall back to English. "Explain issues" follows
+  the language of the app. The Bengali texts were corrected by a native speaker.
+- An earth fault behind an imported transformer without a vector group can now be
+  0 kA, because no earthing is invented. A message names the transformer.
 - Study results change for networks with motors. See
   `docs/design/engineering-depth-plan.md`.
 

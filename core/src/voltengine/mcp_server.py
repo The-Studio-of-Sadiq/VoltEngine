@@ -17,6 +17,7 @@ import sys
 from typing import Any
 
 from voltengine.cgm.models import VoltGrid
+from voltengine.locales import languages
 from voltengine.packs.loader import list_packs as _list_packs, load_pack, DEFAULT_STANDARDS
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report
@@ -285,13 +286,13 @@ TOOLS = [
     },
     {
         "name": "explain_issues",
-        "description": "Rule-based explanation of violations/non-convergence (English or Bangla)",
+        "description": "Rule-based explanation of violations/non-convergence in the chosen language",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "grid": {"type": "object", "description": "VoltGrid object"},
                 "pack_id": {"type": "string"},
-                "lang": {"type": "string", "enum": ["en", "bn"], "default": "en"},
+                "lang": {"type": "string", "enum": list(languages()), "default": "en"},
             },
             "required": ["grid"],
         },

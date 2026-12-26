@@ -1,4 +1,5 @@
 import { useApp } from "../app/controller";
+import { LANGUAGES } from "../model/i18n";
 import { isTauri, windowClose, windowMinimize, windowToggleMaximize } from "../platform";
 import { Icon } from "./icons";
 import { Item, Menu } from "./Menu";
@@ -72,8 +73,7 @@ export function TitleBar() {
         <Item checked={symbolStyle === "iec"} onClick={() => setSymbolStyle("iec")}>IEC 60617 symbols</Item>
         <Item checked={symbolStyle === "ieee"} onClick={() => setSymbolStyle("ieee")}>IEEE 315 symbols</Item>
         <hr />
-        <Item checked={lang === "en"} onClick={() => setLang("en")}>English</Item>
-        <Item checked={lang === "bn"} onClick={() => setLang("bn")}>বাংলা</Item>
+        {LANGUAGES.map(({ id, name }) => <Item key={id} checked={lang === id} onClick={() => setLang(id)}>{name}</Item>)}
       </Menu>
       {isTauri() && <div className="window-controls">
         <button type="button" className="win-btn" aria-label="Minimise" onClick={() => void windowMinimize()}><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M1 5.5h9" stroke="currentColor" strokeWidth="1.2" /></svg></button>

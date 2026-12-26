@@ -23,8 +23,9 @@ Conversions and limits, following the task specification:
   a 100 MVA base and are converted using the from-bus base impedance
   and the ``LEN`` field (1 km assumed, with a warning, when absent).
 - Transformer percent impedances are ``X1_2 * 100 / SBASE1_2`` and
-  ``R1_2 * 100 / SBASE1_2``.  An unrecognised vector group falls back to
-  ``Dyn11`` with a warning, and a tap ratio is taken from the winding
+  ``R1_2 * 100 / SBASE1_2``.  A missing or unrecognised vector group
+  falls back to one matching the phase shift (or ``Dyn11`` in the legacy
+  layout) with a warning, and a tap ratio is taken from the winding
   ``WINDV``/tap fields when parseable, otherwise 1.0.
 - Constant-current/impedance load parts, area interchange, DC lines,
   impedance loads, three-winding transformers and switched shunts are
@@ -50,6 +51,7 @@ from voltengine.cgm.models import (
     Switch,
     VoltGrid,
 )
+from voltengine.solvers.import_pandapower import _vector_group
 
 _SYSTEM_BASE_MVA = 100.0
 _DEFAULT_FREQUENCY_HZ = 50.0
@@ -58,10 +60,54 @@ _DEFAULT_RX = 0.1
 _KNOWN_VECTOR_GROUPS: dict[str, tuple[str, float]] = {
     "DYN11": ("Dyn11", 330.0),
     "DYN1": ("Dyn1", 30.0),
-    "YNYN0": ("Yyn0", 0.0),
+    "YNYN0": ("YNyn0", 0.0),
     "YYN0": ("Yyn0", 0.0),
     "YGN": ("Yyn0", 0.0),
 }
+_IEC_VECTOR_GROUP_RE = re.compile(r"^(YN|ZN|Y|Z|D)(YN|ZN|AN?|Y|Z|D)(\d*)$", re.IGNORECASE)
+
+
+def _named_vector_group(token: str, shift_degree: float, hv_first: bool) -> str | None:
+    """Parse an IEC two-winding vector group name into canonical form, or None."""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "", token)
+    match = _IEC_VECTOR_GROUP_RE.match(cleaned)
+    if not match:
+        return None
+    first, second, clock_str = match.groups()
+    # Only a capital first winding and a small second one ("YNd11", "Ynd11") say which side is which.
+    # "YND11", "DYn11" and "ynd11" do not, so there the order of the record counts.
+    if not (first[0].isupper() and second.islower()):
+        if first[0].islower() and second[0].isupper():
+            return None
+        same_both_ways = first.upper() == second.upper() and int(clock_str or 0) in (0, 6)
+        if not hv_first and not same_both_ways:
+            return None
+    hv = first.upper()
+    if second.lower() in ("a", "an"):
+        if hv != "YN":
+            return None
+        lv = "yn"
+    else:
+        lv = second.lower()
+    base = f"{hv}{lv}"
+    if clock_str:
+        clock = int(clock_str)
+        return f"{base}{clock}" if 0 <= clock <= 11 else None
+    clock = round(shift_degree / 30.0) % 12
+    odd = (hv[0] == "Y") != (lv[0] == "y")
+    if (clock % 2 == 1) != odd:
+        return base
+    return f"{base}{clock}"
+
+
+def _assumed_group_warning(transformers: list[Transformer2W]) -> str:
+    """One warning for all units whose vector group the file does not give."""
+    names = [t.name or t.id for t in transformers if "vector_group_assumed" in t.tags]
+    more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+    return (
+        "The file gives no vector group for these transformers, so one that fits their phase shift was "
+        f"assumed. Enter the real one before you study earth faults: {', '.join(names[:5])}{more}."
+    )
 
 
 def _split_record(line: str) -> list[str]:
@@ -687,6 +733,7 @@ def parse_raw_text(
     transformers: list[Transformer2W] = []
     transformers3w: list[Transformer3W] = []
     switches: list[Switch] = []
+    no_group = False
     trafo_records = data[5]
     pos = 0
     while pos < len(trafo_records):
@@ -825,9 +872,23 @@ def parse_raw_text(
                     vn_hv_kv = hv_nomv
                 if lv_nomv > 0:
                     vn_lv_kv = lv_nomv
-            vector_group = "Dyn11"
             # ANG1 is how far winding 1 leads; the model wants the lead of the HV side.
             shift_degree = (_f(group[2], 2) if hv_is_i else -_f(group[2], 2)) % 360.0
+            vecgrp = _s(winding1, 20)
+            named = _named_vector_group(vecgrp, shift_degree, hv_is_i) if vecgrp else None
+            if named is not None:
+                vector_group = named
+                tags = {}
+            else:
+                assumed = _vector_group({"shift_degree": shift_degree})
+                vector_group, tags = assumed["vector_group"], assumed["tags"]
+                if vecgrp:
+                    warnings.append(
+                        f"transformer {raw_i}-{raw_j}: vector group unknown ({vecgrp!r}); "
+                        f"{vector_group} assumed from the phase shift"
+                    )
+                else:
+                    no_group = True
         else:
             tap_ratio = 1.0
             for candidate_fields, candidate_index in ((winding2, 20), (winding1, 21)):
@@ -856,8 +917,13 @@ def parse_raw_text(
                 recognised = _KNOWN_VECTOR_GROUPS["DYN1"]
             if recognised is not None:
                 vector_group, shift_degree = recognised
+                tags = {}
+            elif (named := _named_vector_group(vector_token, 0.0, hv_is_i)) and named[-1].isdigit():
+                vector_group, tags = named, {}
+                shift_degree = 30.0 * int(re.sub(r"\D", "", named))
             else:
                 vector_group, shift_degree = "Dyn11", 330.0
+                tags = {"vector_group_assumed": "Dyn11"}
                 warnings.append(
                     f"transformer {raw_i}-{raw_j}: vector group unknown ({vector_token!r}); using Dyn11"
                 )
@@ -876,6 +942,7 @@ def parse_raw_text(
                 vkr_percent=vkr_percent,
                 vector_group=vector_group,
                 shift_degree=shift_degree % 360.0,
+                tags=tags,
                 tap_pos=tap_pos,
                 tap_step_percent=tap_step_percent,
                 in_service=_i(winding1, 11, 1) != 0,
@@ -899,6 +966,8 @@ def parse_raw_text(
         shunts=shunts,
         switches=switches,
     )
+    if no_group:
+        warnings.append(_assumed_group_warning(transformers))
     return grid, {"warnings": warnings, "skipped_sections": skipped}
 
 

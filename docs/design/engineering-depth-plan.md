@@ -24,7 +24,7 @@ Last updated 2026-12-25.
 
 ## Status
 
-**All 24 build tasks are built.** Everything is in `main` (pull requests 19 to 21 and 23). The fix stage has started: the release blockers are fixed on the branch `fix/release-blockers`, which still has to be merged.
+**All 24 build tasks are built.** Everything is in `main` (pull requests 19 to 21 and 23). The fix stage is under way: the release blockers were merged in pull request 24.
 
 ### Built
 
@@ -48,9 +48,9 @@ Last updated 2026-12-25.
 
 | Order | Task | Result | Needs | State |
 |---|---|---|---|---|
-| 1 | F31, F32, F35, F41, F42 to F47 | Wrong or too favourable results | E5 merged | Fixed on `fix/release-blockers`, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) covers F31 |
-| 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Open |
-| 3 | F9 to F12, F19 to F29, F33, F34, F36 to F40, F48, F49, F55 to F61 | Rest of the fix stage | | Open |
+| 1 | F31, F32, F35, F41, F42 to F47 | Wrong or too favourable results | E5 merged | Merged in pull request 24, [issue 22](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/22) is closed |
+| 2 | F50 to F54 | Remaining differences in study results | Row 1 merged | Fixed on `fix/study-accuracy`, waiting to be merged |
+| 3 | F9, F10, F12, F20 to F29, F33, F34, F36 to F40, F48, F49, F55 to F66 | Rest of the fix stage | | Open |
 
 ## Rules for every task
 
@@ -449,9 +449,9 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F8 | Done: warn when the two ends of a cable or line are at different voltages |
 | F9 | Measure every "Used in" label by changing the field and comparing results |
 | F10 | Build and test the desktop app with the new design; it has only been tested in the browser |
-| F11 | Have a Bengali speaker check the new explanations |
+| F11 | Done on 26 December 2026: the owner checked all 191 Bengali texts and corrected 29. Texts now live in one file per language |
 | F12 | Full review of Parts A to E by a second AI vendor, then the complete Python, unit, browser and validation tests |
-| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Since E3, an older file keeps its version until it gets an extra diagram. Decide whether that is enough |
+| F19 | Files saved as version 1.2 cannot be opened by older app versions, although the E1 design says they can. Since E3, an older file keeps its version until it gets an extra diagram. Decided on 26 December 2026: that is acceptable |
 | F20 | The OpenDSS load-flow check now includes motors, every supply and the vector group. Three-winding transformers are still missing (F36), so it can only check part of the example plant |
 | F21 | Model check: it asks for a catalogue type on generators, motors and shunts, which have no catalogue, and calls a bus with only a motor unused |
 | F22 | Drawing: choose several values at once, save label sets, take colour limits from the standards pack |
@@ -482,11 +482,11 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F47 | Done: synchronous motors feed the IEC maximum fault. One without a subtransient reactance is refused |
 | F48 | Dragging is slow when an arrangement sits in the middle of hundreds of long cables (about 50 ms a step), or with many boards joined by many cables |
 | F49 | Drawing: the tags at the top left and the legend can cover busbar names, loads and substation blocks after a study; a wire can cross a voltage reading after Tidy layout |
-| F50 | IEC fault study: several generators on one busbar give a result that depends on their order, and a peak current up to 4.7 % too low. A message says so |
-| F51 | IEC fault study: a motor with an R/X of 0 gives a peak current that is too low; a minimum study without cable end temperature shows an unclear message |
-| F52 | OpenDSS: benchmark networks without a vector group are read as Dyn11 without a phase shift, so meshed ones are wrong or find no solution. Entered zero-sequence impedances are ignored |
-| F53 | Stability: benchmark generators load with a rating of 1 MVA, so the fault case is always unstable. Two equal machines without a grid must be a full turn apart before they count as out of step |
-| F54 | Arc flash: check the distance exponents of the 2002 method; the 2018 method stops with a "math domain error" on very strong supplies (about 500 kA) |
+| F50 | Done: every generator, grid and motor group counts with its own R/X, so the order no longer matters and the peak current matches a hand calculation |
+| F51 | Done: an R/X of 0 gives the right peak current, and a minimum study names the cables without an end temperature |
+| F52 | Done: an imported transformer without a vector group gets one that fits its phase shift, marked as assumed. All five benchmarks agree with the balanced load flow. Entered zero-sequence impedances are used |
+| F53 | Done: benchmark generators have realistic ratings, marked as estimates where no published value was confirmed. Machines more than 180 degrees apart at the end of the run count as out of step |
+| F54 | Done: the 2002 method was wrong in four ways and gave 2 to 7 times too little energy in most cases. It now matches two published examples. Outside the range of either method a busbar gets a message and no energy |
 | F55 | Coordination report: both relays are read at the current of the downstream busbar, without converting it across a transformer |
 | F56 | PSS/E RAW: check the codes of the induction motor record; a motor at 0 % load is written as 100 %. CGMES import leaves out motor ratings |
 | F57 | Stability: the external grid is a perfectly stiff source, so a fault on its own busbar has almost no effect. A message says so. Use the entered fault level instead |
@@ -494,6 +494,11 @@ Found and fixed on 25 December 2026, on `integration/everything`.
 | F59 | Security study (LP): a branch at exactly 100.0 % can be called overloaded; prices entered for solar and storage are ignored |
 | F60 | Saved study cases do not keep the longest exposure time of the arc-flash study |
 | F61 | Python tests sometimes print "Windows fatal exception 0xe0465043" although they pass. Find the cause |
+| F62 | Optimal power flow uses the MVA rating of a generator as its MW limit, so the three condensers of IEEE 14 are given active power. A separate MW limit is needed |
+| F63 | Arc flash 2002: the equipment type cannot be chosen, so low-voltage switchgear is treated as a panel, and the default "grounded" gives about 23 % less energy than an ungrounded system |
+| F64 | Arc flash: a clearing time entered for one busbar is not used for a busbar joined to it by a closed bus switch |
+| F65 | RAW and CGMES import: three-winding transformers still get a default vector group without a note |
+| F66 | Translation of the remaining fixed English texts. Set aside for now, see [issue 26](https://github.com/The-Studio-of-Sadiq/VoltEngine/issues/26) |
 
 ### Results that changed with the release blockers
 
@@ -513,6 +518,20 @@ Choices made on the way, which the owner can change:
 - "Scale loads" also scales motors.
 - Solar and storage cannot be raised above their present output in the security study and the optimal power flow.
 - A generator without a damping value gets 1 per unit on its own rating.
+
+### Results that changed with F50 to F54
+
+| Study | Before | Now |
+|---|---|---|
+| Arc flash 2002, 480 V, 30 kA, 0.0167 s | 0.43 cal/cm2 | 0.97 cal/cm2 (published: 0.97) |
+| Arc flash 2002, 4.16 kV, 24.7 kA, 0.77 s | 4.8 cal/cm2 | 28.7 cal/cm2 (published: about 29) |
+| Arc flash 2018, 690 V, 20 kA, 0.2 s, typical values | 3.0 cal/cm2 | 8.6 cal/cm2, low-voltage working distance |
+| Peak current, 0.4 kV grid of 20 MVA with a 0.5 MW motor | 80.1 kA | 81.8 kA |
+| Two unlike generators on a grid busbar, initial current | 27.0 or 25.3 kA, by order | 26.2 kA |
+| IEEE 14 in OpenDSS, largest voltage difference | 0.085 pu | 0.00015 pu |
+| IEEE 9, 0.1 s fault | Unstable | Stable, 52 degrees |
+
+The short-circuit and 2018 arc-flash results of the example projects did not change.
 
 ---
 

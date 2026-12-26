@@ -7,12 +7,15 @@ from typing import Any
 from voltengine.cgm.models import VoltGrid
 from voltengine.checks.arc_flash import (
     NO_FAULT_CURRENT,
+    _default_gap_mm,
+    _range_error_2002,
     arc_flash_at_buses,
     arcing_current_2002,
     has_fault_current,
 )
 from voltengine.checks.arc_flash_2018 import (
     CONFIGS,
+    _range_error_2018,
     arc_flash_2018,
     arcing_currents_2018,
     typical_geometry,
@@ -106,6 +109,7 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
     buses = {bus.id: bus for bus in grid.buses}
     sc_map = sc.short_circuit or {}
 
+    range_errors: dict[str, str] = {}
     bolted_a: dict[str, float] = {}
     arcing_a: dict[str, tuple[float, ...]] = {}
     for bus_id, sc_row in sorted(sc_map.items()):
@@ -114,13 +118,31 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
         if voc_kv <= 0.0 or not has_fault_current(sc_row):
             continue
         ik_ka = float(sc_row.ikss_ka)
-        bolted_a[bus_id] = ik_ka * 1000.0
+        bus_name = bus.name or bus_id
         if edition == "2018":
             typical = typical_geometry(voc_kv)
             bus_gap = gap_mm if gap_mm is not None else typical["gap_mm"]
+            bus_dist = (
+                working_distance_mm
+                if working_distance_mm is not None
+                else typical["working_distance_mm"]
+            )
+            range_err = _range_error_2018(
+                voc_kv, ik_ka, bus_gap, bus_dist, bus_name=bus_name
+            )
+            if range_err is not None:
+                range_errors[bus_id] = range_err
+                continue
+            bolted_a[bus_id] = ik_ka * 1000.0
             iarc, iarc_min = arcing_currents_2018(voc_kv, ik_ka, bus_gap, config)
             arcing_a[bus_id] = (iarc * 1000.0, iarc_min * 1000.0)
         else:
+            bus_gap = gap_mm if gap_mm is not None else _default_gap_mm(voc_kv)
+            range_err = _range_error_2002(voc_kv, ik_ka, bus_gap, bus_name=bus_name)
+            if range_err is not None:
+                range_errors[bus_id] = range_err
+                continue
+            bolted_a[bus_id] = ik_ka * 1000.0
             ias = arcing_current_2002(
                 voc_kv,
                 ik_ka,
@@ -152,13 +174,29 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             if bus_id not in clearing and bus_id not in derived_clearing:
                 default_limited_buses.append(bus_id)
 
+    unused_min_buses: list[str] = []
+    lv_high_band_buses: list[str] = []
     if edition == "2018":
         rows: list[dict[str, Any]] = []
         for bus_id, sc_row in sorted(sc_map.items()):
             bus = buses.get(bus_id)
+            bus_name_raw = bus.name if bus is not None else ""
             voc_kv = float(getattr(bus, "vn_kv", 0.0) or 0.0)
             if voc_kv <= 0.0 or not has_fault_current(sc_row):
-                rows.append({"bus_id": bus_id, "edition": "2018", "error": NO_FAULT_CURRENT})
+                rows.append({
+                    "bus_id": bus_id,
+                    "bus_name": bus_name_raw,
+                    "edition": "2018",
+                    "error": NO_FAULT_CURRENT,
+                })
+                continue
+            if bus_id in range_errors:
+                rows.append({
+                    "bus_id": bus_id,
+                    "bus_name": bus_name_raw,
+                    "edition": "2018",
+                    "error": range_errors[bus_id],
+                })
                 continue
             typical = typical_geometry(voc_kv)
             derived = None if bus_id in clearing else derived_clearing.get(bus_id)
@@ -188,19 +226,24 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
                 clearing_min_s, source_min = clearing_s, source
                 min_limited = avg_limited
 
+            bus_gap = gap_mm if gap_mm is not None else typical["gap_mm"]
+            bus_dist = (
+                working_distance_mm
+                if working_distance_mm is not None
+                else typical["working_distance_mm"]
+            )
+            bus_enc = enclosure_tuple if enclosure_tuple is not None else typical["enclosure_mm"]
+
             result = arc_flash_2018(
                 voc_kv=voc_kv,
                 bolted_fault_ka=float(sc_row.ikss_ka),
-                gap_mm=gap_mm if gap_mm is not None else typical["gap_mm"],
-                working_distance_mm=(
-                    working_distance_mm
-                    if working_distance_mm is not None
-                    else typical["working_distance_mm"]
-                ),
+                gap_mm=bus_gap,
+                working_distance_mm=bus_dist,
                 electrode_configuration=config,
-                enclosure_mm=enclosure_tuple if enclosure_tuple is not None else typical["enclosure_mm"],
+                enclosure_mm=bus_enc,
                 clearing_time_s=clearing_s,
                 clearing_time_min_s=clearing_min_s,
+                bus_name=bus.name or bus_id,
             )
             governing = result.get("governing_case", "average")
             row_limited = (
@@ -215,15 +258,45 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
                 "clearing_source": source,
                 "exposure_limited": row_limited,
             }
+            if "incident_energy_cal_cm2" in result:
+                assumptions: list[str] = []
+                if voc_kv <= 15.0:
+                    gap_src = "entered" if gap_mm is not None else "typical value"
+                    assumptions.append(f"electrode gap {bus_gap:g} mm ({gap_src})")
+                dist_src = "entered" if working_distance_mm is not None else "typical value"
+                assumptions.append(f"working distance {bus_dist:g} mm ({dist_src})")
+                if config not in ("VOA", "HOA") and voc_kv <= 15.0:
+                    h, w, enc_d = bus_enc
+                    enc_src = "entered" if enclosure_tuple is not None else "typical value"
+                    assumptions.append(f"enclosure {h:g} x {w:g} x {enc_d:g} mm ({enc_src})")
+                if 0.6 < voc_kv <= 1.0 and (gap_mm is None or working_distance_mm is None):
+                    used = []
+                    if working_distance_mm is None:
+                        used.append("the shorter typical distance (panel, 457.2 mm)")
+                    if gap_mm is None:
+                        used.append("the wider typical gap (low voltage switchgear, 32 mm)")
+                    assumptions.append(
+                        f"601 V to 1 kV is taken as low voltage equipment: {' and '.join(used)}. "
+                        "Enter the real values for other equipment, such as 5 kV class switchgear."
+                    )
+                    lv_high_band_buses.append(bus_id)
+                row_out["assumptions"] = assumptions
+                if voc_kv > 15.0 and bus_id in clearing_min:
+                    unused_min_buses.append(bus_id)
             if "clearing_time_min_s" in result:
                 row_out["clearing_source_min"] = source_min
             if derived:
-                reduced_entry = derived[1] if len(derived) > 1 else derived[0]
+                reduced_entry = (
+                    None
+                    if bus_id in clearing_min
+                    else (derived[1] if len(derived) > 1 else derived[0])
+                )
                 gov_entry = reduced_entry if governing == "reduced" else derived[0]
-                row_out["protecting_relay"] = gov_entry["relay_id"]
+                if gov_entry is not None:
+                    row_out["protecting_relay"] = gov_entry["relay_id"]
                 row_out["relay_operating_time_s"] = derived[0]["relay_time_s"]
                 row_out["relay_current_a"] = derived[0]["relay_current_a"]
-                if "clearing_time_min_s" in result:
+                if "clearing_time_min_s" in result and reduced_entry is not None:
                     row_out["relay_operating_time_min_s"] = reduced_entry["relay_time_s"]
                     row_out["relay_current_min_a"] = reduced_entry["relay_current_a"]
             rows.append(row_out)
@@ -232,17 +305,50 @@ def arc_flash_study(grid: VoltGrid, options: dict[str, Any] | None = None) -> di
             grid,
             sc,
             clearing_times=clearing or None,
+            clearing_times_min=clearing_min or None,
             default_time_s=default_time_s,
             derived=derived_clearing if clearing_from_tcc else None,
             max_exposure_s=max_exposure_s,
             **kw2002,
         )
+        for row in rows:
+            if (
+                "incident_energy_cal_cm2" in row
+                and row["bus_id"] in clearing_min
+                and float(row.get("v_kv", 0.0)) >= 1.0
+            ):
+                unused_min_buses.append(row["bus_id"])
 
+    prefix_messages: list[str] = []
+    if range_errors:
+        range_items = list(range_errors.items())
+        prefix_messages.extend(text for _, text in range_items[:5])
+        if len(range_items) > 5:
+            rest = [bid for bid, _ in range_items[5:]]
+            prefix_messages.append(
+                f"{name_some(grid, rest)}: also outside the range of the "
+                f"IEEE 1584-{edition} model, so no arc energy is given."
+            )
+    if unused_min_buses:
+        prefix_messages.append(
+            f"{name_some(grid, unused_min_buses)}: the clearing time entered for the reduced "
+            "arcing current is not used, because the calculation at this voltage has one "
+            "arcing current only. Enter the longer time as the clearing time."
+        )
     if default_limited_buses:
         messages.insert(
             0,
             f"{name_some(grid, default_limited_buses)}: clearing time of {default_time_s:g} s "
             f"was limited to the exposure limit of {max_exposure_s:g} s.",
+        )
+    if prefix_messages:
+        messages = [*prefix_messages, *messages]
+    # Last: the web status line shows only the first message, and the ones above matter more.
+    if lv_high_band_buses:
+        messages.append(
+            f"{name_some(grid, lv_high_band_buses)}: above 600 V and up to 1 kV the typical "
+            "values of low voltage equipment are used where none are entered (gap 32 mm, "
+            "working distance 457.2 mm). Enter the real values for other equipment."
         )
 
     resp: dict[str, Any] = {"rows": rows, "edition": edition, "solver": sc.solver}

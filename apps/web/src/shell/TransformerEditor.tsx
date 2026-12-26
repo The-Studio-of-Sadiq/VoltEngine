@@ -7,9 +7,12 @@ import {
   changedFromCatalogue,
   checkTransformer,
   clockShift,
+  CONFIRM_VECTOR_GROUP,
   fromCatalogue,
   readTransformerField,
   tapVoltages,
+  transformerPatch,
+  vectorGroupAssumed,
 } from "../model/transformer";
 import type { Transformer2W } from "../model/voltgrid";
 import { useFresh } from "./Inspector";
@@ -32,6 +35,16 @@ export function TransformerEditor({ transformer }: { transformer: Transformer2W 
   const [minMva, setMinMva] = useState("");
 
   const hasResults = Boolean(lf || faults);
+  const assumed = vectorGroupAssumed(transformer);
+  const fields = useMemo(() => {
+    if (!assumed) return TRANSFORMER_FIELDS;
+    const idx = TRANSFORMER_FIELDS.findIndex((def) => def.key === "shift_degree");
+    return [
+      ...TRANSFORMER_FIELDS.slice(0, idx + 1),
+      CONFIRM_VECTOR_GROUP,
+      ...TRANSFORMER_FIELDS.slice(idx + 1),
+    ];
+  }, [assumed]);
   const tabs = useMemo(
     () => (hasResults ? [...EDIT_TABS, "Results"] : [...EDIT_TABS]),
     [hasResults],
@@ -50,12 +63,19 @@ export function TransformerEditor({ transformer }: { transformer: Transformer2W 
 
   const handleSave = useCallback(
     (patch: Record<string, unknown>) => {
-      updateGrid((model) => ({
-        ...model,
-        transformers: patchItem(model.transformers, transformer.id, patch as Partial<Transformer2W>),
-      }));
+      updateGrid((model) => {
+        const current = model.transformers?.find((t) => t.id === transformer.id) ?? transformer;
+        return {
+          ...model,
+          transformers: patchItem(
+            model.transformers,
+            transformer.id,
+            transformerPatch(current, patch) as Partial<Transformer2W>,
+          ),
+        };
+      });
     },
-    [transformer.id, updateGrid],
+    [transformer, updateGrid],
   );
 
   const catalogue: CatalogueConfig = useMemo(() => ({
@@ -132,6 +152,14 @@ export function TransformerEditor({ transformer }: { transformer: Transformer2W 
   }), [minMva]);
 
   const renderTabExtras = (tab: string, { draft, draftItem, setField }: EditorContext<Transformer2W>) => {
+    if (tab === "Rating" && assumed && !draft.values.vector_group_confirmed && vectorGroupAssumed({ ...transformer, ...draftItem })) {
+      return (
+        <p className="tr-note">
+          The imported file gives no vector group. {String(draft.values.vector_group)} was assumed from the phase shift. Choose the real one, or confirm it.
+        </p>
+      );
+    }
+
     if (tab === "Impedance and losses") {
       const vkNum = typeof draftItem.vk_percent === "number" ? draftItem.vk_percent : null;
       const vkrNum = typeof draftItem.vkr_percent === "number" ? draftItem.vkr_percent : null;
@@ -256,7 +284,7 @@ export function TransformerEditor({ transformer }: { transformer: Transformer2W 
       idPrefix="tr"
       tabsLabel="Transformer sections"
       tabs={tabs}
-      fields={TRANSFORMER_FIELDS}
+      fields={fields}
       readField={readTransformerField}
       check={checkTransformer}
       onFieldChange={handleFieldChange}

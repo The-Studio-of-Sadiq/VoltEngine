@@ -824,5 +824,31 @@ describe("contingency summary", () => {
     });
     expect(missingMotor.join("\n")).toContain("subtransient reactance X''d");
     expect(missingMotor.join("\n")).toContain("rated power factor");
+    expect(missingMotor[missingMotor.length - 1]).toBe("No arc-flash rows.");
+
+    const mixedArc = summarizeAnalysis("arc_flash", {
+      edition: "2018",
+      rows: [
+        { bus_id: "b1", incident_energy_cal_cm2: 12.3, ppe_category: "3", arc_flash_boundary_mm: 900 },
+        { bus_id: "b2", error: "Busbar b2: outside range" },
+        { bus_id: "b3", error: "no bus voltage or fault current" },
+      ],
+      messages: ["Busbar b2: outside range"],
+    });
+    expect(mixedArc).toHaveLength(3);
+    expect(mixedArc[1]).toBe(
+      "1 bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases). 2 bus(es) not calculated: no fault current or outside the range of the model.",
+    );
+    expect(mixedArc[2]).toContain("Highest incident energy: b1 12.30 cal/cm²");
+
+    const allErrorArc = summarizeAnalysis("arc_flash", {
+      edition: "2002",
+      rows: [{ bus_id: "b1", error: "no bus voltage or fault current" }],
+    });
+    expect(allErrorArc).toHaveLength(2);
+    expect(allErrorArc[0]).toBe(
+      "0 bus(es) estimated (IEEE 1584-2002 screening model). 1 bus(es) not calculated: no fault current or outside the range of the model.",
+    );
+    expect(allErrorArc[1]).toBe("No busbar has an arc energy.");
   });
 });

@@ -348,3 +348,27 @@ def test_unrated_unit_on_a_separate_busbar_is_not_said_to_raise_the_fault_curren
 
     assert run("z") == []
     assert len(run("bar")) == 1
+
+
+def test_assumed_vector_group_is_named_in_the_earth_fault_only():
+    from voltengine.cgm.models import VoltGrid
+
+    def messages(fault, **unit):
+        grid = VoltGrid.model_validate({
+            "id": "g", "name": "g",
+            "buses": [{"id": "a", "name": "A", "vn_kv": 110}, {"id": "b", "name": "B", "vn_kv": 20}],
+            "external_grids": [{"id": "e", "name": "E", "bus": "a", "s_sc_max_mva": 3000, "rx_max": 0.1}],
+            "transformers": [{
+                "id": "t", "name": "T one", "hv_bus": "a", "lv_bus": "b", "sn_mva": 40, "vn_hv_kv": 110,
+                "vn_lv_kv": 20, "vk_percent": 10, "vkr_percent": 0.5, "vector_group": "Yy0", "shift_degree": 0,
+                "tags": {"vector_group_assumed": "Yy0"}, **unit,
+            }],
+        })
+        result = run_c37010_short_circuit(grid, fault=fault)
+        return [m for m in result.messages if "gives no vector group" in m]
+
+    named = messages("1ph")
+    assert len(named) == 1 and "T one" in named[0]
+    assert messages("3ph") == []
+    assert messages("1ph", vector_group="YNyn0") == []
+    assert messages("1ph", in_service=False) == []

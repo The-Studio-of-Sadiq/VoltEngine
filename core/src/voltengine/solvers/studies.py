@@ -14,6 +14,7 @@ from voltengine.cgm.models import (
     BusResult,
     ShortCircuitBusResult,
     StudyResults,
+    Transformer2W,
     Transformer3W,
     Transformer3WBranchResult,
     Violation,
@@ -21,6 +22,7 @@ from voltengine.cgm.models import (
 )
 from voltengine.solvers.bus_fusion import (
     connected_windings,
+    fault_infeed_buses,
     fuse_buses,
     isolated_buses as _isolated_buses,
     open_branches,
@@ -28,7 +30,7 @@ from voltengine.solvers.bus_fusion import (
     reachable_buses,
     supply_buses,
 )
-from voltengine.solvers.pandapower_bridge import iec_sync_motor_rx, to_pandapower
+from voltengine.solvers.pandapower_bridge import connected_unit_transformers, iec_sync_motor_rx, to_pandapower
 
 
 def _finite_or_none(value) -> float | None:
@@ -94,6 +96,33 @@ def _missing_zero_sequence(grid: VoltGrid) -> list[str]:
     return missing
 
 
+def _live_two_winding_transformers(grid: VoltGrid) -> list[Transformer2W]:
+    """In-service two-winding transformers on a live bus and not switched off."""
+    opened = open_branches(grid)
+    live = reachable_buses(grid, supply_buses(grid))
+    return [
+        trafo
+        for trafo in grid.transformers
+        if trafo.in_service and trafo.hv_bus in live and ("transformer", trafo.id) not in opened
+    ]
+
+
+def _assumed_vector_group_message(grid: VoltGrid) -> str | None:
+    """Name the live transformers whose vector group the importer assumed, or None."""
+    names = [
+        tr.name or tr.id
+        for tr in _live_two_winding_transformers(grid)
+        if tr.tags.get("vector_group_assumed") == tr.vector_group
+    ]
+    if not names:
+        return None
+    return (
+        "The imported file gives no vector group for these transformers, so one that fits their phase "
+        "shift was assumed. The earth-fault current depends on it and the real one can change this "
+        f"result. Enter it in the transformer editor: {', '.join(names)}."
+    )
+
+
 def _core_magnetising(grid: VoltGrid, net, ids) -> list[str]:
     """Set the zero-sequence magnetising impedance where none was entered; name units whose fault current needs it.
 
@@ -109,18 +138,10 @@ def _core_magnetising(grid: VoltGrid, net, ids) -> list[str]:
         if t3.in_service and "d" in windings:
             earthed += [b for b, w in zip((t3.hv_bus, t3.mv_bus, t3.lv_bus), windings) if w == "yn"]
     with_path = _with_neutral_path(grid, earthed)
-    opened = open_branches(grid)
-    live = reachable_buses(grid, supply_buses(grid))
     named = []
-    for trafo in grid.transformers:
+    for trafo in _live_two_winding_transformers(grid):
         group = re.sub(r"[\d\s]", "", trafo.vector_group or "").lower()
-        if (
-            not trafo.in_service
-            or trafo.hv_bus not in live
-            or ("transformer", trafo.id) in opened
-            or "mag0_percent" in trafo.tags
-            or group not in ("ynyn", "yyn", "yny", "yzn")
-        ):
+        if "mag0_percent" in trafo.tags or group not in ("ynyn", "yyn", "yny", "yzn"):
             continue
         if group == "yzn":
             # The zigzag winding balances the neutral current itself, so it does not need the core.
@@ -295,6 +316,96 @@ def run_load_flow(
     return results
 
 
+def _power_station_gen_conflicts(grid: VoltGrid) -> list[str]:
+    """Power station generators that are not at their unit transformer, or need different factors on one busbar."""
+    trafo_ids = connected_unit_transformers(grid)
+    if not any(g.in_service and g.tags.get("power_station_trafo") in trafo_ids for g in grid.generators):
+        return []
+    in_service_buses = {b.id for b in grid.buses if b.in_service}
+    bus_vn = {b.id: b.vn_kv for b in grid.buses}
+    bus_map = fuse_buses(grid).bus_map
+    grouped: dict[str, list] = {}
+    for gen in grid.generators:
+        if (
+            gen.in_service
+            and gen.bus in in_service_buses
+            and gen.tags.get("power_station_trafo") in trafo_ids
+        ):
+            grouped.setdefault(bus_map[gen.bus], []).append(gen)
+
+    lv_bus = {t.id: bus_map[t.lv_bus] for t in grid.transformers}
+    messages = [
+        f"Generator {g.id} is tagged as a power station unit with transformer {g.tags['power_station_trafo']}, "
+        "but it is not on the low-voltage busbar of that transformer. Connect it there directly "
+        "or remove the power_station_trafo tag."
+        for fused_bus, gens in grouped.items()
+        for g in gens
+        if lv_bus[g.tags["power_station_trafo"]] != fused_bus
+    ]
+    if messages:
+        return messages
+    for fused_bus, gens in grouped.items():
+        if len(gens) <= 1:
+            continue
+        keys = {
+            (
+                g.tags["power_station_trafo"],
+                float(g.vn_kv) if g.vn_kv is not None else bus_vn[g.bus],
+                None if g.xdss_pu is None else float(g.xdss_pu),
+                None if g.cos_phi is None else float(g.cos_phi),
+                float(g.tags["pg_percent"]) if "pg_percent" in g.tags else 0.0,
+            )
+            for g in gens
+        }
+        if len(keys) > 1:
+            names = ", ".join(g.id for g in gens)
+            messages.append(
+                f"Generators {names} at {fused_bus} are tagged as power station units but share "
+                "one busbar with different data or unit transformers. IEC 60909 gives the correction factor for one "
+                "generator with its own unit transformer. Enter them as one equivalent generator "
+                "or remove the power_station_trafo tag."
+            )
+    return messages
+
+
+def _missing_endtemp_lines(grid: VoltGrid) -> list[str]:
+    """Lines without an end temperature that can carry fault current in the minimum case.
+
+    A part of the network fed only by generators is calculated as well, so it counts.
+    """
+    live = reachable_buses(grid, fault_infeed_buses(grid, case="min"))
+    opened = open_branches(grid)
+    return [
+        line.id
+        for line in grid.lines
+        if line.in_service
+        and line.endtemp_degree is None
+        and ("line", line.id) not in opened
+        and {line.from_bus, line.to_bus} <= live
+    ]
+
+
+def _endtemp_message(missing: list[str]) -> str:
+    """Ask for the end temperature of the lines that need one in the minimum case."""
+    return (
+        "The minimum short-circuit current needs the conductor temperature at the end of "
+        "the fault. Enter the conductor end temperature (degrees C) for: "
+        f"{', '.join(missing)}."
+    )
+
+
+def _fill_unused_endtemp(net) -> None:
+    """Give the lines still without an end temperature 20 degrees; pandapower wants one for all.
+
+    Only after ``_missing_endtemp_lines`` found none: these lines carry no fault current.
+    """
+    if not net.line.empty:
+        if "endtemp_degree" not in net.line.columns:
+            net.line["endtemp_degree"] = 20.0
+        else:
+            net.line["endtemp_degree"] = net.line["endtemp_degree"].fillna(20.0)
+
+
 def run_short_circuit(
     grid: VoltGrid,
     rules: dict | None = None,
@@ -370,6 +481,8 @@ def run_short_circuit(
             for m in sync_motors
             if m.xdss_pu is None
         ]
+        ps_conflicts = _power_station_gen_conflicts(grid)
+        missing_endtemp = _missing_endtemp_lines(grid) if case == "min" else []
         if fault == "1ph":
             earthed = [g.id for g in grid.generators if g.in_service and g.neutral_earthing != "isolated"]
             if earthed:
@@ -388,8 +501,13 @@ def run_short_circuit(
                 + "; ".join(missing_gens)
                 + "."
             )
-        if not missing_z0 and not missing_gens:
+        results.messages.extend(ps_conflicts)
+        if missing_endtemp:
+            results.messages.append(_endtemp_message(missing_endtemp))
+        if not (missing_z0 or missing_gens or ps_conflicts or missing_endtemp):
             try:
+                if case == "min":
+                    _fill_unused_endtemp(net)
                 core_units = _core_magnetising(grid, net, ids) if fault == "1ph" else []
                 sc.calc_sc(
                     net,
@@ -408,6 +526,8 @@ def run_short_circuit(
                         f"was entered, so a low one was assumed: {', '.join(core_units)}. Do not rely "
                         "on it to trip a relay or fuse."
                     )
+                if fault == "1ph" and (assumed := _assumed_vector_group_message(grid)):
+                    results.messages.append(assumed)
                 for bus in grid.buses:
                     index = ids.pp_ref(bus.id)
                     if index not in net.res_bus_sc.index:
@@ -459,20 +579,6 @@ def run_short_circuit(
                         "The IEC 60909 value of R/X for the peak current (0.15, 0.07 or 0.05 by voltage and "
                         f"size) was used for synchronous motor(s): {', '.join(typical_r)}."
                     )
-                if case == "max":
-                    fused = fuse_buses(grid).reduced_grid
-                    fused_dead = set(_isolated_buses(fused))
-                    gen_buses = {g.bus for g in fused.generators if g.in_service} - fused_dead
-                    other_buses = {
-                        *(e.bus for e in fused.external_grids if e.in_service),
-                        *(m.bus for m in fused.motors if m.in_service),
-                    }
-                    shared = sorted(gen_buses & other_buses)
-                    if shared:
-                        results.messages.append(
-                            f"Peak current at {', '.join(shared)} uses the R/X of the generators only "
-                            "and can be too low."
-                        )
                 has_making_cb = any(
                     sw.kind == "CB"
                     and sw.bus in in_service_buses

@@ -8,6 +8,7 @@
 import type { Grid } from "./flow";
 import { loadPower, motorPower } from "./annotate";
 import { busGroup } from "./coordination";
+import { getLang, t } from "./i18n";
 
 export type FaultType = "3ph" | "1ph" | "2ph";
 export type FaultCase = "max" | "min";
@@ -74,7 +75,7 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "pypsa_der", label: "DER/BESS dispatch (8760 h)", description: "PyPSA hourly DER + storage dispatch optimisation over a full year (synthesised profiles)" },
   { id: "hosting_capacity", label: "PV hosting capacity", description: "Additional PV (MW) the target bus can host before overload/curtailment (168 h representative week)" },
   { id: "scopf", label: "SCOPF (N-1 secure OPF)", description: "Base OPF + N-1 screening + corrective redispatch until secure (heuristic loop)" },
-  { id: "explain", label: "Explain issues", description: "Rule-based explanation of violations and non-convergence (English; Bangla via API)" },
+  { id: "explain", label: "Explain issues", description: "Rule-based explanation of violations and non-convergence, in the language of the app" },
   { id: "earthing_ieee80", label: "IEEE 80 earthing", description: "Mesh/step safety, grid resistance, GPR and conductor sizing" },
   { id: "dc_system", label: "DC system sizing", description: "Battery duty sizing, charger sizing, DC voltage drop and fault current" },
 ];
@@ -464,7 +465,7 @@ export function buildStudyRequest(
     case "scopf":
       return { endpoint: "/studies/scop-f", body: { grid, pack_id: packId } };
     case "explain":
-      return { endpoint: "/checks/explain", body: { grid, pack_id: packId, lang: "en" } };
+      return { endpoint: "/checks/explain", body: { grid, pack_id: packId, lang: getLang() } };
     case "earthing_ieee80":
       return { endpoint: "/studies/earthing-ieee80", body: { grid } };
     case "dc_system":
@@ -969,20 +970,29 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       ];
     case "arc_flash": {
       const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
-      const worst = rows.reduce<Record<string, unknown> | null>((best, row) => {
-        const energy = num(row.incident_energy_cal_cm2) ?? -1;
-        const bestEnergy = best ? (num(best.incident_energy_cal_cm2) ?? -1) : -1;
+      const calculated = rows.filter((row) => num(row.incident_energy_cal_cm2) !== null);
+      const skipped = rows.length - calculated.length;
+      const worst = calculated.reduce<Record<string, unknown> | null>((best, row) => {
+        const energy = num(row.incident_energy_cal_cm2)!;
+        const bestEnergy = best ? num(best.incident_energy_cal_cm2)! : -Infinity;
         return energy > bestEnergy ? row : best;
       }, null);
       const is2018 = body.edition === "2018";
+      const countLine =
+        (is2018
+          ? `${calculated.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
+          : `${calculated.length} bus(es) estimated (IEEE 1584-2002 screening model).`) +
+        (skipped > 0
+          ? ` ${skipped} bus(es) not calculated: no fault current or outside the range of the model.`
+          : "");
       return [
         ...strList(body.messages),
-        is2018
-          ? `${rows.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
-          : `${rows.length} bus(es) estimated (IEEE 1584-2002 screening model).`,
+        countLine,
         worst
           ? `Highest incident energy: ${String(worst.bus_id ?? "?")} ${fmt(worst.incident_energy_cal_cm2)} cal/cm²${is2018 ? ` · boundary ${fmt(worst.arc_flash_boundary_mm, 0)} mm · PPE category ${String(worst.ppe_category ?? "—")} (governing: ${String(worst.governing_case ?? "average")})` : ""}.`
-          : "No arc-flash rows.",
+          : rows.length > 0
+            ? "No busbar has an arc energy."
+            : "No arc-flash rows.",
       ];
     }
     case "breaker_duty": {
@@ -1164,11 +1174,8 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
     case "explain": {
       const explanations = Array.isArray(body.explanations) ? body.explanations.map(rec) : [];
       const lines = explanations.slice(0, 6).map((entry) =>
-        `${String(entry.severity ?? "info").toUpperCase()} · ${String(entry.title ?? entry.kind ?? "issue")}${entry.element ? ` (${String(entry.element)})` : ""}`);
-      return [
-        String(body.headline ?? "Explanation complete."),
-        ...(lines.length ? lines : ["No issues found — the grid looks healthy."]),
-      ];
+        `${t(`severity.${String(entry.severity ?? "info")}`, String(entry.severity)).toUpperCase()} · ${String(entry.title ?? entry.kind ?? "issue")}${entry.element ? ` (${String(entry.element)})` : ""}`);
+      return [String(body.headline ?? "Explanation complete."), ...lines];
     }
     case "dashboard": {
       const summary = Array.isArray(body.summary) ? body.summary.map(String) : [];

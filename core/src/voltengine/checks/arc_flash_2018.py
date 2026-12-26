@@ -7,7 +7,10 @@ Eq. (16)-(18) interpolation above 600 V, Eq. (25) at/below 600 V, Eq. (2)
 variation factor, Eq. (11)-(15) enclosure correction, Eq. (3)-(10) incident
 energy and arc-flash boundary, Eq. (19)-(24) interpolation of E/AFB above
 600 V. Above 15 kV the Lee method is used (labelled as such in the output) —
-the 2018 empirical model is not valid there.
+the 2018 empirical model is not valid there. Outside the range of the model
+(208 to 600 V: 0.5 to 106 kA, gap 6.35 to 76.2 mm; 601 V to 15 kV: 0.2 to 65 kA,
+gap 19.05 to 254 mm; working distance from 304.8 mm) the result holds an
+``error`` text and no energy.
 
 Validated against the worked example in IEEE 1584-2018 Annex D.2
 (480 V, 45 kA bolted, VCB, 32 mm gap, 610x610x254 mm enclosure,
@@ -219,6 +222,11 @@ def typical_geometry(voc_kv: float) -> dict[str, Any]:
     """IEEE 1584-2018 Table 8 typical gap / working distance / enclosure."""
     if voc_kv <= 0.6:
         return {"gap_mm": 25.0, "working_distance_mm": 457.2, "enclosure_mm": (355.6, 304.8, 254.0)}
+    # Published low voltage values are 25 mm / 457.2 mm for panels and motor control centres
+    # and 32 mm / 609.6 mm for low voltage switchgear (OSHA 1910.269 Appendix E tables 4 and 5);
+    # the shorter distance and the wider gap give the higher energy.
+    if voc_kv <= 1.0:
+        return {"gap_mm": 32.0, "working_distance_mm": 457.2, "enclosure_mm": (355.6, 304.8, 254.0)}
     if voc_kv <= 5.0:
         return {"gap_mm": 104.0, "working_distance_mm": 914.4, "enclosure_mm": (914.4, 914.4, 914.4)}
     return {"gap_mm": 152.0, "working_distance_mm": 914.4, "enclosure_mm": (1143.0, 762.0, 762.0)}
@@ -251,6 +259,67 @@ def lee_energy_and_boundary(
     return energy_j, afb_mm
 
 
+def _fmt_limit_value(value: float, limit: float) -> str:
+    """Format an out-of-range value cleanly without rounding onto the limit."""
+    text = f"{value:.4g}"
+    return text if text != f"{limit:g}" else repr(value)
+
+
+def format_busbar_message(body: str, bus_name: str | None = None) -> str:
+    """Prefix a range message with the busbar name when given."""
+    if bus_name:
+        return f"{bus_name}: {body}"
+    return body[0].upper() + body[1:]
+
+
+def check_range_bounds(
+    checks: tuple[tuple[float, float | None, float | None, str, str], ...],
+    edition: str,
+    bus_name: str | None = None,
+) -> str | None:
+    """Return a plain-language range error if any value lies outside the model limits."""
+    for val, low, high, label, unit in checks:
+        if low is not None and val < low:
+            body = (
+                f"the {label} of {_fmt_limit_value(val, low)} {unit} is below the "
+                f"{low:g} {unit} limit of the IEEE 1584-{edition} model, so no arc energy is given."
+            )
+            return format_busbar_message(body, bus_name)
+        if high is not None and val > high:
+            body = (
+                f"the {label} of {_fmt_limit_value(val, high)} {unit} is above the "
+                f"{high:g} {unit} limit of the IEEE 1584-{edition} model, so no arc energy is given."
+            )
+            return format_busbar_message(body, bus_name)
+    return None
+
+
+def _range_error_2018(
+    voc_kv: float,
+    bolted_fault_ka: float,
+    gap_mm: float,
+    working_distance_mm: float | None = None,
+    bus_name: str | None = None,
+) -> str | None:
+    """Validate IEEE 1584-2018 empirical model bounds (0.208 to 15 kV)."""
+    if voc_kv > 15.0:
+        return None
+    if voc_kv <= 0.6:
+        i_low, i_high = 0.5, 106.0
+        g_low, g_high = 6.35, 76.2
+    else:
+        i_low, i_high = 0.2, 65.0
+        g_low, g_high = 19.05, 254.0
+    checks: list[tuple[float, float | None, float | None, str, str]] = [
+        (voc_kv * 1000.0, 208.0, None, "voltage", "V"),
+        (bolted_fault_ka, i_low, i_high, "bolted fault current", "kA"),
+        (gap_mm, g_low, g_high, "conductor gap", "mm"),
+    ]
+    if working_distance_mm is not None:
+        checks.append((working_distance_mm, 304.8, None, "working distance", "mm"))
+    return check_range_bounds(tuple(checks), "2018", bus_name)
+
+
 def _arcing_details_2018(
     voc_kv: float,
     bolted_fault_ka: float,
@@ -262,7 +331,7 @@ def _arcing_details_2018(
         raise ValueError(
             f"Unknown electrode configuration: {electrode_configuration!r} (expected one of {CONFIGS})"
         )
-    if voc_kv > 15.0:
+    if voc_kv > 15.0 or _range_error_2018(voc_kv, bolted_fault_ka, gap_mm) is not None:
         return float(bolted_fault_ka), float(bolted_fault_ka), {}, None, 1.0
     ibf = float(bolted_fault_ka)
     var_cf = variation_factor(config, voc_kv)
@@ -287,7 +356,13 @@ def arcing_currents_2018(
     gap_mm: float,
     electrode_configuration: str = "VCB",
 ) -> tuple[float, float]:
-    """Unrounded (Iarc, Iarc_min) in kA for IEEE 1584-2018; above 15 kV returns (Ib, Ib)."""
+    """Unrounded (Iarc, Iarc_min) in kA for IEEE 1584-2018.
+
+    Above 15 kV or outside the 2018 model range, returns ``(Ib, Ib)``.
+    ``arc_flash_study`` uses it above 15 kV for relay timing and leaves busbars
+    outside the model range out; ``arc_flash_2018`` returns the range error for
+    them without any energy.
+    """
     iarc, iarc_min, *_ = _arcing_details_2018(
         voc_kv, bolted_fault_ka, gap_mm, electrode_configuration
     )
@@ -304,19 +379,22 @@ def arc_flash_2018(
     enclosure_mm: tuple[float, float, float] = (508.0, 508.0, 508.0),
     clearing_time_s: float = 0.2,
     clearing_time_min_s: float | None = None,
+    bus_name: str | None = None,
 ) -> dict[str, Any]:
     """Full IEEE 1584-2018 calculation for one three-phase fault location.
 
     Both the average arcing current and the reduced (variation) arcing
     current are evaluated at their own clearing times; the reported incident
     energy and boundary are the higher of the two cases (clause 4.5).
-    Above 15 kV the Lee method is returned, flagged in ``method``.
+    Above 15 kV the Lee method is returned, flagged in ``method``. Inputs
+    outside the 2018 model range return a dict with ``error`` and no energy,
+    boundary, arcing current, PPE category, or ``governing_case`` key.
     """
     config = electrode_configuration.upper()
-    iarc, iarc_min, intermediates, var_cf, reduction = _arcing_details_2018(
-        voc_kv, bolted_fault_ka, gap_mm, config
-    )
-    warnings: list[str] = []
+    if config not in CONFIGS:
+        raise ValueError(
+            f"Unknown electrode configuration: {electrode_configuration!r} (expected one of {CONFIGS})"
+        )
     if voc_kv > 15.0:
         t_s = clearing_time_s
         energy_j, afb_mm = lee_energy_and_boundary(voc_kv, bolted_fault_ka, t_s, working_distance_mm)
@@ -338,20 +416,27 @@ def arc_flash_2018(
             "governing_case": "average",
             "warnings": ["Voc above 15 kV: Lee method used; results are conservative screening values."],
         }
-    if voc_kv < 0.208:
-        warnings.append("Voc below 208 V: outside IEEE 1584-2018 model range, extrapolated.")
-    if voc_kv <= 0.6:
-        if not (0.5 <= bolted_fault_ka <= 106.0):
-            warnings.append("Bolted fault current outside 0.5-106 kA model range, extrapolated.")
-        if not (6.35 <= gap_mm <= 76.2):
-            warnings.append("Gap outside 6.35-76.2 mm model range for <=600 V, extrapolated.")
-    else:
-        if not (0.2 <= bolted_fault_ka <= 65.0):
-            warnings.append("Bolted fault current outside 0.2-65 kA model range, extrapolated.")
-        if not (19.05 <= gap_mm <= 254.0):
-            warnings.append("Gap outside 19.05-254 mm model range for >600 V, extrapolated.")
-    if working_distance_mm < 304.8:
-        warnings.append("Working distance below 305 mm (12 in): outside model range, extrapolated.")
+
+    range_error = _range_error_2018(
+        voc_kv, bolted_fault_ka, gap_mm, working_distance_mm, bus_name=bus_name
+    )
+    if range_error is not None:
+        return {
+            "error": range_error,
+            "method": "IEEE 1584-2018 empirical model",
+            "edition": "2018",
+            "electrode_configuration": config,
+            "voc_kv": voc_kv,
+            "bolted_fault_ka": bolted_fault_ka,
+            "gap_mm": gap_mm,
+            "working_distance_mm": working_distance_mm,
+            "warnings": [],
+        }
+
+    iarc, iarc_min, intermediates, var_cf, reduction = _arcing_details_2018(
+        voc_kv, bolted_fault_ka, gap_mm, config
+    )
+    warnings: list[str] = []
 
     ibf = bolted_fault_ka
     cf, box_type, ees = enclosure_correction_factor(config, voc_kv, enclosure_mm)

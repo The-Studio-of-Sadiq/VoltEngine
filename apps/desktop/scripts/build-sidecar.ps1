@@ -46,6 +46,7 @@ $PyArgs = @(
     "--paths", $CoreSrc
     "--copy-metadata", "pandapower"
     "--collect-data", "pandapower"
+    "--add-data", "$(Join-Path $CoreSrc "voltengine\locales\*.json");voltengine/locales"
     "--collect-submodules", "voltengine"
     "--collect-submodules", "jinja2"
     "--collect-submodules", "xhtml2pdf"

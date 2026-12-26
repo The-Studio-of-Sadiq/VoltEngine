@@ -47,6 +47,19 @@ def _geo(row) -> tuple[float, float] | None:
     return None
 
 
+def _vector_group(row) -> dict:
+    """The entered vector group, or an assumed one that fits the phase shift, with a tag that says so.
+
+    Without a phase shift no neutral is earthed, because nothing in the table says that one is.
+    """
+    group = str(_value(row, "vector_group", "") or "").strip()
+    if group:
+        return {"vector_group": group}
+    clock = round(float(_value(row, "shift_degree", 0.0)) / 30.0) % 12
+    group = f"{'Dyn' if clock % 2 else 'Yy'}{clock}"
+    return {"vector_group": group, "tags": {"vector_group_assumed": group}}
+
+
 def from_pandapower(net, grid_id: str = "imported", name: str = "Imported network") -> VoltGrid:
     """Import supported pandapower elements without changing signed power data."""
     buses = []
@@ -122,7 +135,7 @@ def from_pandapower(net, grid_id: str = "imported", name: str = "Imported networ
             vkr_percent=float(row.vkr_percent),
             pfe_kw=float(_value(row, "pfe_kw", 0.0)),
             i0_percent=float(_value(row, "i0_percent", 0.0)),
-            vector_group=str(_value(row, "vector_group", "Dyn11") or "Dyn11"),
+            **_vector_group(row),
             shift_degree=float(_value(row, "shift_degree", 0.0)),
             vk0_percent=_value(row, "vk0_percent"),
             vkr0_percent=_value(row, "vkr0_percent"),

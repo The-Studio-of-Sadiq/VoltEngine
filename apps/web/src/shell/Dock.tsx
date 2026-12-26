@@ -65,6 +65,7 @@ function ArcTable() {
   const { grid, overlays } = useApp();
   const rows = (overlays.arc_flash?.data ?? []).map((row) => ({ ...row, key: row.bus_id }));
   const finite = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? value : -Infinity);
+  const notes = (row: (typeof rows)[number]) => [row.error, ...(row.warnings ?? [])].filter(Boolean).join(" ");
   const boundary = (row: (typeof rows)[number]) => (row.arc_flash_boundary_mm == null ? null : row.arc_flash_boundary_mm / 1000);
   const columns: Column<(typeof rows)[number]>[] = [
     { key: "bus", label: "Busbar", render: (r) => nameOf(grid.buses, r.bus_id), text: (r) => nameOf(grid.buses, r.bus_id), value: (r) => String(r.bus_id) },
@@ -74,7 +75,7 @@ function ArcTable() {
     { key: "current", label: "Arcing current, kA", render: (r) => num(r.arcing_current_ka, 1), text: (r) => num(r.arcing_current_ka, 1), value: (r) => finite(r.arcing_current_ka), numeric: true },
     { key: "clearing", label: "Clearing time", render: (r) => arcClearingInfo(r).text, text: (r) => arcClearingInfo(r).text, value: (r) => finite(arcClearingInfo(r).timeS), numeric: true },
     { key: "distance", label: "Working distance, mm", render: (r) => num(r.working_distance_mm, 0), text: (r) => num(r.working_distance_mm, 0), value: (r) => finite(r.working_distance_mm), numeric: true },
-    { key: "notes", label: "Notes", render: (r) => r.warnings?.join(" "), text: (r) => r.warnings?.join(" ") ?? "", value: (r) => r.warnings?.join(" ") ?? "" },
+    { key: "notes", label: "Notes", render: notes, text: notes, value: notes },
   ];
   return <DataTable columns={columns} rows={rows} rowId={(r) => r.key} rowTone={(r) => (r.incident_energy_cal_cm2 == null ? "" : arcTone(r.incident_energy_cal_cm2))} className="arc-table" caption="Arc flash" empty="No arc flash results on this drawing." />;
 }

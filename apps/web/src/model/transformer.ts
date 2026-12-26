@@ -4,6 +4,41 @@ import type { Bus, Transformer2W } from "./voltgrid";
 
 const FIELD_BY_KEY = new Map(TRANSFORMER_FIELDS.map((def) => [def.key, def]));
 
+export const CONFIRM_VECTOR_GROUP: FieldDef = {
+  key: "vector_group_confirmed",
+  label: "Vector group check",
+  tab: "Rating",
+  kind: "flag",
+  fallback: false,
+  flagLabels: ["Confirmed", "Assumed on import"],
+  help: "Confirm that the assumed vector group matches the real transformer, or change it above.",
+  usedIn: FIELD_BY_KEY.get("vector_group")?.usedIn ?? ["Earth faults"],
+};
+
+export function vectorGroupAssumed(item: Partial<Transformer2W> | Record<string, unknown>): boolean {
+  const rec = item as { tags?: Record<string, string>; vector_group?: unknown };
+  const assumed = rec.tags?.vector_group_assumed;
+  if (!assumed) return false;
+  const group = typeof rec.vector_group === "string"
+    ? rec.vector_group
+    : String(FIELD_BY_KEY.get("vector_group")?.fallback ?? "Dyn11");
+  return assumed === group;
+}
+
+export function transformerPatch(
+  item: Partial<Transformer2W> | Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const { vector_group_confirmed: confirmed, ...rest } = patch;
+  const next: Record<string, unknown> = { ...rest };
+  const tags = (item as { tags?: Record<string, string> }).tags;
+  if ((confirmed === true || "vector_group" in next) && tags && "vector_group_assumed" in tags) {
+    const { vector_group_assumed: _, ...kept } = tags;
+    next.tags = kept;
+  }
+  return next;
+}
+
 /** Trailing clock hour (0-11) * 30 degrees, or null when unrecognised. */
 export function clockShift(vectorGroup: string): number | null {
   const match = /[A-Za-z]\s*(\d+)\s*$/.exec(vectorGroup);

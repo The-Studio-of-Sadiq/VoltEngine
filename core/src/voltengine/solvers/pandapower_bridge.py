@@ -8,8 +8,17 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import pandapower as pp
+import pandas as pd
 
 from voltengine.cgm.models import Motor, VoltGrid
+from voltengine.solvers.bus_fusion import fuse_buses, open_branches
+
+# For the peak current pandapower scales reactances to 20 Hz, but not at a bus without
+# any conductance. A source entered with R = 0 therefore gets this tiny R/X.
+_MIN_SC_RX = 1e-6
+# Sources on one busbar whose R/X differ by no more than this stay on one node. The peak
+# current is then at most 0.005 % off.
+_RX_TOLERANCE = 0.01
 
 
 @dataclass
@@ -66,7 +75,7 @@ def _create_iec_sync_motor(net, motor, bus: int, vn_kv: float, vn_bus_kv: float,
     """
     c_max = 1.05 if vn_bus_kv < 1.0 and lv_tol_percent == 6 else 1.1
     typical = iec_sync_motor_rx(motor, vn_kv)
-    rx = max(typical if motor.rx is None else min(motor.rx, typical), 1e-6)
+    rx = max(typical if motor.rx is None else min(motor.rx, typical), _MIN_SC_RX)
     x = math.nan if motor.xdss_pu is None else motor.xdss_pu
     k_g = vn_bus_kv / vn_kv * c_max / (1.0 + x * math.sqrt(1.0 - motor.cos_phi**2))
     return pp.create_motor(
@@ -83,6 +92,21 @@ def _create_iec_sync_motor(net, motor, bus: int, vn_kv: float, vn_bus_kv: float,
         name=motor.name,
         in_service=motor.in_service,
     )
+
+
+def connected_unit_transformers(grid: VoltGrid) -> set[str]:
+    """Two-winding transformers that can make a power station unit: in service at both ends.
+
+    pandapower fails on a generator whose unit transformer is out of the network. Such a
+    generator is no unit, so it gets the K_G of a generator without a unit transformer.
+    """
+    buses = {bus.id for bus in grid.buses if bus.in_service}
+    opened = open_branches(grid)
+    return {
+        t.id
+        for t in grid.transformers
+        if t.in_service and ("transformer", t.id) not in opened and {t.hv_bus, t.lv_bus} <= buses
+    }
 
 
 def to_pandapower(
@@ -115,6 +139,13 @@ def to_pandapower(
         record(bus.id, "bus", index)
 
     for source in grid.external_grids:
+        rx_max = source.rx_max
+        rx_min = source.rx_min
+        if mode == "short_circuit":
+            if rx_max is not None:
+                rx_max = max(float(rx_max), _MIN_SC_RX)
+            if rx_min is not None:
+                rx_min = max(float(rx_min), _MIN_SC_RX)
         index = pp.create_ext_grid(
             net,
             bus=ids.pp_ref(source.bus),
@@ -124,8 +155,8 @@ def to_pandapower(
             in_service=source.in_service,
             s_sc_max_mva=source.s_sc_max_mva,
             s_sc_min_mva=source.s_sc_min_mva,
-            rx_max=source.rx_max,
-            rx_min=source.rx_min,
+            rx_max=rx_max,
+            rx_min=rx_min,
             x0x_max=source.x0x_max,
             r0x0_max=source.r0x0_max,
             # VoltGrid v1.0 stores one zero-sequence ratio pair. pandapower's
@@ -162,6 +193,21 @@ def to_pandapower(
                 params[field_name] = value
         index = pp.create_line_from_parameters(**params)
         record(line.id, "line", index)
+
+    in_service_buses = {bus.id for bus in grid.buses if bus.in_service}
+    unit_trafos = connected_unit_transformers(grid)
+    # K_S of the unit already corrects these transformers, so pandapower must not apply K_T too.
+    ps_unit_trafos = (
+        {
+            gen.tags["power_station_trafo"]
+            for gen in grid.generators
+            if gen.in_service
+            and gen.bus in in_service_buses
+            and gen.tags.get("power_station_trafo") in unit_trafos
+        }
+        if mode == "short_circuit"
+        else set()
+    )
 
     for trafo in grid.transformers:
         params = dict(
@@ -205,6 +251,8 @@ def to_pandapower(
             params["vector_group"] = trafo.vector_group.rstrip("0123456789") or trafo.vector_group
         if "power_station_unit" in trafo.tags:
             params["power_station_unit"] = _parse_bool_tag(trafo.tags["power_station_unit"])
+        if trafo.id in ps_unit_trafos:
+            params["power_station_unit"] = True
         if "oltc" in trafo.tags:
             params["oltc"] = _parse_bool_tag(trafo.tags["oltc"])
         if "pt_percent" in trafo.tags:
@@ -318,10 +366,8 @@ def to_pandapower(
 
     for generator in grid.generators:
         gen_kwargs = {}
-        if "power_station_trafo" in generator.tags:
-            ref = ids.forward.get(generator.tags["power_station_trafo"])
-            if ref and ref[0] == "trafo":
-                gen_kwargs["power_station_trafo"] = ref[1]
+        if generator.tags.get("power_station_trafo") in unit_trafos:
+            gen_kwargs["power_station_trafo"] = ids.pp_ref(generator.tags["power_station_trafo"])
         if "pg_percent" in generator.tags:
             gen_kwargs["pg_percent"] = float(generator.tags["pg_percent"])
         vn_kv = float(generator.vn_kv) if generator.vn_kv is not None else bus_vn[generator.bus]
@@ -335,6 +381,9 @@ def to_pandapower(
             else:
                 k = 0.05
             rdss_ohm = k * xdss_ohm
+        if mode == "short_circuit" and generator.xdss_pu is not None:
+            xdss_ohm = float(generator.xdss_pu) * (vn_kv ** 2) / float(generator.sn_mva)
+            rdss_ohm = max(float(rdss_ohm), _MIN_SC_RX * xdss_ohm)
         index = pp.create_gen(
             net,
             bus=ids.pp_ref(generator.bus),
@@ -358,6 +407,8 @@ def to_pandapower(
         vn_kv = float(motor.vn_kv) if motor.vn_kv is not None else bus_vn[motor.bus]
         if motor.kind == "induction":
             rx = _iec_motor_rx(motor, vn_kv)
+            if mode == "short_circuit":
+                rx = max(rx, _MIN_SC_RX)
             index = pp.create_motor(
                 net,
                 bus=ids.pp_ref(motor.bus),
@@ -432,4 +483,118 @@ def to_pandapower(
         )
         record(switch.id, "switch", index)
 
+    if mode == "short_circuit":
+        _separate_sources(net, grid, ids)
+
     return net, ids
+
+
+def _move_to_own_bus(net, members: list[tuple[str, int, float]]) -> None:
+    """Move sources to a new node that hangs on their busbar by a millionth of their impedance."""
+    first_table, first_idx, _ = members[0]
+    old_bus = int(net[first_table].at[first_idx, "bus"])
+    new_bus = pp.create_bus(net, vn_kv=float(net.bus.at[old_bus, "vn_kv"]))
+    for table, idx, _ in members:
+        net[table].at[idx, "bus"] = new_bus
+    pp.create_impedance(
+        net,
+        from_bus=old_bus,
+        to_bus=new_bus,
+        rft_pu=0.0,
+        xft_pu=1e-7,
+        rft0_pu=0.0,
+        xft0_pu=1e-7,
+        gf0_pu=0.0,
+        bf0_pu=0.0,
+        sn_mva=sum(sn for _, _, sn in members),
+    )
+
+
+def _source_rx(net, table: str, idx: int) -> tuple[float, float] | None:
+    """R/X of an external grid or motor in the maximum and minimum case, or None without a value."""
+    if table == "ext_grid":
+        rx_max = net.ext_grid.at[idx, "rx_max"] if "rx_max" in net.ext_grid.columns else math.nan
+        rx_min = net.ext_grid.at[idx, "rx_min"] if "rx_min" in net.ext_grid.columns else math.nan
+        if pd.isna(rx_min):
+            rx_min = rx_max
+        if pd.isna(rx_max):
+            rx_max = rx_min
+        if pd.isna(rx_max) or pd.isna(rx_min):
+            return None
+        return float(rx_max), float(rx_min)
+    rx = net.motor.at[idx, "rx"] if "rx" in net.motor.columns else math.nan
+    if pd.isna(rx):
+        return None
+    return float(rx), float(rx)
+
+
+def _separate_sources(net, grid: VoltGrid, ids: IdMap) -> None:
+    """Give sources that share a busbar nodes of their own where pandapower would mix them.
+
+    With a generator on the busbar: pandapower keeps one K_G per bus (the last generator
+    wins), and for the peak current the R/X of the generators replaces the grid infeed and
+    motors there. So each source gets a node, except the power station generators, or
+    without those the first grid infeed.
+
+    Without a generator: pandapower adds the sources up before it scales the reactances to
+    20 Hz, which gives too low a peak current when their R/X differ. So the sources are
+    grouped by R/X; the first group stays and each further group gets one shared node.
+    """
+    bus_map = fuse_buses(grid).bus_map
+    in_service_buses = {bus.id for bus in grid.buses if bus.in_service}
+    per_fused: dict[str, list[tuple[str, int, float]]] = {}
+
+    for source in grid.external_grids:
+        if source.in_service and source.bus in in_service_buses:
+            sn = source.s_sc_max_mva or source.s_sc_min_mva or 1000.0
+            per_fused.setdefault(bus_map[source.bus], []).append(
+                ("ext_grid", ids.pp_ref(source.id), float(sn))
+            )
+    for gen in grid.generators:
+        if gen.in_service and gen.bus in in_service_buses:
+            per_fused.setdefault(bus_map[gen.bus], []).append(
+                ("gen", ids.pp_ref(gen.id), float(gen.sn_mva))
+            )
+    for motor in grid.motors:
+        if motor.in_service and motor.bus in in_service_buses:
+            per_fused.setdefault(bus_map[motor.bus], []).append(
+                ("motor", ids.pp_ref(motor.id), _sync_motor_mva(motor))
+            )
+
+    has_ps_col = "power_station_trafo" in net.gen.columns
+    for sources in per_fused.values():
+        if len(sources) <= 1:
+            continue
+        if any(table == "gen" for table, _, _ in sources):
+            has_ps = has_ps_col and any(
+                table == "gen" and pd.notna(net.gen.at[idx, "power_station_trafo"])
+                for table, idx, _ in sources
+            )
+            grid_kept = False
+            for table, idx, sn_mva in sources:
+                if has_ps:
+                    # pandapower looks up the unit transformer through the bus of the ps generator.
+                    if table == "gen" and pd.notna(net.gen.at[idx, "power_station_trafo"]):
+                        continue
+                elif table == "ext_grid" and not grid_kept:
+                    grid_kept = True  # a second grid infeed can have another R/X
+                    continue
+                _move_to_own_bus(net, [(table, idx, sn_mva)])
+            continue
+
+        groups: list[tuple[tuple[float, float] | None, list[tuple[str, int, float]]]] = []
+        for item in sources:
+            rx = _source_rx(net, item[0], item[1])
+            for rep, members in groups:
+                if (
+                    rep is not None
+                    and rx is not None
+                    and abs(rx[0] - rep[0]) <= _RX_TOLERANCE
+                    and abs(rx[1] - rep[1]) <= _RX_TOLERANCE
+                ):
+                    members.append(item)
+                    break
+            else:
+                groups.append((rx, [item]))
+        for _, members in groups[1:]:
+            _move_to_own_bus(net, members)

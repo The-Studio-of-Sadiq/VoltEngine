@@ -694,3 +694,272 @@ def test_opendss_line_to_line_load_behind_a_unit_without_neutral_path(vector_gro
     # Phase c carries no line-to-line load, so it stays highest; no zero-sequence voltage appears.
     assert max(map(abs, v)) < 1.005 and min(map(abs, v)) > 0.90
     assert abs(sum(v)) / 3 < 1e-3
+
+
+def test_opendss_matches_load_flow_on_all_benchmarks():
+    from voltengine.benchmarks import list_benchmarks, load_benchmark
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+    from voltengine.solvers.studies import run_load_flow
+
+    for name in list_benchmarks():
+        grid = load_benchmark(name)
+        lf = run_load_flow(grid)
+        dss = run_opendss_load_flow(grid)
+        assert lf.converged and dss["converged"], (name, dss["messages"])
+        for bus_id, row in lf.buses.items():
+            got = dss["bus_voltages"][bus_id]
+            for ph, offset in (("A", 0.0), ("B", -120.0), ("C", 120.0)):
+                assert got["vm_pu"][ph] == pytest.approx(row.vm_pu, abs=1e-3), (name, bus_id, ph)
+                diff = (got["va_degree"][ph] - (row.va_degree + offset) + 180.0) % 360.0 - 180.0
+                assert abs(diff) < 0.05, (name, bus_id, ph)
+        if grid.transformers:
+            assert any("assumed" in m and "trafo-0" in m for m in dss["messages"]), name
+
+
+def test_opendss_dyn11_on_meshed_benchmarks_and_savnw():
+    from pathlib import Path
+
+    from voltengine.benchmarks import load_benchmark
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+    from voltengine.solvers.raw_import import load_raw_file
+    from voltengine.solvers.studies import run_load_flow
+
+    def as_dyn11(grid):
+        return grid.model_copy(
+            update={
+                "transformers": [
+                    t.model_copy(update={"vector_group": "Dyn11", "tags": {}})
+                    for t in grid.transformers
+                ]
+            }
+        )
+
+    ieee14 = as_dyn11(load_benchmark("ieee14"))
+    lf14 = run_load_flow(ieee14)
+    dss14 = run_opendss_load_flow(ieee14)
+    assert dss14["converged"], dss14["messages"]
+    assert any("in a ring" in m and "trafo-0" in m for m in dss14["messages"])
+    assert not any("this study uses the vector group" in m for m in dss14["messages"])
+    for bus_id, row in lf14.buses.items():
+        got = dss14["bus_voltages"][bus_id]
+        for ph, offset in (("A", 0.0), ("B", -120.0), ("C", 120.0)):
+            assert got["vm_pu"][ph] == pytest.approx(row.vm_pu, abs=1e-3)
+            diff = (got["va_degree"][ph] - (row.va_degree + offset) + 180.0) % 360.0 - 180.0
+            assert abs(diff) < 0.05
+
+    unbal = ieee14.model_copy(
+        update={
+            "loads": [
+                ld.model_copy(update={"phases": "a"}) if i == 0 else ld
+                for i, ld in enumerate(ieee14.loads)
+            ]
+        }
+    )
+    bad14 = run_opendss_load_flow(unbal)
+    assert bad14["converged"] is False
+    assert bad14["bus_voltages"] == {}
+    assert any("trafo-0" in m and "cannot model" in m for m in bad14["messages"])
+    assert not run_opendss_load_flow(ieee14, phases="A")["converged"]
+
+    savnw_path = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "savnw.raw"
+    for grid, expected_name in (
+        (as_dyn11(load_benchmark("ieee39")), "trafo-0"),
+        (as_dyn11(load_raw_file(savnw_path)[0]), "Transformer 151-101"),
+    ):
+        lf = run_load_flow(grid)
+        dss = run_opendss_load_flow(grid)
+        assert dss["converged"], dss["messages"]
+        assert any(expected_name in m and "does not fit" in m for m in dss["messages"])
+        for bus_id, row in lf.buses.items():
+            got = dss["bus_voltages"][bus_id]
+            for ph, offset in (("A", 0.0), ("B", -120.0), ("C", 120.0)):
+                assert got["vm_pu"][ph] == pytest.approx(row.vm_pu, abs=1e-3)
+                diff30 = (got["va_degree"][ph] - (row.va_degree + offset) + 15.0) % 30.0 - 15.0
+                assert abs(diff30) < 0.05
+
+
+@pytest.mark.parametrize("vector_group", ["Dyn11", "YNyn0", "Yzn11"])
+@pytest.mark.parametrize("parallel", [1, 2])
+@pytest.mark.parametrize("vk0, vkr0", [(3.0, 0.5), (9.0, 2.0)])
+def test_opendss_vk0_different_from_vk_matches_unbalanced_lf(vector_group, parallel, vk0, vkr0):
+    import cmath
+    import math
+
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+    from voltengine.solvers.unbalanced_lf import run_unbalanced_load_flow
+
+    grid = _unit(
+        vector_group,
+        [("lv", "a", 0.4 + 0.1j)],
+        vk0_percent=vk0,
+        vkr0_percent=vkr0,
+        parallel=parallel,
+    )
+    dss = run_opendss_load_flow(grid)
+    three = run_unbalanced_load_flow(grid)
+    assert dss["converged"] and three["converged"]
+    for bus in ("hv", "lv"):
+        row = three["buses"][bus]
+        got = _phasors(dss["bus_voltages"][bus])
+        want = [cmath.rect(row[f"vm_{p}_pu"], math.radians(row[f"va_{p}_degree"])) for p in "abc"]
+        assert max(abs(g - w) for g, w in zip(got, want)) < 5e-5
+    assert not any("short-circuit impedance" in m for m in dss["messages"])
+
+
+def test_opendss_vk0_by_hand_ynyn0_and_ynd11():
+    import cmath
+    import math
+
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    a = cmath.exp(2j * math.pi / 3.0)
+    z_line = 10.0 * (0.2 + 0.35j) / 200.0
+    z1 = complex(1.0, math.sqrt(6.0**2 - 1.0**2)) / 100.0 / 2.0
+    z0 = complex(0.5, math.sqrt(3.0**2 - 0.5**2)) / 100.0 / 2.0
+
+    # YNyn0 with single-phase LV load and parallel=2.
+    s_lv = 0.4 + 0.1j
+    grid_yn = _unit("YNyn0", [("lv", "a", s_lv)], vk0_percent=3.0, vkr0_percent=0.5, parallel=2)
+    res_yn = run_opendss_load_flow(grid_yn)
+    assert res_yn["converged"]
+    v_a = 1.0 + 0j
+    for _ in range(100):
+        i_a = (s_lv * 1.5 / v_a).conjugate()
+        v_a = 1.0 - (z_line + (2.0 * z1 + z0) / 3.0) * i_a
+    want_yn = [v_a, a**2 - ((z0 - z1) / 3.0) * i_a, a - ((z0 - z1) / 3.0) * i_a]
+    assert max(abs(g - w) for g, w in zip(_phasors(res_yn["bus_voltages"]["lv"]), want_yn)) < 5e-5
+
+    # YNd11 with single-phase HV load and parallel=2: zero-sequence current sees z_line // z0.
+    s_hv = 0.8 + 0.2j
+    grid_yd = _unit("YNd11", [("hv", "a", s_hv)], vk0_percent=3.0, vkr0_percent=0.5, parallel=2)
+    res_yd = run_opendss_load_flow(grid_yd)
+    assert res_yd["converged"]
+    z0_eq = z_line * z0 / (z_line + z0)
+    z_hv_a = (2.0 * z_line + z0_eq) / 3.0
+    v_hv_a = 1.0 + 0j
+    for _ in range(100):
+        i_hv = (s_hv * 1.5 / v_hv_a).conjugate()
+        v_hv_a = 1.0 - z_hv_a * i_hv
+    v0_hv = -z0_eq * (i_hv / 3.0)
+    v1_hv = 1.0 - z_line * (i_hv / 3.0)
+    v2_hv = -z_line * (i_hv / 3.0)
+    want_yd = [v0_hv + v1_hv + v2_hv, v0_hv + a**2 * v1_hv + a * v2_hv, v0_hv + a * v1_hv + a**2 * v2_hv]
+    assert max(abs(g - w) for g, w in zip(_phasors(res_yd["bus_voltages"]["hv"]), want_yd)) < 5e-5
+
+
+def test_opendss_refuses_a_ring_with_a_phase_shift_between_the_clock_numbers():
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    def res(**second):
+        data = _unit("YNyn0", [("lv", "abc", 0.6 + 0.1j)]).model_dump()
+        data["transformers"].append({**data["transformers"][0], "id": "t2", "name": "T2", **second})
+        return run_opendss_load_flow(type(_unit()).model_validate(data))
+
+    refused = res(shift_degree=10.0)
+    assert not refused["converged"] and refused["bus_voltages"] == {}
+    assert any("T2" in m and "30 degrees" in m for m in refused["messages"])
+    assert not res()["messages"]
+    # The same wrong group on both units turns the angle only, as with a single unit.
+    twins = _unit("Dyn11", [("lv", "a", 0.6 + 0j)], shift_degree=0.0).model_dump()
+    twins["transformers"].append({**twins["transformers"][0], "id": "t2", "name": "T2"})
+    both = run_opendss_load_flow(type(_unit()).model_validate(twins))
+    assert both["converged"] and any("does not fit" in m and "T1, T2" in m for m in both["messages"])
+
+
+def test_opendss_does_not_call_constant_impedance_voltages_a_solution():
+    """Above 1.5 pu OpenDSS turns constant powers into impedances and reports success at 1.67 pu here."""
+    from voltengine.benchmarks import load_benchmark
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    grid = load_benchmark("ieee39")
+    for tr in grid.transformers:
+        tr.vector_group, tr.tags = "YNyn0", {}
+    assert run_opendss_load_flow(grid)["converged"]
+    load = grid.loads[0]
+    share = load.p_mw / 3.0
+    load.p_a_mw, load.p_b_mw, load.p_c_mw = share * 1.2, share * 0.9, share * 0.9
+    load.q_a_mvar = load.q_b_mvar = load.q_c_mvar = load.q_mvar / 3.0
+    res = run_opendss_load_flow(grid)
+    volts = [v for row in res["bus_voltages"].values() for v in row["vm_pu"].values()]
+    assert res["converged"] is (max(volts) < 1.1)
+    assert res["converged"] or any("no solution" in m for m in res["messages"])
+
+
+@pytest.mark.parametrize("vector_group", ["Dyn11", "YNyn0"])
+@pytest.mark.parametrize("tap_side", ["hv", "lv"])
+def test_opendss_vk0_with_a_tap_matches_unbalanced_lf(vector_group, tap_side):
+    import cmath
+    import math
+
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+    from voltengine.solvers.unbalanced_lf import run_unbalanced_load_flow
+
+    grid = _unit(vector_group, [("lv", "a", 0.5 + 0.1j)], vk0_percent=15.0, vkr0_percent=0.5,
+                 tap_side=tap_side, tap_pos=-4, tap_min=-9, tap_max=9, tap_step_percent=2.5)
+    dss = run_opendss_load_flow(grid)
+    row = run_unbalanced_load_flow(grid)["buses"]["lv"]
+    want = [cmath.rect(row[f"vm_{p}_pu"], math.radians(row[f"va_{p}_degree"])) for p in "abc"]
+    assert dss["converged"]
+    assert max(abs(g - w) for g, w in zip(_phasors(dss["bus_voltages"]["lv"]), want)) < 1e-5
+
+
+def test_opendss_vk0_with_an_hv_tap_by_hand_ynd11():
+    import cmath
+    import math
+
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    load = 0.5 + 0.1j
+    grid = _unit("YNd11", [("hv", "a", load)], vk0_percent=15.0, vkr0_percent=0.5,
+                 tap_side="hv", tap_pos=-4, tap_min=-9, tap_max=9, tap_step_percent=2.5)
+    dss = run_opendss_load_flow(grid)
+    assert dss["converged"]
+    z_line = 10.0 * (0.2 + 0.35j) / 400.0
+    z_unit = 0.9**2 * complex(0.5, math.sqrt(15.0**2 - 0.5**2)) / 100.0 / 2.0  # at the 90 % tap
+    z0 = z_line * z_unit / (z_line + z_unit)
+    v = 1.0 + 0j
+    for _ in range(100):
+        i = (3.0 * load / v).conjugate()
+        v = 1.0 - (2.0 * z_line + z0) / 3.0 * i
+    shift = (z0 - z_line) / 3.0 * i
+    want = [v, *(cmath.rect(1.0, math.radians(d)) - shift for d in (-120.0, 120.0))]
+    assert max(abs(g - w) for g, w in zip(_phasors(dss["bus_voltages"]["hv"]), want)) < 1e-5
+
+
+def test_opendss_reads_zero_vk0_and_vkr0_as_not_entered():
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    loads = [("lv", "a", 0.4 + 0.1j)]
+    zeros = run_opendss_load_flow(_unit("Dyn11", loads, vk0_percent=0.0, vkr0_percent=0.0))
+    absent = run_opendss_load_flow(_unit("Dyn11", loads, vk0_percent=None, vkr0_percent=None))
+    assert zeros["bus_voltages"] == absent["bus_voltages"]
+
+
+def test_opendss_parts_that_are_not_modelled_do_not_spoil_the_result():
+    """A ring of another supply and a load behind a three-winding unit carry no current in this study."""
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    alone = _unit("Dyn11", [("lv", "a", 0.4 + 0.1j)])
+    want = run_opendss_load_flow(alone)["bus_voltages"]["lv"]["vm_pu"]
+
+    ring = alone.model_dump()
+    ring["buses"] += [{"id": "q1", "vn_kv": 20.0}, {"id": "q2", "vn_kv": 0.4}]
+    ring["external_grids"].append({**ring["external_grids"][0], "id": "eg2", "bus": "q1"})
+    unit = {**ring["transformers"][0], "hv_bus": "q1", "lv_bus": "q2"}
+    ring["transformers"] += [{**unit, "id": "r1"}, {**unit, "id": "r2", "shift_degree": 0.0}]
+
+    three = alone.model_dump()
+    three["buses"] += [{"id": "m", "vn_kv": 10.0}, {"id": "n", "vn_kv": 0.4}]
+    three["transformers3w"] = [
+        {"id": "t3", "hv_bus": "hv", "mv_bus": "m", "lv_bus": "n", "sn_hv_mva": 1.0, "sn_mv_mva": 1.0,
+         "sn_lv_mva": 1.0, "vn_hv_kv": 20.0, "vn_mv_kv": 10.0, "vn_lv_kv": 0.4, "vk_hv_percent": 6.0,
+         "vk_mv_percent": 6.0, "vk_lv_percent": 6.0, "vkr_hv_percent": 1.0, "vkr_mv_percent": 1.0,
+         "vkr_lv_percent": 1.0}
+    ]
+    three["loads"].append({"id": "behind", "bus": "m", "p_mw": 0.1})
+
+    for data, hint in ((ring, "another supply"), (three, "Three-winding")):
+        res = run_opendss_load_flow(type(alone).model_validate(data))
+        assert res["converged"], res["messages"]
+        assert any(hint in m for m in res["messages"])
+        assert res["bus_voltages"]["lv"]["vm_pu"] == pytest.approx(want, abs=1e-5)

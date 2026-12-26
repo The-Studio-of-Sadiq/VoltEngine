@@ -150,6 +150,11 @@ results table and the raw JSON for the last run. Choose a **target bus**
   - *default*: no usable relay, 0.2 s. The real time, and so the energy,
     can be higher.
 
+  A busbar outside the range of the method (2018: 0.5 to 106 kA up to 600 V,
+  0.2 to 65 kA above) gets a message and no energy. From 601 V to 1 kV the
+  typical values are a gap of 32 mm and a working distance of 457 mm; enter
+  your own for 5 kV class switchgear.
+
   Set **Longest exposure time (s)** if people can move away from the arc;
   leave it empty for no limit. Changing a relay marks the arc-flash result
   as out of date.
@@ -166,7 +171,7 @@ results table and the raw JSON for the last run. Choose a **target bus**
   current the relay measures. Set it: without it, arc flash cannot tell an
   incomer relay from a feeder relay.
 - **Explainer**: rule-based explanations of violations and
-  non-convergence, in English in the UI (Bangla/en via the API `lang`).
+  non-convergence, in the language chosen in the settings menu (API: `lang`).
 
 ### 5.4 Earthing (IEEE 80)
 
@@ -246,6 +251,10 @@ Studies tab:
 **OpenDSS unbalanced LF** runs a three-phase unbalanced load flow through
 OpenDSSDirect as an independent cross-check of the pandapower result
 (per-phase bus voltages, losses, iterations). Included in the packaged app.
+
+An imported transformer without a vector group gets an assumed one. Studies that
+depend on it say so. Open the transformer editor, Rating tab, and confirm the
+group or choose the right one: earth-fault currents depend on it.
 
 ## 6. AI panel (bring your own key)
 

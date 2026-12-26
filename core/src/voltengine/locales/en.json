@@ -1,0 +1,294 @@
+{
+  "na": "n/a",
+  "notes": {
+    "sc_not_provided": "Breaker-duty explanations require a short-circuit run.",
+    "truncated": "Truncated: showing first {shown} of {total} explanations ({hidden} omitted)."
+  },
+  "kinds": {
+    "low_voltage": {
+      "title": "Low voltage at {element}",
+      "detail": "Voltage at {element} is {value} pu ({value_pct}) against a minimum limit of {limit} pu ({limit_pct}).",
+      "causes": [
+        "Heavy load on a long feeder",
+        "Undersized cable with high impedance",
+        "Transformer tap set too low",
+        "Excessive reactive load"
+      ],
+      "actions": [
+        "Raise the transformer tap setting",
+        "Increase the cable size",
+        "Add shunt compensation (capacitor bank)",
+        "Shed or shift load to another feeder"
+      ]
+    },
+    "high_voltage": {
+      "title": "High voltage at {element}",
+      "detail": "Voltage at {element} is {value} pu ({value_pct}) against a maximum limit of {limit} pu ({limit_pct}).",
+      "causes": [
+        "Light load on a long feeder",
+        "Transformer tap set too high",
+        "Excessive capacitive reactive power or cable charging",
+        "Source voltage setpoint too high"
+      ],
+      "actions": [
+        "Lower the transformer tap setting",
+        "Add shunt reactor compensation",
+        "Switch in more load or curtail generation",
+        "Reduce the source voltage setpoint"
+      ]
+    },
+    "thermal_overload": {
+      "title": "Thermal overload at {element}",
+      "detail": "{element} is loaded to {value}% against a limit of {limit}%.",
+      "causes": [
+        "Load growth beyond the equipment rating",
+        "Cable or transformer undersized for the current",
+        "Parallel circuit out of service"
+      ],
+      "actions": [
+        "Upsize the cable or transformer",
+        "Add a parallel circuit",
+        "Transfer load to another feeder",
+        "Check the actual load against the design load"
+      ]
+    },
+    "breaker_overload": {
+      "title": "Breaker overload at {element}",
+      "detail": "{element} carries {value}% of its rated current.",
+      "causes": [
+        "Load growth beyond the breaker rating",
+        "Breaker rated current too low for the feeder"
+      ],
+      "actions": [
+        "Fit a breaker with a higher rated current",
+        "Transfer load to another feeder",
+        "Check the actual load against the design load"
+      ]
+    },
+    "generator_q_limit": {
+      "title": "Reactive limit exceeded at {element}",
+      "detail": "{element} needs {value} Mvar to hold its voltage, but its limit is {limit} Mvar. The real voltage will differ from the study.",
+      "causes": [
+        "Voltage setpoint too high or too low for the network",
+        "Reactive demand beyond the generator capability"
+      ],
+      "actions": [
+        "Run the load flow with reactive limits enforced",
+        "Adjust the generator voltage setpoint",
+        "Add shunt compensation near the load"
+      ]
+    },
+    "voltage_drop": {
+      "title": "Excessive voltage drop at {element}",
+      "detail": "Voltage drop at {element} is {value}% against a limit of {limit}%.",
+      "causes": [
+        "Long LV run from the transformer or distribution board",
+        "Lighting or power load far from the distribution board",
+        "Undersized cable"
+      ],
+      "actions": [
+        "Move the distribution board closer to the load",
+        "Upsize the cable",
+        "Split the load across more circuits"
+      ]
+    },
+    "breaker_duty": {
+      "title": "Breaker duty at {element} is at or above its rating",
+      "detail": "Fault current Ik'' at {element} is {value} kA against a breaker breaking rating of {limit} kA.{message_suffix}",
+      "causes": [
+        "Fault level above the breaker rating",
+        "Stiff source (low source impedance)"
+      ],
+      "actions": [
+        "Install a higher-rated breaker",
+        "Use a current-limiting device or reactor",
+        "Add a series reactor to limit fault current"
+      ]
+    },
+    "breaker_duty_warning": {
+      "title": "Breaker duty at {element} is close to its rating",
+      "detail": "Fault current Ik'' at {element} is {value} kA against a breaker breaking rating of {limit} kA.{message_suffix}",
+      "causes": [
+        "Fault level close to the breaker rating",
+        "Stiff source (low source impedance)"
+      ],
+      "actions": [
+        "Check breaker rating margin against future source growth",
+        "Install a higher-rated breaker if margin is insufficient",
+        "Add a series reactor to limit fault current"
+      ]
+    },
+    "fuse_duty": {
+      "title": "Fuse duty at {element} is at or above its rating",
+      "detail": "Fault current Ik'' at {element} is {value} kA against a fuse breaking rating of {limit} kA.{message_suffix}",
+      "causes": [
+        "Fault level above the fuse breaking rating",
+        "Stiff source (low source impedance)"
+      ],
+      "actions": [
+        "Install a higher-rated fuse",
+        "Use a current-limiting fuse or add impedance",
+        "Add a series reactor to limit fault current"
+      ]
+    },
+    "fuse_duty_warning": {
+      "title": "Fuse duty at {element} is close to its rating",
+      "detail": "Fault current Ik'' at {element} is {value} kA against a fuse breaking rating of {limit} kA.{message_suffix}",
+      "causes": [
+        "Fault level close to the fuse breaking rating",
+        "Stiff source (low source impedance)"
+      ],
+      "actions": [
+        "Verify fuse interrupting margin",
+        "Install a higher-rated fuse if needed",
+        "Add a series reactor to limit fault current"
+      ]
+    },
+    "peak_making": {
+      "title": "Breaker making duty exceeded at {element}",
+      "detail": "Peak fault current ip at {element} is {value} kA against a breaker making rating of {limit} kA.{message_suffix}",
+      "causes": [
+        "Peak fault current above the breaker making rating",
+        "Stiff source (low source impedance)"
+      ],
+      "actions": [
+        "Install a breaker with a higher making rating",
+        "Add a series reactor to limit fault current",
+        "Use current-limiting protection"
+      ]
+    },
+    "non_convergence": {
+      "title": "Load flow did not converge",
+      "detail": "The load-flow calculation did not converge, so voltage and loading explanations cannot be relied on.",
+      "causes": [
+        "Islanded section without a slack source",
+        "Bad voltage setpoints",
+        "Overloaded PV buses"
+      ],
+      "actions": [
+        "Run the model check and fix topology errors",
+        "Check islands and slack allocation",
+        "Reduce load for a starting case and re-solve"
+      ]
+    },
+    "generic": {
+      "title": "{rule}",
+      "detail": "{message}",
+      "causes": [
+        "A limit in the active standards pack was violated"
+      ],
+      "actions": [
+        "Inspect {element} and correct the data or loading, then re-run the study"
+      ]
+    }
+  },
+  "topology": {
+    "default": {
+      "title": "Model/topology problem at {element}",
+      "detail": "{message}",
+      "causes": [
+        "Inconsistent or incomplete model data"
+      ],
+      "actions": [
+        "Run the model check, correct the flagged element, and re-run the study"
+      ]
+    },
+    "model_check.dangling_bus": {
+      "title": "Dangling bus {element}",
+      "detail": "Bus {element} has no in-service branch and no attached element connected to it.",
+      "causes": [
+        "Bus added but not yet connected",
+        "Branch out of service or missing"
+      ],
+      "actions": [
+        "Connect the bus to the network or remove it"
+      ]
+    },
+    "model_check.isolated_bus": {
+      "title": "Isolated bus {element}",
+      "detail": "Bus {element} has no path to an in-service source (external grid or slack generator).",
+      "causes": [
+        "Islanded section without a slack source",
+        "Open switch or out-of-service branch breaks the path"
+      ],
+      "actions": [
+        "Provide a path to a source or close the open branch",
+        "Allocate a slack source to the island"
+      ]
+    },
+    "model_check.no_source": {
+      "title": "No in-service source for {element}",
+      "detail": "The grid has no in-service external grid and no slack generator.",
+      "causes": [
+        "External grid out of service",
+        "No slack generator allocated"
+      ],
+      "actions": [
+        "Bring a source into service",
+        "Allocate a slack generator"
+      ]
+    },
+    "model_check.open_switch": {
+      "title": "Open switch {element}",
+      "detail": "Switch {element} is open and disconnects an in-service element.",
+      "causes": [
+        "Breaker or disconnector intentionally open",
+        "Switch left open after maintenance"
+      ],
+      "actions": [
+        "Close the switch if the outage is not intended",
+        "Acknowledge the open switch if the isolation is intentional"
+      ]
+    },
+    "model_check.islanded_generation": {
+      "title": "Islanded generation at {element}",
+      "detail": "Bus {element} has in-service generation but no path to an external grid or slack source, so it cannot regulate voltage or frequency.",
+      "causes": [
+        "PV or generator island without a slack source",
+        "Broken path to the main source"
+      ],
+      "actions": [
+        "Provide a slack source or a path to the main grid",
+        "Take the islanded generation out of service until connected"
+      ]
+    },
+    "model_check.dangling_switch_ref": {
+      "title": "Switch with a dangling reference {element}",
+      "detail": "Switch {element} references a missing bus or element: {message}",
+      "causes": [
+        "Switch reference is wrong or stale",
+        "Target element was removed but the switch remains"
+      ],
+      "actions": [
+        "Correct the switch reference or remove the switch"
+      ]
+    },
+    "model_check.missing_catalog_ref": {
+      "title": "Missing catalog reference at {element}",
+      "detail": "{message}",
+      "causes": [
+        "Equipment added without a catalog_ref"
+      ],
+      "actions": [
+        "Assign a catalog_ref to the flagged equipment"
+      ]
+    }
+  },
+  "headline": {
+    "none": "No issues found (0 critical, 0 warnings, 0 info) — all checks passed.",
+    "some": {
+      "one": "{total} issue needs attention ({parts}).",
+      "other": "{total} issues need attention ({parts})."
+    },
+    "critical": {
+      "other": "{n} critical"
+    },
+    "warning": {
+      "one": "{n} warning",
+      "other": "{n} warnings"
+    },
+    "info": {
+      "other": "{n} info"
+    }
+  }
+}

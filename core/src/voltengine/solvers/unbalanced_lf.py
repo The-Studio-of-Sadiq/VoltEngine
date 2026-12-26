@@ -24,7 +24,7 @@ from voltengine.solvers.pandapower_bridge import to_pandapower
 _NO_V0 = 1e-5
 
 
-def _refused(message: str) -> dict:
+def _refused(message: str, *more: str) -> dict:
     return {
         "study": "unbalanced_lf",
         "converged": False,
@@ -34,7 +34,7 @@ def _refused(message: str) -> dict:
         "branch_currents": {},
         "neutral_currents_ka": {},
         "neutral_current_available": False,
-        "messages": [message],
+        "messages": [message, *more],
     }
 
 
@@ -52,6 +52,17 @@ def _no_neutral_message(units) -> str:
         f"network or with load behind them: {_names(units)}. Their windings pass no neutral current. "
         "It can model Dyn, YNyn and Yzn; the OpenDSS study can model balanced load behind them."
     )
+
+
+def _assumed_group_messages(units) -> list[str]:
+    assumed = [t for t in units if t.tags.get("vector_group_assumed") == t.vector_group]
+    if not assumed:
+        return []
+    names = ", ".join(t.name or t.id for t in assumed)
+    return [
+        "The imported file gives no vector group for these transformers, so one that fits "
+        f"their phase shift was assumed. The real one can change this result. Enter it in the transformer editor: {names}."
+    ]
 
 
 def run_unbalanced_load_flow(grid: VoltGrid, vuf_limit_percent: float = 2.0) -> dict:
@@ -133,7 +144,7 @@ def run_unbalanced_load_flow(grid: VoltGrid, vuf_limit_percent: float = 2.0) -> 
         pp.runpp_3ph(net, calculate_voltage_angles=True)
     except Exception as exc:  # pandapower raises KeyError/LoadflowNotConverged/... on bad 3ph data
         if floating_units and isinstance(exc, pp.LoadflowNotConverged):
-            return _refused(_no_neutral_message(floating_units))
+            return _refused(_no_neutral_message(floating_units), *_assumed_group_messages(in_use))
         return {"study": "unbalanced_lf", "converged": False, "solver": "pandapower runpp_3ph",
                 "solver_version": pp.__version__, "buses": {}, "branch_currents": {}, "neutral_currents_ka": {},
                 "neutral_current_available": False,
@@ -158,7 +169,7 @@ def run_unbalanced_load_flow(grid: VoltGrid, vuf_limit_percent: float = 2.0) -> 
         buses[bus.id] = {**{f"vm_{p}_pu": abc[j][0] for j,p in enumerate("abc")}, **{f"va_{p}_degree": abc[j][1] for j,p in enumerate("abc")}, "vuf_percent": vuf, "lvur_percent": float(lvur), "vuf_limit_percent": vuf_limit_percent, "vuf_exceeds_limit": vuf is not None and vuf > vuf_limit_percent}
     wrong = [t for t in floating_units if {t.hv_bus, t.lv_bus} & floating & with_v0]
     if wrong:
-        return _refused(_no_neutral_message(wrong))
+        return _refused(_no_neutral_message(wrong), *_assumed_group_messages(in_use))
     # pandapower turns the zero sequence by the phase shift too, which is right for 0 and 180 degrees only.
     turned = [
         t for t in in_use
@@ -192,4 +203,5 @@ def run_unbalanced_load_flow(grid: VoltGrid, vuf_limit_percent: float = 2.0) -> 
         messages.append(f"Three-phase load flow gave non-finite or out-of-range voltages at: {name_some(grid, bad_buses)}.")
     if not neutral:
         messages.append("Neutral current is unavailable for the returned branch types.")
+    messages += _assumed_group_messages(in_use)
     return {"study": "unbalanced_lf", "converged": bool(net.converged) and not bad_buses, "solver": "pandapower runpp_3ph", "solver_version": pp.__version__, "buses": buses, "branch_currents": branches, "neutral_currents_ka": neutral, "neutral_current_available": bool(neutral), "messages": messages}

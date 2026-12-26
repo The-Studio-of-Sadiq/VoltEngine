@@ -3,6 +3,7 @@
  *  follow the pointer without a round trip. */
 
 import { nextId, type Grid } from "./flow";
+import { modelKey } from "./modelKey";
 import type { CoordinationPair, Relay, Switch } from "./voltgrid";
 
 const IEEE: Record<string, [number, number, number]> = {
@@ -30,12 +31,65 @@ export function relayTime(relay: Relay, current: number): number | null {
   return k ? tms * (k[0] / (m ** k[2] - 1) + k[1]) : null;
 }
 
+export type TccCurrents = {
+  key: string;
+  relays: Record<string, number | null>;
+  pairs: Record<string, { upstream: number | null; downstream: number | null; messages: string[] }>;
+  messages: string[];
+};
+
+export const NO_CURRENTS: TccCurrents = { key: "", relays: {}, pairs: {}, messages: [] };
+
+/** Key covering network topology/impedances plus relay placement and pairs, ignoring settings. */
+export function coordinationKey(grid: Grid): string {
+  const relays = (grid.relays ?? []).map((relay) => ({
+    id: relay.id,
+    bus: relay.bus,
+    element: relay.element ?? null,
+  }));
+  const pairs = (grid.coordination_pairs ?? []).map((pair) => ({
+    id: pair.id,
+    upstream_relay: pair.upstream_relay,
+    downstream_relay: pair.downstream_relay,
+  }));
+  return `${modelKey(grid)}|${JSON.stringify({ relays, pairs })}`;
+}
+
+export type VoltageScale = {
+  baseKv: number | null;
+  mixed: boolean;
+  factor: (relay: Relay) => number;
+  busKv: (busId: string) => number | null;
+};
+
+/** Scale relay currents to one voltage base (the lowest busbar vn_kv among the relays shown). */
+export function relayVoltageScale(grid: Grid, relays: readonly Relay[]): VoltageScale {
+  const kvByBus = new Map<string, number>();
+  for (const bus of grid.buses ?? []) {
+    if (typeof bus.vn_kv === "number" && Number.isFinite(bus.vn_kv) && bus.vn_kv > 0) {
+      kvByBus.set(bus.id, bus.vn_kv);
+    }
+  }
+  const kvs = relays.map((relay) => kvByBus.get(relay.bus)).filter((kv): kv is number => kv != null);
+  const baseKv = kvs.length ? Math.min(...kvs) : null;
+  const mixed = new Set(kvs).size > 1;
+  const busKv = (busId: string) => kvByBus.get(busId) ?? null;
+  const factor = (relay: Relay) => {
+    if (baseKv == null) return 1;
+    const kv = kvByBus.get(relay.bus);
+    return kv != null ? kv / baseKv : 1;
+  };
+  return { baseKv, mixed, factor, busKv };
+}
+
 export type PairCheck = {
   pair: CoordinationPair;
   upstream: Relay;
   downstream: Relay;
-  /** Fault current at the downstream busbar, A. */
-  current: number | null;
+  upstreamCurrent: number | null;
+  downstreamCurrent: number | null;
+  messages: string[];
+  known: boolean;
   upstreamTime: number | null;
   downstreamTime: number | null;
   margin: number | null;
@@ -43,20 +97,25 @@ export type PairCheck = {
   ok: boolean;
 };
 
-export function checkPair(grid: Grid, pair: CoordinationPair, currents: Record<string, number>): PairCheck | null {
+export function checkPair(grid: Grid, pair: CoordinationPair, currents: TccCurrents["pairs"]): PairCheck | null {
   const upstream = grid.relays?.find((relay) => relay.id === pair.upstream_relay);
   const downstream = grid.relays?.find((relay) => relay.id === pair.downstream_relay);
   if (!upstream || !downstream) return null;
-  const current = currents[downstream.bus] ?? null;
-  const upstreamTime = current ? relayTime(upstream, current) : null;
-  const downstreamTime = current ? relayTime(downstream, current) : null;
+  const entry = currents[pair.id];
+  const upstreamCurrent = entry?.upstream ?? null;
+  const downstreamCurrent = entry?.downstream ?? null;
+  const messages = entry?.messages ?? [];
+  const known = entry != null && upstreamCurrent != null && downstreamCurrent != null;
+  const upstreamTime = upstreamCurrent != null && upstreamCurrent > 0 ? relayTime(upstream, upstreamCurrent) : null;
+  const downstreamTime = downstreamCurrent != null && downstreamCurrent > 0 ? relayTime(downstream, downstreamCurrent) : null;
   const margin = upstreamTime != null && downstreamTime != null ? upstreamTime - downstreamTime : null;
   const required = pair.required_cti_s ?? DEFAULT_CTI;
-  return { pair, upstream, downstream, current, upstreamTime, downstreamTime, margin, required, ok: margin != null && margin >= required };
+  const ok = known && upstreamCurrent > 0 && downstreamCurrent > 0 && margin != null && margin >= required;
+  return { pair, upstream, downstream, upstreamCurrent, downstreamCurrent, messages, known, upstreamTime, downstreamTime, margin, required, ok };
 }
 
 /** Raise upstream time dials, one 0.01 step at a time, until every pair has its margin. */
-export function gradeRelays(grid: Grid, currents: Record<string, number>): { grid: Grid; ok: boolean } {
+export function gradeRelays(grid: Grid, currents: TccCurrents["pairs"]): { grid: Grid; ok: boolean } {
   let next = grid;
   for (let guard = 0; guard < 4000; guard += 1) {
     const failing = (next.coordination_pairs ?? []).map((pair) => checkPair(next, pair, currents)).find((check) => check && !check.ok && check.margin != null);

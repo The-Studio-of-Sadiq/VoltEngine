@@ -38,6 +38,8 @@ from typing import Any
 
 from voltengine.solvers.bus_fusion import live_network, name_some, supply_buses
 from voltengine.solvers.motor_loads import motors_as_loads
+from voltengine.solvers.opf import mw_limit_messages
+from voltengine.solvers.scopf import OVERLOAD_PERCENT
 
 _INSTALL_HINT = 'pip install "voltengine[pypsa]"'
 _MIN_OHM = 1e-6
@@ -294,11 +296,7 @@ def _build_network(
     for gen in grid.generators:
         if not gen.in_service:
             continue
-        sn = getattr(gen, "sn_mva", None)
-        p_nom = float(sn) if sn else float(gen.p_mw) * 1.25
-        if p_nom <= 0:
-            notes.append(f"generator {gen.id!r} skipped: non-positive p_nom")
-            continue
+        p_nom = gen.mw_limit()
         mc = _cost_from(marginal_costs, gen.id, "generator", default=50.0)
         n.add("Generator", gen.id, bus=gen.bus, p_nom=p_nom, marginal_cost=mc)
         gen_p_nom[gen.id] = p_nom
@@ -616,7 +614,7 @@ def run_der_optimization(
     orig_grid = grid
     part = live_network(motors_as_loads(orig_grid), _source_buses)
     live_motors = [m for m in orig_grid.motors if m.in_service and m.bus in part.live]
-    messages = list(part.messages)
+    messages = list(part.messages) + mw_limit_messages(part.grid)
     if live_motors:
         messages.append(
             f"Motors ({len(live_motors)}) follow the load profile, like loads: "
@@ -927,7 +925,7 @@ def hosting_capacity(
         )
         tolerance = 1e-6 + 1e-6 * max(1.0, available)
         curtailed = max(0.0, available - dispatched)
-        feasible = max_loading <= 100.0 + 1e-6 and curtailed <= tolerance
+        feasible = max_loading <= OVERLOAD_PERCENT and curtailed <= tolerance
         binding = max(loadings, key=lambda k: loadings[k]) if loadings else None
         return feasible, max_loading, binding, curtailed, loadings
 

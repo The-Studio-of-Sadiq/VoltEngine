@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import sample from "../../../../examples/factory_substation.volt.json";
 import type { Grid } from "./flow";
-import { checkPair, circuitsAtBusGroup, gradeRelays, relayTime, relaysFromBreakers } from "./coordination";
+import { checkPair, circuitsAtBusGroup, coordinationKey, gradeRelays, relayTime, relayVoltageScale, relaysFromBreakers, type TccCurrents } from "./coordination";
 
 const grid = sample as Grid;
 // Fault currents from POST /checks/tcc for this example.
 const currents = { "bus-04kv": 27012.94629541533, "bus-mcc": 18962.948330958345 };
+const factoryPairs: TccCurrents["pairs"] = {
+  "pair-1": { upstream: 18780.564727122633, downstream: 9390.282363561315, messages: [] },
+};
 
 describe("coordination maths", () => {
   it("matches the solver's operating times (POST /checks/tcc)", () => {
@@ -123,11 +126,155 @@ describe("coordination maths", () => {
 
   it("finds settings that give every pair its margin", () => {
     const made = relaysFromBreakers(grid);
-    expect(checkPair(made, made.coordination_pairs![0], currents)?.ok).toBe(false);
-    const graded = gradeRelays(made, currents);
+    expect(checkPair(made, made.coordination_pairs![0], factoryPairs)?.ok).toBe(false);
+    const graded = gradeRelays(made, factoryPairs);
     expect(graded.ok).toBe(true);
-    const check = checkPair(graded.grid, graded.grid.coordination_pairs![0], currents)!;
+    const check = checkPair(graded.grid, graded.grid.coordination_pairs![0], factoryPairs)!;
     expect(check.margin!).toBeGreaterThanOrEqual(0.3);
     expect(check.margin!).toBeLessThan(0.34);
+  });
+
+  it("checks transformer pairs at 33/11 kV with per-relay currents", () => {
+    const txGrid = {
+      id: "tx-pair",
+      buses: [{ id: "hv", vn_kv: 33 }, { id: "lv", vn_kv: 11 }],
+      relays: [
+        { id: "r-hv", bus: "hv", element: "tx1", pickup_a: 200, tms: 0.3, curve: "iec_standard_inverse" },
+        { id: "r-lv", bus: "lv", element: "fd1", pickup_a: 400, tms: 0.1, curve: "iec_standard_inverse" },
+      ],
+      coordination_pairs: [{ id: "p1", upstream_relay: "r-hv", downstream_relay: "r-lv", required_cti_s: 0.3 }],
+    } as unknown as Grid;
+    const pairCurrents: TccCurrents["pairs"] = {
+      p1: { upstream: 2000, downstream: 6000, messages: [] },
+    };
+    const check = checkPair(txGrid, txGrid.coordination_pairs![0], pairCurrents)!;
+    expect(check.known).toBe(true);
+    expect(check.upstreamCurrent).toBe(2000);
+    expect(check.downstreamCurrent).toBe(6000);
+    expect(check.upstreamTime).toBeCloseTo(relayTime(txGrid.relays![0], 2000)!, 6);
+    expect(check.downstreamTime).toBeCloseTo(relayTime(txGrid.relays![1], 6000)!, 6);
+    expect(check.margin).toBeCloseTo(check.upstreamTime! - check.downstreamTime!, 6);
+    expect(check.ok).toBe(true);
+  });
+
+  it("uses halved upstream current for parallel supplies", () => {
+    const parGrid = {
+      id: "par",
+      buses: [{ id: "b1", vn_kv: 11 }, { id: "b2", vn_kv: 11 }],
+      relays: [
+        { id: "r-sup", bus: "b1", element: "tx1", pickup_a: 400, tms: 0.25 },
+        { id: "r-fd", bus: "b2", element: "fd1", pickup_a: 400, tms: 0.1 },
+      ],
+      coordination_pairs: [{ id: "p1", upstream_relay: "r-sup", downstream_relay: "r-fd", required_cti_s: 0.3 }],
+    } as unknown as Grid;
+    const pairCurrents: TccCurrents["pairs"] = {
+      p1: { upstream: 5000, downstream: 10000, messages: ["Upstream carries half of the fault."] },
+    };
+    const check = checkPair(parGrid, parGrid.coordination_pairs![0], pairCurrents)!;
+    expect(check.known).toBe(true);
+    expect(check.upstreamTime).toBeCloseTo(relayTime(parGrid.relays![0], 5000)!, 6);
+    expect(check.downstreamTime).toBeCloseTo(relayTime(parGrid.relays![1], 10000)!, 6);
+    expect(check.messages).toEqual(["Upstream carries half of the fault."]);
+  });
+
+  it("treats 0 A upstream as known and never ok, and missing pairs as not known", () => {
+    const g = {
+      id: "zero",
+      buses: [{ id: "b1", vn_kv: 11 }],
+      relays: [
+        { id: "r1", bus: "b1", pickup_a: 200, tms: 0.2 },
+        { id: "r2", bus: "b1", pickup_a: 100, tms: 0.1 },
+      ],
+      coordination_pairs: [{ id: "p1", upstream_relay: "r1", downstream_relay: "r2", required_cti_s: 0.3 }],
+    } as unknown as Grid;
+    const zeroCheck = checkPair(g, g.coordination_pairs![0], { p1: { upstream: 0, downstream: 5000, messages: [] } })!;
+    expect(zeroCheck.known).toBe(true);
+    expect(zeroCheck.upstreamCurrent).toBe(0);
+    expect(zeroCheck.upstreamTime).toBeNull();
+    expect(zeroCheck.margin).toBeNull();
+    expect(zeroCheck.ok).toBe(false);
+
+    const missingCheck = checkPair(g, g.coordination_pairs![0], {})!;
+    expect(missingCheck.known).toBe(false);
+    expect(missingCheck.upstreamCurrent).toBeNull();
+    expect(missingCheck.downstreamCurrent).toBeNull();
+    expect(missingCheck.ok).toBe(false);
+
+    const partialCheck = checkPair(g, g.coordination_pairs![0], { p1: { upstream: null, downstream: 5000, messages: [] } })!;
+    expect(partialCheck.known).toBe(false);
+    expect(partialCheck.ok).toBe(false);
+  });
+
+  it("coordinationKey changes with element, bus or pair but not relay settings", () => {
+    const base = {
+      id: "k",
+      buses: [{ id: "b1", vn_kv: 11 }, { id: "b2", vn_kv: 11 }],
+      relays: [
+        { id: "r1", bus: "b1", element: "l1", pickup_a: 200, tms: 0.2, curve: "iec_standard_inverse" },
+        { id: "r2", bus: "b2", element: "l2", pickup_a: 100, tms: 0.1, curve: "iec_standard_inverse" },
+      ],
+      coordination_pairs: [{ id: "p1", upstream_relay: "r1", downstream_relay: "r2", required_cti_s: 0.3 }],
+    } as unknown as Grid;
+    const k0 = coordinationKey(base);
+    const settingsChanged = {
+      ...base,
+      relays: [
+        { ...base.relays![0], pickup_a: 350, tms: 0.45, curve: "iec_very_inverse" },
+        { ...base.relays![1], pickup_a: 150, tms: 0.15 },
+      ],
+    } as unknown as Grid;
+    expect(coordinationKey(settingsChanged)).toBe(k0);
+
+    const elementChanged = { ...base, relays: [{ ...base.relays![0], element: "l3" }, base.relays![1]] } as unknown as Grid;
+    expect(coordinationKey(elementChanged)).not.toBe(k0);
+
+    const busChanged = { ...base, relays: [{ ...base.relays![0], bus: "b2" }, base.relays![1]] } as unknown as Grid;
+    expect(coordinationKey(busChanged)).not.toBe(k0);
+
+    const pairChanged = { ...base, coordination_pairs: [{ id: "p1", upstream_relay: "r2", downstream_relay: "r1", required_cti_s: 0.3 }] } as unknown as Grid;
+    expect(coordinationKey(pairChanged)).not.toBe(k0);
+  });
+
+  it("computes common voltage base and scaling factors for relays", () => {
+    const g = {
+      id: "scale",
+      buses: [{ id: "hv", vn_kv: 33 }, { id: "mv", vn_kv: 11 }],
+      relays: [
+        { id: "r-hv", bus: "hv" },
+        { id: "r-mv", bus: "mv" },
+        { id: "r-missing", bus: "missing" },
+      ],
+    } as unknown as Grid;
+    const mixed = relayVoltageScale(g, g.relays!);
+    expect(mixed.baseKv).toBe(11);
+    expect(mixed.mixed).toBe(true);
+    expect(mixed.factor(g.relays![0])).toBeCloseTo(3, 6);
+    expect(mixed.factor(g.relays![1])).toBeCloseTo(1, 6);
+    expect(mixed.factor(g.relays![2])).toBe(1);
+
+    const single = relayVoltageScale(g, [g.relays![1]]);
+    expect(single.baseKv).toBe(11);
+    expect(single.mixed).toBe(false);
+    expect(single.factor(g.relays![1])).toBe(1);
+  });
+
+  it("grades relays when upstream and downstream currents differ", () => {
+    const txGrid = {
+      id: "grade-diff",
+      buses: [{ id: "hv", vn_kv: 33 }, { id: "lv", vn_kv: 11 }],
+      relays: [
+        { id: "r-hv", bus: "hv", pickup_a: 200, tms: 0.1, curve: "iec_standard_inverse" },
+        { id: "r-lv", bus: "lv", pickup_a: 400, tms: 0.1, curve: "iec_standard_inverse" },
+      ],
+      coordination_pairs: [{ id: "p1", upstream_relay: "r-hv", downstream_relay: "r-lv", required_cti_s: 0.3 }],
+    } as unknown as Grid;
+    const pairCurrents: TccCurrents["pairs"] = {
+      p1: { upstream: 2000, downstream: 6000, messages: [] },
+    };
+    expect(checkPair(txGrid, txGrid.coordination_pairs![0], pairCurrents)?.ok).toBe(false);
+    const graded = gradeRelays(txGrid, pairCurrents);
+    expect(graded.ok).toBe(true);
+    const check = checkPair(graded.grid, graded.grid.coordination_pairs![0], pairCurrents)!;
+    expect(check.margin!).toBeGreaterThanOrEqual(0.3);
   });
 });

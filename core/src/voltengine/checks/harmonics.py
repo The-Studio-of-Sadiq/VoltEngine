@@ -25,6 +25,20 @@ Approximations (documented explicitly, apply to both unless noted):
 - Inductive reactance scales linearly: X(h) = X_1 * h.
 - Transformer leakage: same scaling (R*sqrt(h), X*h).
 - External grid / generator source impedance: R_s + j*h*X_s.
+- Motors (``grid.motors``): in-service motors are modelled as linear shunts to
+  earth regardless of ``loading_percent``, not as sources. Induction motors
+  use locked-rotor impedance ``|Z_1| = 1 / lrc_pu`` on rated MVA
+  ``pn_mech_mw / (efficiency_percent / 100) / cos_phi`` and rated voltage
+  (``motor.vn_kv`` or the bus voltage), with R/X from ``motor.rx`` or IEC
+  60909 defaults, converted to the bus voltage base and 100 MVA base.
+  Synchronous motors use ``X_1 = xdss_pu`` (or ``1 / lrc_pu`` when unset)
+  with R/X from ``motor.rx`` or IEC 60909 synchronous defaults. Both scale with
+  harmonic order as ``Z(h) = R_1 * sqrt(h) + j * h * X_1``. Loads with
+  ``kind="motor"`` stay open-circuit.
+- The fundamental-frequency load current of motors belongs in the maximum load
+  current IL of the IEEE 519 check at fundamental frequency, which the app
+  already does; this module uses motors only as an impedance and adds no
+  harmonic current for them, so nothing is counted twice.
 - Prefault voltage is nominal (1.0 p.u. phase-to-ground); no load-flow voltage.
 - Three-phase balanced system only; zero/negative sequence not modelled.
 
@@ -163,6 +177,40 @@ def _build_ybus_harmonic(
         add_shunt(storage.bus, complex(r_pu_h, x_pu_h))
         source_buses.add(storage.bus)
 
+    active_motors = [m for m in grid.motors if m.in_service and m.bus in index]
+    if active_motors:
+        from voltengine.solvers.pandapower_bridge import _iec_motor_rx, iec_sync_motor_rx
+
+        for motor in active_motors:
+            vn_bus = vn[motor.bus]
+            vn_motor = float(motor.vn_kv) if motor.vn_kv is not None else vn_bus
+            s_mva = (
+                float(motor.pn_mech_mw)
+                / (float(motor.efficiency_percent) / 100.0)
+                / float(motor.cos_phi)
+            )
+            if motor.kind == "induction":
+                rx = _iec_motor_rx(motor, vn_motor)
+                z_mag = 1.0 / float(motor.lrc_pu)
+                x1_motor = z_mag / math.sqrt(1.0 + rx * rx)
+                r1_motor = rx * x1_motor
+            else:
+                rx = (
+                    float(motor.rx)
+                    if motor.rx is not None
+                    else iec_sync_motor_rx(motor, vn_motor)
+                )
+                x1_motor = (
+                    float(motor.xdss_pu)
+                    if motor.xdss_pu is not None
+                    else 1.0 / float(motor.lrc_pu)
+                )
+                r1_motor = rx * x1_motor
+            base_scale = (_BASE_MVA / s_mva) * (vn_motor / vn_bus) ** 2
+            r1 = r1_motor * base_scale
+            x1 = x1_motor * base_scale
+            add_shunt(motor.bus, complex(r1 * sqrt_h, x1 * h))
+
     for line in grid.lines:
         if not line.in_service or ("line", line.id) in opened or line.c_nf_per_km == 0:
             continue
@@ -206,6 +254,26 @@ def _reachable(bus_ids: list[str], grid: "VoltGrid", source_buses: set[str]) -> 
                 seen.add(neighbor)
                 frontier.append(neighbor)
     return seen
+
+
+def _motor_messages(grid: "VoltGrid") -> list[str]:
+    live_buses = {bus.id for bus in grid.buses if bus.in_service}
+    motors = [m for m in grid.motors if m.in_service and m.bus in live_buses]
+    if not motors:
+        return []
+    messages = [
+        "Motors count as their locked-rotor or subtransient reactance times the harmonic order: "
+        f"{name_some(grid, (m.id for m in motors))}. "
+        "A motor fed by a frequency converter does not act like this: "
+        "take it out of service in this study. With motors switched off the distortion can be higher."
+    ]
+    no_xdss = [m for m in motors if m.kind == "synchronous" and m.xdss_pu is None]
+    if no_xdss:
+        messages.append(
+            "No subtransient reactance was entered, so the locked-rotor current was used: "
+            f"{name_some(grid, (m.id for m in no_xdss))}."
+        )
+    return messages
 
 
 def harmonic_scan(
@@ -343,13 +411,7 @@ def harmonic_scan(
         "phases aligned worst-case, nominal prefault voltage, shunt capacitors "
         "scaled by h (grid shunt elements skipped). Conservative THD estimate."
     )
-    in_service_motors = [m for m in grid.motors if m.in_service]
-    if in_service_motors:
-        messages.append(
-            f"Motors are not modelled at harmonic frequencies: "
-            f"{name_some(grid, (m.id for m in in_service_motors))}. "
-            "They can shift a resonance, so the result is not always on the safe side."
-        )
+    messages.extend(_motor_messages(grid))
 
     return {
         "orders": orders,
@@ -610,13 +672,7 @@ def harmonic_frequency_scan(
         "elements skipped). THD by quadrature sum of |V_h|. Resonance peaks are "
         "local maxima of |Z_dp| across swept orders only."
     )
-    in_service_motors = [m for m in grid.motors if m.in_service]
-    if in_service_motors:
-        messages.append(
-            f"Motors are not modelled at harmonic frequencies: "
-            f"{name_some(grid, (m.id for m in in_service_motors))}. "
-            "They can shift a resonance, so the result is not always on the safe side."
-        )
+    messages.extend(_motor_messages(grid))
 
     return {
         "orders": orders,

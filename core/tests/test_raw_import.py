@@ -430,3 +430,163 @@ def test_legacy_layout_uses_a_group_name_it_can_read(name, group, shift):
     unit = grid.transformers[0]
     assert (unit.vector_group, unit.shift_degree, unit.tags) == (group, shift, {})
     assert not any("vector group" in w for w in info["warnings"])
+
+
+def test_raw_import_generator_pt_limits_and_revisions():
+    def _gen_raw(rev: str, gen_lines: list[str]) -> str:
+        header = f"0, 100.00, {rev}, 0, 1, 50.00" if rev else "0, 100.00"
+        return (
+            "@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ\n"
+            + header
+            + "\nPT TEST\nCASE\n"
+            "0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA\n"
+            "  1,'SW', 11.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9\n"
+            "  2,'G',  11.0,2,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9\n"
+            "Q\n0 / END OF BUS DATA, BEGIN GENERATOR DATA\n"
+            + "\n".join(gen_lines)
+            + "\nQ\n0 / END OF GENERATOR DATA\nQ\n"
+        )
+
+    # REV=36: PT kept, PT==MBASE -> None, placeholder 9999 -> None, PG>PT>0 -> kept+warn, PG>PT<=0 -> None+warn.
+    lines = [
+        "  2,'1 ', 10.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 15.0",
+        "  2,'2 ', 10.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 20.0",
+        "  2,'3 ', 10.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 9999.0",
+        "  2,'4 ', 12.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 8.0",
+        "  2,'5 ',  5.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 0.0",
+        "  2,'6 ',  0.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 0.0",
+    ]
+    grid36, info36 = parse_raw_text(_gen_raw("36", lines))
+    assert [g.max_p_mw for g in grid36.generators] == [15.0, None, None, 8.0, None, 0.0]
+    assert any("above its limit PT of 8 MW; both kept as in the file" in w for w in info36["warnings"])
+    assert any("above its limit PT of 0 MW; PT is not used" in w for w in info36["warnings"])
+
+    # REV=34 (< 35): PT must not be read.
+    grid34, _ = parse_raw_text(_gen_raw("34", [lines[0]]))
+    assert grid34.generators[0].max_p_mw is None
+
+    # REV omitted: PT is read.
+    grid_no_rev, _ = parse_raw_text(_gen_raw("", [lines[0]]))
+    assert grid_no_rev.generators[0].max_p_mw == 15.0
+
+
+@pytest.mark.parametrize(
+    ("vecgrp", "ang2", "ang3", "expected_group", "assumed", "warn_substr"),
+    [
+        ("YNyn0d5", 0.0, -150.0, "YNyn0d5", False, None),
+        ("YNd1d1", -30.0, -30.0, "YNd1d1", False, None),
+        ("Yyd0", 0.0, 0.0, "Yyd0", False, None),
+        ("YNynyn0", 0.0, 0.0, "YNynyn0", False, None),
+        ("YNynd", 0.0, -150.0, "YNyn0d5", False, None),
+        ("YNynd", -30.0, 0.0, "YNynd", False, None),  # parity does not fit, so clocks left out
+        ("YNyn0d12", 0.0, -150.0, "Yy0d5", True, "vector group unknown ('YNyn0d12')"),
+        ("BAD3W", 0.0, -150.0, "Yy0d5", True, "vector group unknown ('BAD3W')"),
+        ("", 0.0, -150.0, "Yy0d5", True, "gives no vector group for these transformers"),
+    ],
+)
+def test_raw_import_three_winding_vector_group(vecgrp, ang2, ang3, expected_group, assumed, warn_substr):
+    snippet = f"""@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 50.00
+3W VG TEST
+CASE
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'HV', 110.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'MV',  30.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  3,'LV',  10.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN TRANSFORMER DATA
+  1, 2, 3,'T3', 1, 2, 1, 0, 0, 2,'THREEW',1,1,1.0,0,1.0,0,1.0,0,1.0,'{vecgrp}'
+  0.002, 0.10, 100.0, 0.002, 0.05, 50.0, 0.002, 0.08, 50.0, 1.0, 0.0
+  1.0, 0.0,   0.0, 100.0
+  1.0, 0.0,{ang2:6.1f},  50.0
+  1.0, 0.0,{ang3:6.1f},  50.0
+Q
+"""
+    grid, info = parse_raw_text(snippet)
+    t3 = grid.transformers3w[0]
+    assert t3.vector_group == expected_group
+    assert t3.tags == ({"vector_group_assumed": expected_group} if assumed else {})
+    if warn_substr:
+        assert any(warn_substr in w for w in info["warnings"])
+    else:
+        assert not any("vector group" in w for w in info["warnings"])
+
+
+def test_raw_import_assumed_group_warning_combines_2w_and_3w():
+    snippet = """@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 50.00
+2W+3W ASSUMED
+CASE
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'HV', 110.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'MV',  30.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  3,'LV',  10.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  4,'LV2', 10.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN TRANSFORMER DATA
+  1, 2, 3,'T3', 1, 2, 1, 0, 0, 2,'T3_UNIT',1,1,1.0,0,1.0,0,1.0,0,''
+  0.002, 0.10, 100.0, 0.002, 0.05, 50.0, 0.002, 0.08, 50.0, 1.0, 0.0
+  1.0, 0.0,   0.0, 100.0
+  1.0, 0.0,   0.0,  50.0
+  1.0, 0.0,-150.0,  50.0
+  2, 4, 0,'T2', 1, 2, 1, 0, 0, 2,'T2_UNIT',1,1,1.0,0,1.0,0,1.0,0,''
+  0.005, 0.08, 50.0
+  1.0, 0.0, 0.0, 50.0
+  1.0, 0.0
+Q
+"""
+    _grid, info = parse_raw_text(snippet)
+    assumed_warnings = [w for w in info["warnings"] if "gives no vector group" in w]
+    assert len(assumed_warnings) == 1
+    assert "T2_UNIT" in assumed_warnings[0] and "T3_UNIT" in assumed_warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("vecgrp", "expected_group", "assumed"),
+    [
+        # The windings are 10 kV, 110 kV, 30 kV. The name starts with the 110 kV winding.
+        ("YNyn0d11", "Dyn1yn1", False),
+        ("YNynd11", "Dyn1yn1", False),
+        ("YNyn0yn0", "YNyn0yn0", False),
+        ("YNYN0D11", "Yd1d1", True),  # capitals do not say which side is which
+    ],
+)
+def test_raw_import_reads_a_three_winding_group_by_voltage(vecgrp, expected_group, assumed):
+    raw = f"""0,  100.00, 36,     0,     1, 50.00
+T
+C
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  1,'LV',  10.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  2,'HV', 110.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+  3,'MV',  30.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN TRANSFORMER DATA
+  1, 2, 3,'T3', 1, 2, 1, 0, 0, 2,'THREEW',1,1,1.0,0,1.0,0,1.0,0,1.0,'{vecgrp}'
+  0.002, 0.10, 50.0, 0.002, 0.05, 100.0, 0.002, 0.08, 50.0, 1.0, 0.0
+  1.0, 0.0, 30.0,  50.0
+  1.0, 0.0,  0.0, 100.0
+  1.0, 0.0,  0.0,  50.0
+Q
+"""
+    grid, _ = parse_raw_text(raw)
+    t3 = grid.transformers3w[0]
+    assert (t3.hv_bus, t3.vn_hv_kv) == ("bus-1", 10.0)
+    assert (t3.shift_mv_degree, t3.shift_lv_degree) == (30.0, 30.0)
+    assert t3.vector_group == expected_group
+    assert t3.tags == ({"vector_group_assumed": expected_group} if assumed else {})
+
+
+def test_raw_header_with_a_base_power_ending_in_a_point_is_read():
+    raw = """0, 100., 34, 0, 1, 60.
+T
+C
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+  2,'G',  11.0,2,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+Q
+0 / END OF BUS DATA, BEGIN GENERATOR DATA
+  2,'1 ', 10.0, 0.0, 5.0,-5.0,1.0,2,0, 20.0, 0.01,0.2,0,0,1.0,1, 100.0, 15.0
+Q
+"""
+    grid, _ = parse_raw_text(raw)
+    assert grid.frequency_hz == 60
+    assert grid.generators[0].max_p_mw is None  # revision 34: field 17 is not PT

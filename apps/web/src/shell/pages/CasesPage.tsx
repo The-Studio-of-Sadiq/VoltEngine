@@ -14,16 +14,17 @@ export function CasesPage() {
   const [picked, setPicked] = useState<[string, string]>(["", ""]);
   const [changedOnly, setChangedOnly] = useState(true);
   const running = runAllProgress.total > 0;
-  const solvable = cases.filter((item) => !item.scenario_missing && (item.study_type === "load_flow" || item.study_type === "short_circuit"));
+  const solvable = cases.filter((item) => !item.scenario_missing && (item.study_type === "load_flow" || item.study_type === "short_circuit" || item.study_type === "arc_flash"));
   const solved = solvable.filter((item) => caseResultFor(item.id).result);
   const study = cases.find((item) => item.id === picked[0])?.study_type;
   const { result: compared, error } = picked[0] && picked[1] ? compareCaseResults(picked[0], picked[1]) : { result: null, error: null };
   const names = new Map([...(grid.buses ?? []), ...(grid.lines ?? []), ...(grid.transformers ?? []), ...(grid.transformers3w ?? [])].map((item) => [item.id, item.name || item.id]));
   const caseLabel = (id: string) => cases.find((item) => item.id === id)?.name || id;
-  const rows: Compared[] = !compared ? [] : ([["Voltage, pu", compared.voltages, 3], ["Loading, %", compared.loadings, 1], ["Fault current, kA", compared.faultCurrents, 2]] as const)
+  const rows: Compared[] = !compared ? [] : ([["Voltage, pu", compared.voltages, 3], ["Loading, %", compared.loadings, 1], ["Fault current, kA", compared.faultCurrents, 2], ["Incident energy, cal/cm²", compared.incidentEnergy, 1]] as const)
     .flatMap(([what, values, digits]) => Object.entries(values).map(([id, value]) => ({ id, what, digits, ...value })))
     .filter((row) => (row.a != null || row.b != null) && (!changedOnly || (row.difference == null ? row.changed : Math.abs(row.difference) >= 0.5 * 10 ** -row.digits)));
-  const show = (value: number | null, digits: number) => (value == null ? "no supply" : fixed(value, digits));
+  const missing = study === "arc_flash" ? "not assessed" : "no supply";
+  const show = (value: number | null, digits: number) => (value == null ? missing : fixed(value, digits));
   const columns: Column<Compared>[] = [
     { key: "name", label: "Equipment", render: (r) => names.get(r.id) ?? r.id, text: (r) => names.get(r.id) ?? r.id, value: (r) => names.get(r.id) ?? r.id },
     { key: "what", label: "Value", render: (r) => r.what, text: (r) => r.what, value: (r) => r.what },

@@ -240,14 +240,23 @@ function RelaySettings() {
     const keepElement = relay.element && nextCircuits.some((c) => c.id === relay.element);
     updateRelay(relay.id, keepElement ? { bus } : { bus, element: null });
   };
-  const checks = coordinationPairs.filter((pair) => pair.upstream_relay === relay.id || pair.downstream_relay === relay.id).map((pair) => checkPair(grid, pair, tccCurrents.amps)).filter((check) => check !== null && check.current != null);
-  const worst = checks.sort((a, b) => (a!.margin ?? -9) - a!.required - ((b!.margin ?? -9) - b!.required))[0];
+  const allChecks = coordinationPairs.filter((pair) => pair.upstream_relay === relay.id || pair.downstream_relay === relay.id).map((pair) => checkPair(grid, pair, tccCurrents.pairs)).filter((check) => check !== null);
+  const rank = (c: NonNullable<(typeof allChecks)[number]>) => (c.margin ?? -9) - c.required;
+  const worst = [...allChecks.filter((check) => check.known)].sort((a, b) => rank(a) - rank(b))[0];
+  const worstAny = worst ?? [...allChecks].sort((a, b) => rank(a) - rank(b))[0];
   return <>
     <header className="selected-card"><h2>{relay.name || relay.id}</h2><p>Protection device, {relay.id}</p></header>
     {worst && <div className="big-reading">
       <div className={`num ${worst.ok ? "" : "critical"}`}>{worst.margin == null ? "None" : fixed(worst.margin, 2)}<small>s margin</small></div>
-      <p>{worst.ok ? `Meets the ${fixed(worst.required, 2)} s requirement` : `Needs ${fixed(worst.required, 2)} s. Raise the time dial of ${worst.upstream.name || worst.upstream.id} or lower ${worst.downstream.name || worst.downstream.id}.`}</p>
+      <p>{worst.ok
+        ? `Meets the ${fixed(worst.required, 2)} s requirement`
+        : worst.upstreamCurrent === 0
+          ? "The upstream relay sees no current for this fault."
+          : worst.margin == null
+            ? "One relay does not trip at its current. Check the pickups."
+            : `Needs ${fixed(worst.required, 2)} s. Raise the time dial of ${worst.upstream.name || worst.upstream.id} or lower ${worst.downstream.name || worst.downstream.id}.`}</p>
     </div>}
+    {worstAny?.messages.map((msg) => <p key={msg} className="empty">{msg}</p>)}
     <div className="panel-head">Settings</div>
     <Field label="Name" value={relay.name ?? ""} onSave={(name) => updateRelay(relay.id, { name })} />
     <Field label="Pickup" unit="A" numeric value={String(relayPickup(relay))} onSave={(value) => { if (Number(value) > 0) updateRelay(relay.id, { pickup_a: Number(value) }); }} />

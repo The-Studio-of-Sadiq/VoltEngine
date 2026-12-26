@@ -289,6 +289,7 @@ export function updateProperty(grid: Grid, kind: ElementKind, id: string, field:
       patch.shift_mv_degree = shifts.mv;
       patch.shift_lv_degree = shifts.lv;
     }
+    patch = transformerPatch(before, patch);
     const known = checkTransformer3W(before as unknown as Transformer3W, grid.buses ?? []).errors;
     if (Object.keys(checkTransformer3W({ ...before, ...patch } as unknown as Transformer3W, grid.buses ?? []).errors).some((name) => !known[name])) return grid;
   }

@@ -34,6 +34,7 @@ Conversions and limits, following the task specification:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import math
 import re
 from pathlib import Path
@@ -51,7 +52,7 @@ from voltengine.cgm.models import (
     Switch,
     VoltGrid,
 )
-from voltengine.solvers.import_pandapower import _vector_group
+from voltengine.solvers.import_pandapower import _vector_group, _vector_group_3w, real_mw_limit
 
 _SYSTEM_BASE_MVA = 100.0
 _DEFAULT_FREQUENCY_HZ = 50.0
@@ -65,6 +66,10 @@ _KNOWN_VECTOR_GROUPS: dict[str, tuple[str, float]] = {
     "YGN": ("Yyn0", 0.0),
 }
 _IEC_VECTOR_GROUP_RE = re.compile(r"^(YN|ZN|Y|Z|D)(YN|ZN|AN?|Y|Z|D)(\d*)$", re.IGNORECASE)
+_IEC_3W_VECTOR_GROUP_RE = re.compile(
+    r"^(YN|ZN|Y|Z|D)(YN|ZN|AN?|Y|Z|D)(\d*)(YN|ZN|AN?|Y|Z|D)(\d*)$",
+    re.IGNORECASE,
+)
 
 
 def _named_vector_group(token: str, shift_degree: float, hv_first: bool) -> str | None:
@@ -100,7 +105,84 @@ def _named_vector_group(token: str, shift_degree: float, hv_first: bool) -> str 
     return f"{base}{clock}"
 
 
-def _assumed_group_warning(transformers: list[Transformer2W]) -> str:
+def _named_vector_group_3w(token: str, shift_mv: float, shift_lv: float) -> str | None:
+    """Parse an IEC three-winding vector group name into canonical form, or None."""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "", token)
+    match = _IEC_3W_VECTOR_GROUP_RE.match(cleaned)
+    if not match:
+        return None
+    first, second, clock2_str, third, clock3_str = match.groups()
+    hv = first.upper()
+    parts: list[str] = []
+    for w in (second, third):
+        if w.lower() in ("a", "an"):
+            if hv != "YN":
+                return None
+            parts.append("yn")
+        else:
+            parts.append(w.lower())
+    mv, lv = parts
+
+    def _clock_part(clock_str: str, shift: float, w: str, allow_fill: bool) -> str | None:
+        if clock_str:
+            clock = int(clock_str)
+            return str(clock) if 0 <= clock <= 11 else None
+        if not allow_fill:
+            return ""
+        clock = round(shift / 30.0) % 12
+        odd = (hv[0] == "Y") != (w[0] == "y")
+        return str(clock) if (clock % 2 == 1) == odd else ""
+
+    # Keep a last-winding-only number (e.g. "Yyd0", "YNynyn0") unchanged on round trips.
+    c2 = _clock_part(clock2_str, shift_mv, mv, not clock3_str)
+    c3 = _clock_part(clock3_str, shift_lv, lv, True)
+    if c2 is None or c3 is None:
+        return None
+    return f"{hv}{mv}{c2}{lv}{c3}"
+
+
+def reorder_group_3w(
+    group: str, order: Sequence[int], shifts: Sequence[float]
+) -> str | None:
+    """Write a three-winding group with its windings in another order, or None if it cannot be read.
+
+    ``order[i]`` is the present place of the winding that comes at place i. ``shifts`` are the phase
+    shifts of the windings in their present order; they fill in a clock number the group leaves out.
+    """
+    match = _IEC_3W_VECTOR_GROUP_RE.match(group)
+    if not match:
+        return None
+    first, second, clock2, third, clock3 = match.groups()
+    kinds = (first, second, third)
+    clocks = [0] + [
+        int(text) if text else round((shift - shifts[0]) / 30.0)
+        for text, shift in ((clock2, shifts[1]), (clock3, shifts[2]))
+    ]
+    a, b, c = order
+    return (
+        f"{kinds[a].upper()}{kinds[b].lower()}{(clocks[b] - clocks[a]) % 12}"
+        f"{kinds[c].lower()}{(clocks[c] - clocks[a]) % 12}"
+    )
+
+
+def _group_3w_in_record_order(token: str, t3: dict) -> str | None:
+    """The group of a three-winding record. Its name starts with the winding of the highest voltage."""
+    vns = (t3["vn_hv_kv"], t3["vn_mv_kv"], t3["vn_lv_kv"])
+    shifts = (0.0, t3["shift_mv_degree"], t3["shift_lv_degree"])
+    by_voltage = sorted(range(3), key=lambda w: -vns[w])
+    in_name = [shifts[w] for w in by_voltage]
+    named = _named_vector_group_3w(token, in_name[1] - in_name[0], in_name[2] - in_name[0])
+    if named is None or by_voltage == [0, 1, 2]:
+        return named
+    # As for two windings: only a capital first winding and small others say which side is which.
+    letters = re.sub(r"[^A-Za-z]+", "", token)
+    lead = re.match("YN|ZN|Y|Z|D", letters)
+    if lead is None or not letters[lead.end():].islower():
+        return None
+    return reorder_group_3w(named, [by_voltage.index(w) for w in range(3)], in_name)
+
+
+def _assumed_group_warning(transformers: Sequence[Transformer2W | Transformer3W]) -> str:
     """One warning for all units whose vector group the file does not give."""
     names = [t.name or t.id for t in transformers if "vector_group_assumed" in t.tags]
     more = f" and {len(names) - 5} more" if len(names) > 5 else ""
@@ -302,7 +384,7 @@ def _header_base_and_freq(lines: list[str]) -> tuple[float, int]:
         if stripped.startswith("@!"):
             continue
         match = re.match(
-            r"0\s*,\s*([0-9]*\.?[0-9]+)\s*,\s*\d+(?:\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9]*\.?[0-9]+))?",
+            r"0\s*,\s*([0-9]*\.?[0-9]+|[0-9]+\.)\s*,\s*\d+(?:\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9]*\.?[0-9]+|[0-9]+\.))?",
             stripped,
         )
         if match:
@@ -318,13 +400,31 @@ def _header_base_and_freq(lines: list[str]) -> tuple[float, int]:
     return _SYSTEM_BASE_MVA, int(_DEFAULT_FREQUENCY_HZ)
 
 
+def _header_rev(lines: list[str]) -> float | None:
+    """Return REV from the PSS(R)E IC record (line 2), or None if not given."""
+    for line in lines[:6]:
+        stripped = line.strip()
+        if stripped.startswith("@!"):
+            continue
+        match = re.match(r"0\s*,\s*(?:[0-9]*\.?[0-9]+|[0-9]+\.)\s*,\s*(\d+(?:\.\d+)?)", stripped)
+        if match:
+            return float(match.group(1))
+        if stripped:
+            break
+    return None
+
+
 def parse_raw_text(
     text: str,
     grid_id: str = "imported-raw",
     name: str | None = None,
 ) -> tuple[VoltGrid, dict]:
-    data, skipped, warnings, title, psse_sequential = _collect_blocks(text.splitlines())
-    system_base_mva, frequency_hz = _header_base_and_freq(text.splitlines())
+    raw_lines = text.splitlines()
+    data, skipped, warnings, title, psse_sequential = _collect_blocks(raw_lines)
+    system_base_mva, frequency_hz = _header_base_and_freq(raw_lines)
+    header_rev = _header_rev(raw_lines)
+    # VoltEngine wrote 0.9 x MBASE as PT before it knew the MW limit of a generator.
+    invented_pt = any(line.rstrip().endswith("/ VoltEngine RAW export") for line in raw_lines[:6])
     used_ids: set[str] = set()
 
     buses: list[Bus] = []
@@ -583,6 +683,36 @@ def parse_raw_text(
         cos_phi = _DEFAULT_COS_PHI
         warnings.append(f"generator at {bus_id}: cos_phi not in RAW; using {_DEFAULT_COS_PHI}")
         vm_pu = vs if vs > 0 else (info["vm"] if info["vm"] > 0 else 1.0)
+        # PT equal to MBASE says the same as an empty limit. Before revision 35 there is no NREG
+        # field, so field 17 is not PT.
+        max_p_mw: float | None = None
+        if psse_sequential and (header_rev is None or header_rev >= 35):
+            pt_token = _s(fields, 17)
+            if pt_token:
+                try:
+                    pt_val = float(pt_token)
+                except ValueError:
+                    pt_val = None
+                if pt_val is not None:
+                    if mbase > 0 and (
+                        pt_val == mbase or invented_pt and abs(pt_val - 0.9 * mbase) <= 1e-3
+                    ):
+                        max_p_mw = None
+                    elif p_mw > pt_val:
+                        if pt_val > 0:
+                            max_p_mw = real_mw_limit(pt_val, sn_mva)
+                            if max_p_mw is not None:
+                                warnings.append(
+                                    f"generator at {bus_id}: gives {p_mw:g} MW, above its limit PT of "
+                                    f"{pt_val:g} MW; both kept as in the file"
+                                )
+                        else:
+                            warnings.append(
+                                f"generator at {bus_id}: gives {p_mw:g} MW, above its limit PT of "
+                                f"{pt_val:g} MW; PT is not used"
+                            )
+                    else:
+                        max_p_mw = real_mw_limit(pt_val, sn_mva)
         gen_counter[bus_id] = gen_counter.get(bus_id, 0) + 1
         generators.append(
             Generator(
@@ -592,6 +722,7 @@ def parse_raw_text(
                 p_mw=p_mw,
                 vm_pu=vm_pu,
                 sn_mva=sn_mva,
+                max_p_mw=max_p_mw,
                 vn_kv=vn_kv,
                 xdss_pu=xdss_pu,
                 rdss_ohm=rdss_ohm,
@@ -765,6 +896,20 @@ def parse_raw_text(
                 )
                 continue
             t3 = _three_winding_from_raw(group, bus_ids, bus_info, system_base_mva, warnings, f"{raw_i}-{raw_j}-{raw_k}")
+            vecgrp3 = _s(winding1, 20)
+            named3 = _group_3w_in_record_order(vecgrp3, t3) if vecgrp3 else None
+            if named3 is not None:
+                vg3, tags3 = named3, {}
+            else:
+                assumed3 = _vector_group_3w(t3["shift_mv_degree"], t3["shift_lv_degree"])
+                vg3, tags3 = assumed3["vector_group"], assumed3["tags"]
+                if vecgrp3:
+                    warnings.append(
+                        f"transformer {raw_i}-{raw_j}-{raw_k}: vector group unknown ({vecgrp3!r}); "
+                        f"{vg3} assumed from the phase shift"
+                    )
+                else:
+                    no_group = True
             ckt = _sanitize_id_part(_s(winding1, 3), "1")
             t3_id = _unique_id(f"trafo3w-{raw_i}-{raw_j}-{raw_k}-{ckt}", used_ids)
             stat3 = _i(winding1, 11, 1)
@@ -786,6 +931,8 @@ def parse_raw_text(
                     mv_bus=bus_ids[1],
                     lv_bus=bus_ids[2],
                     in_service=stat3 != 0,
+                    vector_group=vg3,
+                    tags=tags3,
                     **t3,
                 )
             )
@@ -967,7 +1114,7 @@ def parse_raw_text(
         switches=switches,
     )
     if no_group:
-        warnings.append(_assumed_group_warning(transformers))
+        warnings.append(_assumed_group_warning([*transformers, *transformers3w]))
     return grid, {"warnings": warnings, "skipped_sections": skipped}
 
 

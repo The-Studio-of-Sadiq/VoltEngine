@@ -47,6 +47,26 @@ def _geo(row) -> tuple[float, float] | None:
     return None
 
 
+def real_mw_limit(value, sn_mva: float) -> float | None:
+    """The MW limit of a file, or None when it is missing, negative or a placeholder.
+
+    Files write 999, 9999 and larger values for "no limit". Below the MVA rating such a value is real.
+    """
+    if value is None:
+        return None
+    try:
+        limit = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(limit) or limit < 0.0:
+        return None
+    if limit > float(sn_mva) and (
+        limit >= 9999.0 or (limit >= 999.0 and set(f"{limit:g}".replace(".", "")) == {"9"})
+    ):
+        return None
+    return limit
+
+
 def _vector_group(row) -> dict:
     """The entered vector group, or an assumed one that fits the phase shift, with a tag that says so.
 
@@ -57,6 +77,19 @@ def _vector_group(row) -> dict:
         return {"vector_group": group}
     clock = round(float(_value(row, "shift_degree", 0.0)) / 30.0) % 12
     group = f"{'Dyn' if clock % 2 else 'Yy'}{clock}"
+    return {"vector_group": group, "tags": {"vector_group_assumed": group}}
+
+
+def _vector_group_3w(shift_mv: float, shift_lv: float) -> dict:
+    """An assumed three-winding group that fits the MV and LV phase shifts, with a tag that says so.
+
+    No neutral is earthed, because nothing in the file says that one is.
+    """
+    clock_mv = round(float(shift_mv) / 30.0) % 12
+    clock_lv = round(float(shift_lv) / 30.0) % 12
+    mv = f"{'d' if clock_mv % 2 else 'y'}{clock_mv}"
+    lv = f"{'d' if clock_lv % 2 else 'y'}{clock_lv}"
+    group = f"Y{mv}{lv}"
     return {"vector_group": group, "tags": {"vector_group_assumed": group}}
 
 
@@ -172,23 +205,26 @@ def from_pandapower(net, grid_id: str = "imported", name: str = "Imported networ
         )
         for i, row in net.sgen.iterrows()
     ]
-    generators = [
-        Generator(
-            **base("gen", i, row),
-            bus=bus_ids[row.bus],
-            p_mw=float(row.p_mw),
-            vm_pu=float(row.vm_pu),
-            sn_mva=max(float(_value(row, "sn_mva", 1.0)), 1e-9),
-            vn_kv=_value(row, "vn_kv"),
-            xdss_pu=_value(row, "xdss_pu"),
-            rdss_ohm=_value(row, "rdss_ohm"),
-            cos_phi=_value(row, "cos_phi"),
-            min_q_mvar=_value(row, "min_q_mvar"),
-            max_q_mvar=_value(row, "max_q_mvar"),
-            slack=bool(_value(row, "slack", False)),
+    generators = []
+    for i, row in net.gen.iterrows():
+        sn_mva = max(float(_value(row, "sn_mva", 1.0)), 1e-9)
+        generators.append(
+            Generator(
+                **base("gen", i, row),
+                bus=bus_ids[row.bus],
+                p_mw=float(row.p_mw),
+                vm_pu=float(row.vm_pu),
+                sn_mva=sn_mva,
+                max_p_mw=real_mw_limit(_value(row, "max_p_mw"), sn_mva),
+                vn_kv=_value(row, "vn_kv"),
+                xdss_pu=_value(row, "xdss_pu"),
+                rdss_ohm=_value(row, "rdss_ohm"),
+                cos_phi=_value(row, "cos_phi"),
+                min_q_mvar=_value(row, "min_q_mvar"),
+                max_q_mvar=_value(row, "max_q_mvar"),
+                slack=bool(_value(row, "slack", False)),
+            )
         )
-        for i, row in net.gen.iterrows()
-    ]
     storages = [
         Storage(
             **base("storage", i, row),

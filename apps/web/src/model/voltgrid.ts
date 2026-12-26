@@ -213,6 +213,10 @@ export type Bus4 = string;
 export type PMw2 = number;
 export type VmPu1 = number;
 export type SnMva3 = number;
+/**
+ * Highest active power the unit can give (MW). Empty: the MVA rating is used
+ */
+export type MaxPMw = number | null;
 export type VnKv1 = number | null;
 /**
  * Subtransient reactance x''d
@@ -934,6 +938,7 @@ export interface Generator {
   p_mw: PMw2;
   vm_pu?: VmPu1;
   sn_mva: SnMva3;
+  max_p_mw?: MaxPMw;
   vn_kv?: VnKv1;
   xdss_pu?: XdssPu;
   rdss_ohm?: RdssOhm;

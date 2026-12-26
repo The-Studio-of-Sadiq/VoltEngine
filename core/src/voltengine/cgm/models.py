@@ -18,7 +18,7 @@ import math
 import re
 from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, SerializerFunctionWrapHandler, model_serializer, model_validator
 
 SCHEMA_VERSION = "1.2"
 
@@ -272,6 +272,10 @@ class Generator(_Element):
     p_mw: NonNeg
     vm_pu: Positive = 1.0
     sn_mva: Positive
+    max_p_mw: NonNeg | None = Field(
+        default=None,
+        description="Highest active power the unit can give (MW). Empty: the MVA rating is used",
+    )
     vn_kv: Positive | None = None
     xdss_pu: Positive | None = Field(default=None, description="Subtransient reactance x''d")
     rdss_ohm: NonNeg | None = None
@@ -293,6 +297,17 @@ class Generator(_Element):
     t_dp0_s: Positive | None = Field(default=None, description="d-axis transient open-circuit time constant T'd0 (s)")
     t_dpp0_s: Positive | None = Field(default=None, description="d-axis subtransient open-circuit time constant T''d0 (s)")
     layout: NodeLayout = Field(default_factory=NodeLayout)
+
+    def mw_limit(self) -> float:
+        """Highest active power the unit can give (MW)."""
+        return float(self.max_p_mw if self.max_p_mw is not None else self.sn_mva)
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_mw_limit(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if self.max_p_mw is None:
+            data.pop("max_p_mw", None)
+        return data
 
 
 class Motor(_Element):

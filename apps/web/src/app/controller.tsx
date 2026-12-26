@@ -123,7 +123,7 @@ import {
   saveGridFile,
   setWindowTitle,
 } from "../platform";
-import { circuitsAtBusGroup, gradeRelays, relaysFromBreakers } from "../model/coordination";
+import { checkPair, circuitsAtBusGroup, coordinationKey, gradeRelays, NO_CURRENTS, relaysFromBreakers, type TccCurrents } from "../model/coordination";
 import { arcFlashKey, modelKey } from "../model/modelKey";
 import { placeElement, spotForBus, spotOnBus, transformerSpot, type Placement } from "../model/place";
 import { useEditor, type ArcRow, type Mode } from "../store";
@@ -150,8 +150,6 @@ import {
   records,
   specsFor,
 } from "./helpers";
-
-const NO_CURRENTS: { key: string; amps: Record<string, number> } = { key: "", amps: {} };
 
 export function useController() {
   const { lang, t, setLang } = useLang();
@@ -282,8 +280,8 @@ export function useController() {
   const [panning, setPanning] = useState(false);
   /** Why the last run failed, shown where its results would be. */
   const [runError, setRunError] = useState<string | null>(null);
-  /** Fault currents the coordination check used, by busbar, and the model they belong to. */
-  const [tccCurrents, setTccCurrents] = useState<{ key: string; amps: Record<string, number> }>({ key: "", amps: {} });
+  /** Fault currents the coordination check used, and the model they belong to. */
+  const [tccCurrents, setTccCurrents] = useState<TccCurrents>(NO_CURRENTS);
   const tccTried = useRef("");
   /** One-line message about something that could not be done. */
   const [notice, setNotice] = useState<string | null>(null);
@@ -422,10 +420,10 @@ export function useController() {
   }, [log, markSaved]);
 
   /** Keep a solved result in the per-case registry, keyed on network+study+options+pack. */
-  const recordCaseResult = useCallback((caseId: string, caseName: string | null, study: string, options: StudyOptions, solvedGrid: Grid, result: StudyResults) => {
+  const recordCaseResult = useCallback((caseId: string, caseName: string | null, study: string, options: StudyOptions, solvedGrid: Grid, result: StudyResults, arc?: ArcRow[]) => {
     const packId = solvedGrid.standards_pack?.id ?? null;
     const packVersion = solvedGrid.standards_pack?.version ?? "1.0.0";
-    setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, study, options, packId, packVersion, solvedGrid, result)));
+    setCaseResults((prev) => storeCaseResult(prev, makeCaseResult(caseId, caseName, study, options, packId, packVersion, solvedGrid, result, null, arc)));
   }, []);
 
   /** Ask the engine for one study. Changes nothing on screen, and throws when the engine refuses. */
@@ -1696,9 +1694,23 @@ export function useController() {
       if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
       if (useEditor.getState().doc !== home) return;
       const report = payload as TccReport;
-      const amps: Record<string, number> = {};
-      report.relays.forEach((row) => { if (row.fault_current_a) amps[row.bus] = row.fault_current_a; });
-      setTccCurrents({ key: modelKey(grid), amps });
+      const relaysMap: Record<string, number | null> = {};
+      for (const row of report.relays ?? []) {
+        relaysMap[row.id] = row.relay_current_a ?? null;
+      }
+      const pairsMap: TccCurrents["pairs"] = {};
+      for (const row of report.pairs ?? []) {
+        pairsMap[row.id] = {
+          upstream: row.upstream_current_a ?? null,
+          downstream: row.downstream_current_a ?? null,
+          messages: Array.isArray(row.messages) ? row.messages : [],
+        };
+      }
+      const messages = Array.isArray(report.messages) ? report.messages : [];
+      setTccCurrents({ key: coordinationKey(grid), relays: relaysMap, pairs: pairsMap, messages });
+      for (const msg of messages) {
+        if (msg) log("info", msg);
+      }
       const failing = report.pairs.filter((pair) => !pair.pass).length;
       log(
         report.all_pairs_pass ? "success" : "error",
@@ -2140,10 +2152,18 @@ export function useController() {
 
   /** Raise upstream time dials until every pair keeps its margin. */
   const findSettings = useCallback(() => {
-    if (tccCurrents.key !== modelKey(grid)) { setNotice("Fault currents are out of date. Press F5, then try again."); return; }
-    const graded = gradeRelays(grid, tccCurrents.amps);
+    if (tccCurrents.key !== coordinationKey(grid)) { setNotice("Fault currents are out of date. Press F5, then try again."); return; }
+    const graded = gradeRelays(grid, tccCurrents.pairs);
     if (graded.grid !== grid) updateGrid(() => graded.grid);
-    if (!graded.ok) setNotice("No time dial up to 3.0 gives every pair its margin. Try a different curve or pickup.");
+    if (!graded.ok) {
+      const checks = (graded.grid.coordination_pairs ?? []).map((pair) => checkPair(graded.grid, pair, tccCurrents.pairs));
+      const ungradable = checks.some((check) => check && (!check.known || check.upstreamTime == null || check.downstreamTime == null));
+      setNotice(
+        ungradable
+          ? "A pair has an unknown current or a relay that does not trip. A time dial cannot fix that pair."
+          : "No time dial up to 3.0 gives every pair its margin. Try a different curve or pickup.",
+      );
+    }
   }, [grid, tccCurrents, updateGrid]);
 
   const runMode = useCallback((target: Mode = mode) => {
@@ -2192,7 +2212,7 @@ export function useController() {
   useEffect(() => {
     setAnalysis(null);
     setRunError(null);
-    setTccCurrents({ key: "", amps: {} });
+    setTccCurrents(NO_CURRENTS);
     tccTried.current = "";
     setTccBusy(false);
     setEditor(null);
@@ -2201,11 +2221,10 @@ export function useController() {
   // Coordination needs fault currents for the model on screen; fetch them once per model.
   useEffect(() => {
     if (mode !== "tcc" || tccBusy || !relays.length || solverStatus !== "ready") return;
-    const key = modelKey(grid);
-    const wanted = `${key.length}:${key}:${relays.map((relay) => relay.bus).join()}`;
-    if (tccCurrents.key === key && relays.every((relay) => relay.bus in tccCurrents.amps)) return;
-    if (tccTried.current === wanted) return;
-    tccTried.current = wanted;
+    const cKey = coordinationKey(grid);
+    if (tccCurrents.key === cKey) return;
+    if (tccTried.current === cKey) return;
+    tccTried.current = cKey;
     void runTcc();
   }, [grid, mode, relays, runTcc, solverStatus, tccBusy, tccCurrents]);
 
@@ -2476,6 +2495,7 @@ export function useController() {
     setLfEnforceQlims(Boolean(options.enforceQlims));
     setScContactPartingCycles(Number(options.contactPartingCycles) || 3);
     setScThermalTimeS(Number(options.thermalTimeS) || 1);
+    setArcMaxExposureS(typeof options.maxExposureS === "number" && Number.isFinite(options.maxExposureS) && options.maxExposureS > 0 ? options.maxExposureS : null);
     if (options.targetBusId) setTargetBusId(options.targetBusId);
     if (options.motorKva) setMotorKva(String(options.motorKva));
     replaceGrid(await withLayout(gridToLoad), { filePath, fileName });
@@ -2486,6 +2506,9 @@ export function useController() {
       setMode(study === "short-circuit" ? "sc" : "lf");
       showPage(study === "short-circuit" ? "sc" : "lf");
       void runStudy(study, options, gridToLoad, caseData.id, caseData.name ?? null);
+    } else if (caseData.study_type === "arc_flash") {
+      showDiagram();
+      setMode("arc");
     } else if (STUDY_ACTIONS.some((item) => item.id === caseData.study_type)) {
       setStudyId(caseData.study_type as StudyActionId);
       showDiagram();
@@ -2496,7 +2519,7 @@ export function useController() {
 
   const saveCurrentCase = useCallback(async (name?: string) => {
     const caseName = (name || grid.name || grid.id || "case").trim();
-    const studyType = mode === "all" ? String(studyId) : mode === "sc" ? "short_circuit" : "load_flow";
+    const studyType = mode === "all" ? String(studyId) : mode === "sc" ? "short_circuit" : mode === "arc" ? "arc_flash" : "load_flow";
     const taken = new Set([...cases.map((item) => item.id), ...(projectSummary?.scenarios ?? []).map((item) => item.id)]);
     const slug = scenarioSlug(caseName);
     let caseId = slug;
@@ -2505,7 +2528,13 @@ export function useController() {
       ? { fault: faultType, faultCase, algorithm: lfAlgorithm, enforceQlims: lfEnforceQlims }
       : studyType === "short_circuit"
         ? { fault: faultType, faultCase, contactPartingCycles: scContactPartingCycles, thermalTimeS: scThermalTimeS }
-        : { fault: faultType, faultCase, targetBusId: resolvedTargetBusId(), motorKva: Number(motorKva) || 100 };
+        : studyType === "arc_flash"
+          ? {
+              fault: faultType,
+              faultCase,
+              ...(typeof arcMaxExposureS === "number" && Number.isFinite(arcMaxExposureS) && arcMaxExposureS > 0 ? { maxExposureS: arcMaxExposureS } : {}),
+            }
+          : { fault: faultType, faultCase, targetBusId: resolvedTargetBusId(), motorKva: Number(motorKva) || 100 };
     // An unchanged scenario is shared; anything else is stored as a scenario of its own.
     const openScenario = (projectSummary?.scenarios ?? []).find((item) => !dirty && currentFileName === `${item.id}.volt.json`)?.id;
     const caseData: StudyCase = {
@@ -2536,12 +2565,26 @@ export function useController() {
       if (shown && solved?.data === shown.data && shown.key === modelKey(grid)
         && Object.entries(options).every(([key, value]) => (solved.options as Record<string, unknown>)[key] === value)) {
         recordCaseResult(caseId, caseName, studyType, options, grid, shown.data);
+      } else if (studyType === "arc_flash") {
+        const arcShown = overlays.arc_flash;
+        const expectedExp = options.maxExposureS ?? null;
+        if (arcShown && arcShown.key === arcFlashKey(grid) && arcCase === faultCase && arcExposure === expectedExp) {
+          recordCaseResult(
+            caseId,
+            caseName,
+            studyType,
+            options,
+            grid,
+            { study: "short_circuit", converged: true, solver: "arc_flash", solver_version: "2018", violations: [], messages: arcShown.messages ?? [] },
+            arcShown.data,
+          );
+        }
       }
       log(voltProjectDir ? "success" : "info", `Study case "${caseName}" saved${voltProjectDir ? "" : " for this session"}.`);
     } catch (error) {
       log("error", `Could not save study case: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [cases, currentFileName, dirty, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, mode, motorKva, overlays, projectSummary?.scenarios, recordCaseResult, refreshCases, refreshProjectSummary, resolveApiBase, resolvedTargetBusId, scContactPartingCycles, scThermalTimeS, studyId, voltProjectDir]);
+  }, [arcCase, arcExposure, arcMaxExposureS, cases, currentFileName, dirty, faultCase, faultType, grid, lfAlgorithm, lfEnforceQlims, log, mode, motorKva, overlays, projectSummary?.scenarios, recordCaseResult, refreshCases, refreshProjectSummary, resolveApiBase, resolvedTargetBusId, scContactPartingCycles, scThermalTimeS, studyId, voltProjectDir]);
 
   const openCase = useCallback(async (caseId: string) => {
     try {
@@ -2664,9 +2707,38 @@ export function useController() {
         gridToRun = await loadProjectScenario(base, voltProjectDir, caseData.scenario_id);
       }
       if (!gridToRun) throw new Error("the case has no network.");
-      const study = CASE_STUDIES[caseData.study_type ?? ""];
-      if (!study) throw new Error("only load flow and short circuit run from here. Open the case to run its study.");
       const options = (caseData.options ?? {}) as StudyOptions;
+      if (caseData.study_type === "arc_flash") {
+        const base = await resolveApiBase();
+        const request = buildStudyRequest("arc_flash", gridToRun, gridToRun.standards_pack?.id ?? FALLBACK_PACKS[0].id, {
+          ...options,
+          fault: options.fault ?? "3ph",
+          faultCase: options.faultCase ?? "max",
+        });
+        const response = await fetch(`${base}${request.endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request.body),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+        const messages = Array.isArray((payload as { messages?: unknown }).messages)
+          ? (payload as { messages: unknown[] }).messages.map(String).filter(Boolean)
+          : [];
+        const rows = ((payload as { rows?: ArcRow[] }).rows ?? []);
+        recordCaseResult(
+          caseId,
+          caseData.name ?? null,
+          "arc_flash",
+          options,
+          gridToRun,
+          { study: "short_circuit", converged: true, solver: "arc_flash", solver_version: "2018", violations: [], messages },
+          rows,
+        );
+        return true;
+      }
+      const study = CASE_STUDIES[caseData.study_type ?? ""];
+      if (!study) throw new Error("only load flow, short circuit and arc flash run from here. Open the case to run its study.");
       const result = await solveStudy(study, { ...options, fault: options.fault ?? "3ph", faultCase: options.faultCase ?? "max" }, gridToRun);
       recordCaseResult(caseId, caseData.name ?? null, caseData.study_type ?? "", options, gridToRun, result);
       if (!result.converged) throw new Error(result.messages?.join(" ") || "the study did not converge.");
@@ -2881,7 +2953,7 @@ export function useController() {
     openArrangementDialog,
     placeArrangement,
     // Only fault currents that belong to the model on screen may be used.
-    tccCurrents: tccCurrents.key === key ? tccCurrents : NO_CURRENTS,
+    tccCurrents: tccCurrents.key === coordinationKey(grid) ? tccCurrents : NO_CURRENTS,
     relaysFromDrawing,
     findSettings,
     andesStatus,

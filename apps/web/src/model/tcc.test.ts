@@ -5,6 +5,7 @@ const report: TccReport = {
   relays: [],
   pairs: [],
   all_pairs_pass: true,
+  messages: [],
   curves: {
     "r-lv": [
       { current_a: 100, time_s: 100 },

@@ -2,11 +2,12 @@
 
 Honoured as an *RMS classical model*, NOT EMT: every in-service synchronous
 machine is a constant-magnitude voltage behind its transient reactance (E'
-behind x'd) swinging against a Kron-reduced network. External grids are
-infinite buses (fixed V angle 0 at vm_pu); loads are constant shunt
-admittances from the initial load-flow operating point. The swing equations
-are integrated with fixed-step RK4, rebuilding the reduced network for every
-fault segment.
+behind x'd) swinging against a Kron-reduced network. External grids are a
+constant voltage behind the impedance of their fault level, or an infinite bus
+(fixed voltage at the busbar) when no fault level is entered. Loads are constant
+shunt admittances from the initial load-flow operating point. The swing
+equations are integrated with fixed-step RK4, rebuilding the reduced network for
+every fault segment.
 
 Documented approximations (RMS classical model, engineering study grade):
 - Generator q comes from the load-flow bus balance (corrected for loads,
@@ -47,6 +48,17 @@ Documented approximations (RMS classical model, engineering study grade):
   generator, and its default of 1, is in pu power per pu speed on the machine
   base, as in dynamics_andes.py, so it is multiplied by Sn_i / (100 * omega0).
   Without x'd the study uses x''d.
+- External-grid fault levels: ``grid_impedances`` converts ``s_sc_min_mva``
+  (else ``s_sc_max_mva``) to ``|Z| = 100 / level`` pu on 100 MVA without IEC
+  60909 factor ``c``, using ``rx_min`` with the minimum level or ``rx_max`` with
+  the maximum level (falling back to the other one, else 0). Several
+  in-service grids on one busbar combine in parallel; if any has no fault
+  level, the busbar stays an ideal source. For a busbar with Z, the internal
+  node behind Z is retained at ``E = V + Z * I``, where ``V`` is the load-flow
+  bus voltage (with ``turn`` removed) and ``I = (ybus @ V_all)[bus]`` minus
+  the generator currents ``conj(S / V)`` on that bus, so the run starts in
+  balance even when unmodelled elements sit there. The angle of E is the
+  reference angle for branch choice, ``out_of_step``, and spread.
 - Angles are never wrapped. Each connected network is judged on its own
   against a centre: the external grid angle if present, else the average
   weighted by inertia constant times rating (the centre of inertia). A machine
@@ -174,8 +186,66 @@ def _winding_shifts(grid: VoltGrid, transformers: list, roots: list[str]) -> tup
 
 FAULT_AT_GRID = (
     "The fault is on the busbar of the external grid. The study keeps the voltage there constant, so "
-    "the fault hardly disturbs the machines and the result is too favourable. Fault another busbar."
+    "the fault hardly disturbs the machines and the result is too favourable. "
+    "Enter the fault level of the grid, or fault another busbar."
 )
+
+
+def _external_grid_impedance(eg) -> tuple[complex, str, float] | None:
+    """Return ``(z_pu_100, kind, level_mva)`` for an external grid, or ``None``."""
+    if eg.s_sc_min_mva is not None:
+        kind = "min"
+        level = float(eg.s_sc_min_mva)
+        rx = eg.rx_min if eg.rx_min is not None else eg.rx_max
+    elif eg.s_sc_max_mva is not None:
+        kind = "max"
+        level = float(eg.s_sc_max_mva)
+        rx = eg.rx_max if eg.rx_max is not None else eg.rx_min
+    else:
+        return None
+    rx_val = 0.0 if rx is None else float(rx)
+    z_mag = _BASE_MVA / level
+    x = z_mag / math.sqrt(1.0 + rx_val * rx_val)
+    return complex(rx_val * x, x), kind, level
+
+
+def grid_impedances(grid: VoltGrid) -> tuple[dict[str, complex], list[str]]:
+    """Equivalent impedance (pu on 100 MVA) per external-grid busbar and study messages.
+
+    Uses ``s_sc_min_mva``, else ``s_sc_max_mva``, with ``|Z| = 100 / level``
+    and no IEC 60909 voltage factor ``c``. Multiple grids on one busbar are
+    combined in parallel; if any in-service grid on a busbar has no fault
+    level, that busbar stays an ideal source with no impedance and no message.
+    """
+    live = {b.id for b in grid.buses if b.in_service}
+    by_bus: dict[str, list] = {}
+    for eg in grid.external_grids:
+        if eg.in_service and eg.bus in live:
+            by_bus.setdefault(eg.bus, []).append(eg)
+
+    impedances: dict[str, complex] = {}
+    by_kind: dict[str, list[str]] = {"min": [], "max": []}
+    for bus_id, egs in by_bus.items():
+        parsed = [_external_grid_impedance(eg) for eg in egs]
+        if any(item is None for item in parsed):
+            continue
+        impedances[bus_id] = 1.0 / sum(1.0 / z for z, _, _ in parsed)
+        for eg, (_, kind, level) in zip(egs, parsed):
+            by_kind[kind].append(f"{eg.name or eg.id} ({level:g} MVA)")
+
+    messages: list[str] = []
+    if by_kind["min"]:
+        messages.append(
+            "The external grid is a constant voltage behind the impedance of its minimum fault "
+            f"level: {', '.join(by_kind['min'])}."
+        )
+    if by_kind["max"]:
+        messages.append(
+            "The external grid is a constant voltage behind the impedance of its maximum fault "
+            f"level, because no minimum is entered: {', '.join(by_kind['max'])}. "
+            "A weaker grid would give a less favourable result."
+        )
+    return impedances, messages
 
 
 def overrated_message(grid: VoltGrid, gens: list) -> list[str]:
@@ -467,7 +537,6 @@ def simulate_transient_stability(
     n_gen = len(gens)
     n_bus = len(buses)
     internal_index = {g.id: n_bus + k for k, g in enumerate(gens)}
-    n_total = n_bus + n_gen
 
     Sn = {g.id: float(g.sn_mva) for g in gens}
     omega0 = 2.0 * np.pi * float(grid.frequency_hz)
@@ -516,19 +585,27 @@ def simulate_transient_stability(
     xd_100 = {g.id: xd_pu[g.id] * _BASE_MVA / Sn[g.id] for g in gens}
     M = {g.id: 2.0 * H[g.id] * Sn[g.id] / _BASE_MVA for g in gens}
 
-    # Several grids on one bus are one infinite bus: a repeated entry would count its current twice.
-    inf_e: dict[str, complex] = {}
+    ext_z, ext_msgs = grid_impedances(grid)
+    messages += ext_msgs
+    # Several grids on one bus share one source: a repeated entry would count its current twice.
+    first_e: dict[str, complex] = {}
     for eg in grid.external_grids:
         if not eg.in_service or eg.bus not in index:
             continue
         e_grid = eg.vm_pu * np.exp(1j * np.deg2rad(eg.va_degree - turn[eg.bus]))
-        if abs(inf_e.setdefault(eg.bus, e_grid) - e_grid) > 1e-9:
+        if abs(first_e.setdefault(eg.bus, e_grid) - e_grid) > 1e-9:
             messages.append(
                 f"External grids on one busbar have different voltages; {eg.name or eg.id} "
                 "follows the first one."
             )
-    inf_buses = list(inf_e)
-    retained = [internal_index[g.id] for g in gens] + [index[bid] for bid in inf_buses]
+    source_buses = list(first_e)
+    z_buses = [bid for bid in source_buses if bid in ext_z]
+    ideal_buses = {bid for bid in source_buses if bid not in ext_z}
+    ext_internal_index = {bid: n_bus + n_gen + k for k, bid in enumerate(z_buses)}
+    n_total = n_bus + n_gen + len(z_buses)
+    retained = [internal_index[g.id] for g in gens] + [
+        ext_internal_index[bid] if bid in ext_z else index[bid] for bid in source_buses
+    ]
     retained_set = set(retained)
 
     def build_yfull(extra_shunts: dict[str, complex]) -> np.ndarray:
@@ -545,6 +622,14 @@ def simulate_transient_stability(
             Y[bi, bi] += ya
             Y[gi, bi] -= ya
             Y[bi, gi] -= ya
+        for bid in z_buses:
+            ei = ext_internal_index[bid]
+            bi = index[bid]
+            ya = 1.0 / ext_z[bid]
+            Y[ei, ei] += ya
+            Y[bi, bi] += ya
+            Y[ei, bi] -= ya
+            Y[bi, ei] -= ya
         return Y
 
     def kron_reduce(Y: np.ndarray) -> np.ndarray:
@@ -586,31 +671,52 @@ def simulate_transient_stability(
             if len(bus_gens) == 1
             else f"Generators at {bus_id}"
         )
+        # Next to an external grid the grid gives the rest, so the start is balanced all the same.
         why = (
             "because an external grid shares the bus"
             if bus_id in ext_buses
-            else "because the load-flow reactive power could not be determined"
+            else "because the load-flow reactive power could not be determined, "
+            "so rotor angles may drift without an event"
         )
         messages.append(
-            f"{label}: reactive power from its power factor ({q_gens_pf:.1f} Mvar) was used "
-            f"{why}, so rotor angles may drift without an event."
+            f"{label}: reactive power from its power factor ({q_gens_pf:.1f} Mvar) was used {why}."
         )
     Pm = {g.id: p_by_gen[g.id] / _BASE_MVA for g in gens}
+
+    V_all = np.array(
+        [
+            float(lf.buses[b.id].vm_pu)
+            * np.exp(1j * np.deg2rad(float(lf.buses[b.id].va_degree) - turn[b.id]))
+            for b in buses
+        ],
+        dtype=complex,
+    )
+    I_gen: dict[str, complex] = {}
+    E_gen: dict[str, complex] = {}
+    for g in gens:
+        V = V_all[index[g.bus]]
+        s_pu = complex(p_by_gen[g.id], q_by_gen[g.id]) / _BASE_MVA
+        I = np.conj(s_pu / V)
+        I_gen[g.id] = I
+        E_gen[g.id] = V + 1j * xd_100[g.id] * I
+
+    y_v = ybus @ V_all
+    grid_e: dict[str, complex] = {}
+    for bid, e_first in first_e.items():
+        if bid in ext_z:
+            i_gens = sum((I_gen[g.id] for g in gens if g.bus == bid), 0.0j)
+            i_bus = y_v[index[bid]] - i_gens
+            grid_e[bid] = V_all[index[bid]] + ext_z[bid] * i_bus
+        else:
+            grid_e[bid] = e_first
 
     E0_mag: dict[str, float] = {}
     E0_ang: dict[str, float] = {}
     for g in gens:
-        va_rad = np.deg2rad(float(lf.buses[g.bus].va_degree) - turn[g.bus])
-        V = complex(
-            float(lf.buses[g.bus].vm_pu) * np.cos(va_rad),
-            float(lf.buses[g.bus].vm_pu) * np.sin(va_rad),
-        )
-        s_pu = complex(p_by_gen[g.id], q_by_gen[g.id]) / _BASE_MVA
-        I = np.conj(s_pu / V)
-        E = V + 1j * xd_100[g.id] * I
+        E = E_gen[g.id]
         E0_mag[g.id] = float(abs(E))
         # Within 180 deg of the external grid, whatever angle that grid has.
-        grid_angle = np.angle(inf_e.get(root_of[g.bus], 1.0))
+        grid_angle = np.angle(grid_e.get(root_of[g.bus], 1.0))
         E0_ang[g.id] = float(grid_angle + np.angle(E * np.exp(-1j * grid_angle)))
 
     # ------------------------------------------------------------------- events
@@ -659,7 +765,7 @@ def simulate_transient_stability(
             "the result says nothing about stability after a fault."
         )
 
-    elif any(ev["bus"] in inf_e and ev.get("on", True) for ev in events):
+    elif any(ev["bus"] in ideal_buses and ev.get("on", True) for ev in events):
         messages.append(FAULT_AT_GRID)
 
     # ------------------------------------------------------------------- integrate
@@ -670,8 +776,8 @@ def simulate_transient_stability(
         E = np.zeros(len(retained), dtype=complex)
         for k, g in enumerate(gens):
             E[k] = E0_mag[g.id] * np.exp(1j * d[k])
-        for j, bid in enumerate(inf_buses):
-            E[n_gen + j] = inf_e[bid]
+        for j, bid in enumerate(source_buses):
+            E[n_gen + j] = grid_e[bid]
         I = Yred @ E
         return np.array([float(np.real(E[k] * np.conj(I[k]))) for k in range(n_gen)])
 
@@ -734,8 +840,8 @@ def simulate_transient_stability(
     for root, members in networks.items():
         angles = delta_arr[:, members]
         weights = [H[gens[k].id] * Sn[gens[k].id] for k in members]
-        if root in inf_e:
-            ref_ang = float(np.angle(inf_e[root]))
+        if root in grid_e:
+            ref_ang = float(np.angle(grid_e[root]))
             spread = np.column_stack([angles, np.full(len(angles), ref_ang)])
         else:
             ref_ang = None

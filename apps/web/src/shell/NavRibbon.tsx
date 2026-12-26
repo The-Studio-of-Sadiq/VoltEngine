@@ -268,7 +268,7 @@ function StudySettings() {
       <ShortCircuitOptionsSettings ansi={ansi} />
     </>;
   }
-  if (mode === "tcc" && coordinationPairs.length > 0) return <Group label="Coordination"><Tool icon="tidy" label="Find Settings" disabled={busy || tccBusy || !Object.keys(tccCurrents.amps).length} title="Raise upstream time dials until every pair keeps its margin" onClick={findSettings} /></Group>;
+  if (mode === "tcc" && coordinationPairs.length > 0) return <Group label="Coordination"><Tool icon="tidy" label="Find Settings" disabled={busy || tccBusy || !Object.keys(tccCurrents.pairs).length} title="Raise upstream time dials until every pair keeps its margin" onClick={findSettings} /></Group>;
   return null;
 }
 

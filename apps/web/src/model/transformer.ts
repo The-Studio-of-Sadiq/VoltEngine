@@ -15,7 +15,7 @@ export const CONFIRM_VECTOR_GROUP: FieldDef = {
   usedIn: FIELD_BY_KEY.get("vector_group")?.usedIn ?? ["Earth faults"],
 };
 
-export function vectorGroupAssumed(item: Partial<Transformer2W> | Record<string, unknown>): boolean {
+export function vectorGroupAssumed(item: object): boolean {
   const rec = item as { tags?: Record<string, string>; vector_group?: unknown };
   const assumed = rec.tags?.vector_group_assumed;
   if (!assumed) return false;
@@ -26,7 +26,7 @@ export function vectorGroupAssumed(item: Partial<Transformer2W> | Record<string,
 }
 
 export function transformerPatch(
-  item: Partial<Transformer2W> | Record<string, unknown>,
+  item: object,
   patch: Record<string, unknown>,
 ): Record<string, unknown> {
   const { vector_group_confirmed: confirmed, ...rest } = patch;

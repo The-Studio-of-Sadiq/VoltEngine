@@ -49,7 +49,7 @@ def outage_grid(grid: VoltGrid, kind: str, element_id: str) -> VoltGrid:
 
 
 def _slack_outputs(results: StudyResults, grid: VoltGrid) -> dict[str, dict[str, float]]:
-    """MW and rating of each slack generator, except those on a bus with an external grid."""
+    """MW, rating and entered MW limit of each slack generator, except those on a bus with an external grid."""
     slack = {g.id: g for g in grid.generators if g.in_service and g.slack}
     if not slack or not results.converged:
         return {}
@@ -65,6 +65,7 @@ def _slack_outputs(results: StudyResults, grid: VoltGrid) -> dict[str, dict[str,
     powers = generator_powers_from_balance(fusion.reduced_grid, SimpleNamespace(buses=rows))
     return {
         gid: {"p_mw": powers[gid][0], "sn_mva": float(gen.sn_mva)}
+        | ({} if gen.max_p_mw is None else {"max_p_mw": float(gen.max_p_mw)})
         for gid, gen in slack.items()
         if gid in powers
     }
@@ -75,10 +76,16 @@ def slack_excess(summary: dict) -> tuple[float, str] | None:
     worst = None
     for gid, out in summary.get("slack_generators", {}).items():
         p, sn = out["p_mw"], out["sn_mva"]
-        excess = max(p - sn, -p) / sn
+        limit = out.get("max_p_mw", sn)
+        excess = max(p - limit, -p) / sn
         if excess > SLACK_TOLERANCE and (worst is None or excess > worst[0]):
             need = f"give {p:.1f} MW" if p > 0 else f"take in {-p:.1f} MW"
-            worst = excess, f"Slack generator {gid} has to {need} on a rating of {sn:g} MVA"
+            against = (
+                f"with a limit of {limit:g} MW"
+                if p > 0 and "max_p_mw" in out
+                else f"on a rating of {sn:g} MVA"
+            )
+            worst = excess, f"Slack generator {gid} has to {need} {against}"
     return worst
 
 

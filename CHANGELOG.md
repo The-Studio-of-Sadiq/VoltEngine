@@ -12,8 +12,29 @@ All notable changes to VoltEngine. Versions follow the package version in
   told otherwise; the app uses the 2018 edition. Causes: bolted instead of
   arcing current, a unit factor of 4.184, and wrong distance factors and gaps.
 
+- **Stability**: earlier results were too favourable for networks with an
+  external grid that has a fault level. Run them again.
+- **Relay coordination**: check pairs again when a transformer lies between the
+  relays or supplies run in parallel.
+
 ### Fixed
 
+- **Relay coordination**: each relay is read at the current it really measures.
+  The plot shows all curves at one voltage, named on the axis.
+- **Stability**: the external grid uses its entered fault level. ANDES no longer
+  stops or calls a stable machine unstable after a nearly bolted fault.
+- **Harmonics**: motors are included.
+- **Optimal power flow, security study, N-1 and PyPSA** use the MW limit of a
+  generator. The condensers of IEEE 14 give no active power any more.
+- **Security study**: a branch at exactly 100 % is not overloaded, and prices
+  entered for solar count.
+- **Arc flash 2002** takes the equipment type. A system counts as grounded only
+  when the network shows it; otherwise the energy is about 30 % higher.
+- **Arc flash**: busbars joined by a closed bus switch share an entered clearing
+  time.
+- **Study cases** keep the longest exposure time of an arc-flash study.
+- **Imports**: three-winding transformers keep their vector group; an assumed
+  one is marked until you confirm it.
 - **Arc flash**: a busbar outside the range of the method gets a message and no
   energy, instead of stopping the study or showing a wrong number. Typical
   values from 601 V to 1 kV are those of low-voltage equipment. The entered
@@ -48,7 +69,8 @@ All notable changes to VoltEngine. Versions follow the package version in
 
 ### Changed
 
-- Files that name the circuit of a relay cannot be opened by older versions.
+- Files that name the circuit of a relay, or give a generator a MW limit, cannot
+  be opened by older versions.
 - **Languages**: texts are kept in one file per language, so a new language needs
   no code change and missing texts fall back to English. "Explain issues" follows
   the language of the app. The Bengali texts were corrected by a native speaker.

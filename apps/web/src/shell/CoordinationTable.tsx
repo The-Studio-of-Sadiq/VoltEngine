@@ -28,12 +28,28 @@ export function CoordinationTable() {
     if (app.relayElement && nextCircuits.some((c) => c.id === app.relayElement)) return;
     app.setRelayElement(nextCircuits.length === 1 ? nextCircuits[0].id : "");
   };
+  const notes: string[] = [];
+  const seenNotes = new Set<string>();
+  const pushNote = (text: string) => {
+    if (text && !seenNotes.has(text)) {
+      seenNotes.add(text);
+      notes.push(text);
+    }
+  };
+  for (const pair of coordinationPairs) {
+    const entry = tccCurrents.pairs[pair.id];
+    if (!entry?.messages?.length) continue;
+    const prefix = `${relayName(pair.upstream_relay)} / ${relayName(pair.downstream_relay)}: `;
+    for (const msg of entry.messages) pushNote(`${prefix}${msg}`);
+  }
+  for (const msg of tccCurrents.messages) pushNote(msg);
+
   return (
     <div className="coordination-table">
       {relays.length > 0 && <table>
         <thead><tr><th>Device</th><th>Busbar</th><th>Circuit</th><th>Curve</th><th className="r">Pickup, A</th><th className="r">Time dial</th><th className="r">Trips at its own fault, s</th><th /></tr></thead>
         <tbody>{relays.map((relay, index) => {
-          const amps = tccCurrents.amps[relay.bus];
+          const amps = tccCurrents.relays[relay.id];
           return (
             <tr key={relay.id} className={`relay-row${selectedId === relay.id ? " on" : ""}`} onClick={() => select(relay.id)}>
               <td><i className="swatch" style={{ background: curveColour(index) }} />{relay.name || relay.id}</td>
@@ -41,27 +57,30 @@ export function CoordinationTable() {
               <td>{circuitLabel(relay.bus, relay.element)}</td>
               <td>{RELAY_CURVES.find((curve) => curve.id === (relay.curve ?? "iec_standard_inverse"))?.label}</td>
               <td className="r">{relayPickup(relay)}</td><td className="r">{fixed(relayTms(relay), 2)}</td>
-              <td className="r">{amps ? seconds(relayTime(relay, amps)) : ""}</td>
+              <td className="r">{amps != null ? seconds(relayTime(relay, amps)) : ""}</td>
               <td className="r"><button type="button" className="mini-button" aria-label={`Remove ${relay.name || relay.id}`} onClick={(event) => { event.stopPropagation(); removeRelay(relay.id); }}>Remove</button></td>
             </tr>
           );
         })}</tbody>
       </table>}
       {coordinationPairs.length > 0 && <table className="pair-table">
-        <thead><tr><th>Must wait</th><th>For</th><th className="r">Upstream, s</th><th className="r">Downstream, s</th><th className="r">Margin, s</th><th className="r">Needed, s</th><th>Result</th><th /></tr></thead>
+        <thead><tr><th>Must wait</th><th>For</th><th className="r">Upstream, A</th><th className="r">Downstream, A</th><th className="r">Upstream, s</th><th className="r">Downstream, s</th><th className="r">Margin, s</th><th className="r">Needed, s</th><th>Result</th><th /></tr></thead>
         <tbody>{coordinationPairs.map((pair) => {
-          const check = checkPair(grid, pair, tccCurrents.amps);
+          const check = checkPair(grid, pair, tccCurrents.pairs);
           return (
             <tr key={pair.id} className="pair-row" onClick={() => select(pair.upstream_relay)}>
               <td>{relayName(pair.upstream_relay)}</td><td>{relayName(pair.downstream_relay)}</td>
-              <td className="r">{check?.current ? seconds(check.upstreamTime) : ""}</td><td className="r">{check?.current ? seconds(check.downstreamTime) : ""}</td>
+              <td className="r">{check?.upstreamCurrent != null ? Math.round(check.upstreamCurrent) : ""}</td>
+              <td className="r">{check?.downstreamCurrent != null ? Math.round(check.downstreamCurrent) : ""}</td>
+              <td className="r">{check?.known ? seconds(check.upstreamTime) : ""}</td><td className="r">{check?.known ? seconds(check.downstreamTime) : ""}</td>
               <td className="r">{check?.margin != null ? fixed(check.margin, 3) : ""}</td><td className="r">{fixed(pair.required_cti_s ?? 0.3, 2)}</td>
-              <td>{!check?.current ? "Not checked" : check.ok ? "Selective" : <span className="critical">{check.margin == null ? "One device does not trip" : "Too close"}</span>}</td>
+              <td>{!check?.known ? "Not checked" : check.ok ? "Selective" : <span className="critical">{check.upstreamCurrent === 0 ? "Upstream sees no current" : check.margin == null ? "One device does not trip" : "Too close"}</span>}</td>
               <td className="r"><button type="button" className="mini-button" aria-label={`Remove pair ${pair.id}`} onClick={(event) => { event.stopPropagation(); removeCoordinationPair(pair.id); }}>Remove</button></td>
             </tr>
           );
         })}</tbody>
       </table>}
+      {notes.map((msg) => <p key={msg} className="empty">{msg}</p>)}
       <div className="table-actions">
         <button type="button" className="toolbar-btn" aria-expanded={adding === "device"} onClick={() => setAdding(adding === "device" ? null : "device")}>Add device</button>
         {relays.length >= 2 && <button type="button" className="toolbar-btn" aria-expanded={adding === "pair"} onClick={() => setAdding(adding === "pair" ? null : "pair")}>Add pair</button>}

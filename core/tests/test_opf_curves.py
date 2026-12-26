@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from voltengine.cgm.models import VoltGrid
+import pytest
 from voltengine.solvers.curves import pv_curve, qv_curve
 from voltengine.solvers.opf import run_opf
 
@@ -157,3 +158,63 @@ def test_load_scaling_reaches_loads_entered_per_phase():
 
     # An injection entered as a negative load is scaled as well, not set to zero.
     assert scale_grid(grid(p_mw=-6.0), 2.0).loads[0].p_mw == -12.0
+
+
+def test_generator_mw_limit_serialization_and_opf_behavior():
+    from voltengine.cgm.models import Generator
+
+    g_none = Generator(id="g1", bus="b", p_mw=5.0, sn_mva=10.0)
+    assert g_none.mw_limit() == 10.0
+    assert "max_p_mw" not in g_none.model_dump()
+    assert "max_p_mw" not in g_none.model_dump(mode="json")
+    g_zero = Generator(id="g2", bus="b", p_mw=0.0, sn_mva=10.0, max_p_mw=0.0)
+    assert g_zero.mw_limit() == 0.0
+    assert g_zero.model_dump()["max_p_mw"] == 0.0
+
+    # Generator sn_mva=20 MVA, max_p_mw=8 MW, entered p_mw=12 MW, load=15 MW -> OPF caps gen at 8 MW.
+    grid = VoltGrid.model_validate(
+        {
+            "id": "opf-mw-limit",
+            "buses": [{"id": "a", "vn_kv": 11.0}],
+            "external_grids": [{"id": "eg", "bus": "a", "vm_pu": 1.0}],
+            "generators": [
+                {"id": "G", "name": "Unit G", "bus": "a", "p_mw": 12.0, "sn_mva": 20.0, "max_p_mw": 8.0}
+            ],
+            "loads": [{"id": "ld", "bus": "a", "p_mw": 15.0}],
+        }
+    )
+    res = run_opf(grid, costs={"ext_grid": 50.0, "generators": {"G": 10.0}})
+    assert res["optimal"] is True
+    assert res["dispatch_mw"]["G"] == pytest.approx(8.0, abs=1e-4)
+    assert res["dispatch_mw"]["eg"] == pytest.approx(7.0, abs=1e-3)
+    assert (
+        "Generator Unit G is entered at 12 MW, above its limit of 8 MW. This study keeps it at or below the limit."
+        in res["messages"]
+    )
+
+    # No-solution reason uses mw_limit() for MW (8 + 5 = 13 MW < 15 MW load), while Q fallback stays sn_mva.
+    island_mw = VoltGrid.model_validate(
+        {
+            "id": "opf-mw-short",
+            "buses": [{"id": "a", "vn_kv": 11.0}],
+            "generators": [
+                {"id": "S", "bus": "a", "p_mw": 0.0, "sn_mva": 5.0, "slack": True},
+                {"id": "G", "bus": "a", "p_mw": 0.0, "sn_mva": 20.0, "max_p_mw": 8.0},
+            ],
+            "loads": [{"id": "ld", "bus": "a", "p_mw": 15.0}],
+        }
+    )
+    fail_mw = run_opf(island_mw)
+    assert fail_mw["optimal"] is False
+    assert fail_mw["messages"][0] == "The load needs 15 MW but the generators can give only 13 MW."
+
+    # Storage price emits a warning and OPF still runs.
+    with_store = VoltGrid.model_validate(
+        {
+            **grid.model_dump(mode="json"),
+            "storages": [{"id": "st1", "name": "BESS", "bus": "a", "p_mw": 2.0, "max_e_mwh": 10.0}],
+        }
+    )
+    res_st = run_opf(with_store, costs={"storages": {"st1": 25.0}})
+    assert res_st["optimal"] is True
+    assert "The price for storage is not used: BESS. Storage stays at the power entered." in res_st["messages"]

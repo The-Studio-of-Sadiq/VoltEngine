@@ -195,6 +195,23 @@ def test_heuristic_and_n_minus_1_check_the_slack_generator_rating():
     )
 
 
+def test_slack_generator_is_checked_against_its_entered_mw_limit():
+    # A 16 MVA set whose engine gives 6 MW cannot take over the 15 MW of load.
+    d = _slack_grid(16.0).model_dump(mode="json")
+    d["generators"][0]["max_p_mw"] = 6.0
+    grid = VoltGrid.model_validate(d)
+    assert run_contingencies(grid)["messages"] == [
+        "Slack generator S has to give 15.0 MW with a limit of 6 MW after the outage of g1; "
+        "1 outage(s) put a slack generator outside its rating."
+    ]
+    assert run_scopf(grid)["secure"] is False
+    # Taking in power is still judged against the rating, also for a unit that may give none.
+    d["generators"][0]["max_p_mw"] = 0.0
+    d["generators"][1]["p_mw"] = 20.0
+    text = run_contingencies(VoltGrid.model_validate(d))["messages"][0]
+    assert text == "Slack generator S has to take in 5.0 MW on a rating of 16 MVA in the base case."
+
+
 def test_opf_keeps_the_slack_generator_within_its_rating():
     # g1 costs more than S, but S stops at 5 of the 15 MW. With a rating of 40 MVA S does it all.
     costs = {"generators": {"S": 20.0, "g1": 90.0}}
@@ -304,3 +321,49 @@ def test_two_sources_that_share_the_balance_can_be_secure(second):
     for case in (res["screening_after"]["base"], *res["screening_after"]["contingencies"]):
         for out in case.get("slack_generators", {}).values():
             assert -0.01 <= out["p_mw"] <= 20.01
+
+
+def test_heuristic_mw_limit_overload_threshold_and_storage_price():
+    from voltengine.solvers.scopf import OVERLOAD_PERCENT, _apply_dispatch, _insecure_reasons
+
+    # _apply_dispatch clamps tiny negative solver values to 0.0.
+    g0 = _radial_island()
+    clamped = _apply_dispatch(g0, {"g1": -1e-12})
+    assert clamped.generators[1].p_mw == 0.0
+
+    # OVERLOAD_PERCENT == 100.05: 100.04 % (shown as 100.0 %) is secure; 100.06 % (shown as 100.1 %) is not.
+    assert OVERLOAD_PERCENT == pytest.approx(100.05)
+    base_ok = {"converged": True, "max_loading_percent": 100.04, "max_loading_kind": "line",
+               "max_loading_element": "L1", "not_checked": [], "slack_generators": {}}
+    assert _insecure_reasons({"base": base_ok, "contingencies": []}) == []
+    base_over = {**base_ok, "max_loading_percent": 100.06}
+    assert _insecure_reasons({"base": base_over, "contingencies": []}) == [
+        "Line L1 is loaded to 100.1 % in the base case."
+    ]
+
+    # Heuristic respects max_p_mw and emits mw_limit_messages once.
+    d = _slack_grid(20.0).model_dump(mode="json")
+    d["generators"][1].update(p_mw=12.0, sn_mva=20.0, max_p_mw=8.0)
+    res_lim = run_scopf(VoltGrid.model_validate(d))
+    assert res_lim["dispatch_mw"]["g1"] <= 8.0 + 1e-4
+    limit_msgs = [m for m in res_lim["messages"] if "above its limit of 8 MW" in m]
+    assert len(limit_msgs) == 1
+
+    # Non-optimal base OPF path also emits mw_limit_messages only once.
+    d_bad = _slack_grid(2.0).model_dump(mode="json")
+    d_bad["generators"][1].update(p_mw=12.0, sn_mva=20.0, max_p_mw=8.0)
+    res_bad = run_scopf(VoltGrid.model_validate(d_bad))
+    assert res_bad["base_opf"]["optimal"] is False
+    assert sum("above its limit of 8 MW" in m for m in res_bad["messages"]) == 1
+
+    # Storage price in heuristic: warns and still runs (even if internal LP fallback is triggered).
+    d_st = _radial_island().model_dump(mode="json")
+    d_st["generators"] = [
+        {"id": "S2", "bus": "b", "p_mw": 0.0, "sn_mva": 20.0, "slack": True},
+        {"id": "g1", "bus": "b", "p_mw": 5.0, "sn_mva": 20.0},
+        {"id": "S", "bus": "a", "p_mw": 0.0, "sn_mva": 20.0, "slack": True},
+    ]
+    d_st["storages"] = [{"id": "bess", "name": "Site BESS", "bus": "b", "p_mw": 0.0, "max_e_mwh": 10.0}]
+    res_st = run_scopf(VoltGrid.model_validate(d_st), costs={"storage": {"bess": 15.0}})
+    assert res_st["secure"] is True
+    assert sum("The price for storage is not used: Site BESS." in m for m in res_st["messages"]) == 1

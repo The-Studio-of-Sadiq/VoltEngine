@@ -166,6 +166,17 @@ describe("updateProperty for a three-winding transformer", () => {
     expect(updated.transformers3w![0].shift_lv_degree).toBe(330);
   });
 
+  it("drops the assumed mark when the vector group is edited and keeps other tags", () => {
+    const imported = {
+      ...grid,
+      transformers3w: [{ ...grid.transformers3w![0], vector_group: "Yy0d5", tags: { vector_group_assumed: "Yy0d5", source: "raw" } }],
+    } as typeof grid;
+    const unit = updateProperty(imported, "transformer3w", "t3", "vector_group", "YNyn0d11").transformers3w![0];
+    expect((unit as { tags?: unknown }).tags).toEqual({ source: "raw" });
+    const other = updateProperty(imported, "transformer3w", "t3", "tap_pos", "1").transformers3w![0];
+    expect((other as { tags?: unknown }).tags).toEqual({ vector_group_assumed: "Yy0d5", source: "raw" });
+  });
+
   it("accepts an in-range tap position and refuses one outside it", () => {
     expect(updateProperty(grid, "transformer3w", "t3", "tap_pos", "1").transformers3w![0].tap_pos).toBe(1);
     expect(updateProperty(grid, "transformer3w", "t3", "tap_pos", "3")).toBe(grid);

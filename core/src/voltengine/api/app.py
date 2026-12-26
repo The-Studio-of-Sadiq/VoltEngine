@@ -1114,14 +1114,20 @@ def arc_flash(payload: dict) -> dict:
     ``edition`` selects the model: ``"2002"`` (default, screening closed-form;
     Lee above 15 kV) or ``"2018"`` (electrode configuration, enclosure
     correction, average + reduced arcing-current cases; Lee above 15 kV).
+    For 2002, ``equipment_type`` (``"open_air"``, ``"switchgear"``,
+    ``"panel"``, ``"cable"``) and ``equipment_types`` (dict bus id -> type,
+    winning over ``equipment_type``) set typical gap, distance and exponent;
+    ``electrode_config`` is ``"box"`` or ``"open"``; ``grounded`` (boolean)
+    overrides network-derived grounding from ``system_grounding``.
     ``clearing_from_tcc`` derives relay clearing times at each relay's share of
-    the arcing current for both editions. ``clearing_times_min`` sets the time
-    of the reduced arcing current in both editions. ``max_exposure_s``
-    (optional, > 0) caps non-entered clearing times. A busbar without fault
-    current or outside the model range has a row with ``error`` and no energy,
-    and the range text is also in ``messages``. Every calculated row has
-    ``clearing_time_s`` and ``clearing_source``: "entered", "tcc", "assumed"
-    (see ``messages``) or "default". 2002 rows have ``governing_case``,
+    the arcing current for both editions. ``clearing_times`` and
+    ``clearing_times_min`` spread across busbars joined by closed bus switches
+    (longest wins if different). ``max_exposure_s`` (optional, > 0) caps
+    non-entered clearing times. A busbar without fault current or outside the
+    model range has a row with ``error`` and no energy, and the range text is
+    also in ``messages``. Every calculated row has ``clearing_time_s`` and
+    ``clearing_source``: "entered", "tcc", "assumed" (see ``messages``) or
+    "default". 2002 rows have ``governing_case``, ``equipment_type``,
     ``incident_energy_average_cal_cm2`` and, below 1 kV,
     ``incident_energy_reduced_cal_cm2``; 2018 rows also carry
     ``clearing_time_min_s`` and ``clearing_source_min`` for the reduced case.
@@ -1168,29 +1174,36 @@ def arc_flash_labels(payload: dict) -> Response:
 def tcc_coordination(payload: dict) -> dict:
     """TCC coordination report: relay operating times, CTI pair margins, curves.
 
-    Fault currents come from `fault_currents_a` ({bus_id: amps}) when supplied;
-    otherwise a 3-phase short-circuit run provides Ik'' per bus.
+    Fault currents come from `fault_currents_a` ({bus_id: amps}) when supplied,
+    using the nominal voltage-ratio fallback because the fault type is not
+    known. Otherwise a 3-phase short-circuit run provides Ik'' per bus and
+    `pair_fault_currents` resolves each relay's own circuit current.
     """
     _ensure_warm()
-    from voltengine.checks.tcc import coordination_report
+    from voltengine.checks.tcc import coordination_report, pair_fault_currents
     from voltengine.solvers.studies import run_short_circuit
 
     grid = _parse_grid(payload)
     fault_currents_a = payload.get("fault_currents_a")
-    if not fault_currents_a:
-        sc = run_short_circuit(
-            grid,
-            fault="3ph",
-            case=payload.get("case", "max"),
-            standard=payload.get("standard"),
-        )
-        if not sc.converged:
-            raise HTTPException(status_code=400, detail={"errors": sc.messages})
-        fault_currents_a = {
-            bus_id: row.ikss_ka * 1000.0 for bus_id, row in (sc.short_circuit or {}).items()
-        }
-    fault_currents_a = {str(k): float(v) for k, v in dict(fault_currents_a).items()}
-    return coordination_report(grid, fault_currents_a)
+    if fault_currents_a:
+        currents = {str(k): float(v) for k, v in dict(fault_currents_a).items()}
+        return coordination_report(grid, currents)
+
+    case = payload.get("case", "max")
+    standard = payload.get("standard")
+    sc = run_short_circuit(
+        grid,
+        fault="3ph",
+        case=case,
+        standard=standard,
+    )
+    if not sc.converged:
+        raise HTTPException(status_code=400, detail={"errors": sc.messages})
+    currents = {
+        bus_id: row.ikss_ka * 1000.0 for bus_id, row in (sc.short_circuit or {}).items()
+    }
+    relay_currents = pair_fault_currents(grid, currents, standard=standard, case=case)
+    return coordination_report(grid, currents, relay_currents)
 
 
 @app.post("/checks/earthing")

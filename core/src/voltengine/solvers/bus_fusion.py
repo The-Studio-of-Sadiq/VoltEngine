@@ -238,11 +238,15 @@ def _tied_transformer(
         ends = dict(hv_bus=buses[0], lv_bus=buses[single], vn_hv_kv=tied_kv, vn_lv_kv=volts[single])
         group, shift = (tied_letter, letters[single]), shifts[single] - shifts[arms[0]]
     shift %= 360.0
+    vector_group = f"{group[0].upper()}{group[1]}{round(shift / 30.0) % 12}"
+    tags = dict(t3.tags)
+    if tags.get("vector_group_assumed") == t3.vector_group:
+        tags["vector_group_assumed"] = vector_group  # still assumed under its new name
     return Transformer2W(
         id=t3.id,
         name=t3.name,
         in_service=t3.in_service and closed[single] and any(closed[k] for k in tied),
-        tags=dict(t3.tags),
+        tags=tags,
         sn_mva=rating,
         vk_percent=max(abs(z1), 1e-6),
         vkr_percent=max(z1.real, 0.0),
@@ -250,7 +254,7 @@ def _tied_transformer(
         vkr0_percent=None if z0 is None else max(z0.real, 0.0),
         pfe_kw=t3.pfe_kw,
         i0_percent=t3.i0_percent * t3.sn_hv_mva / rating,
-        vector_group=f"{group[0].upper()}{group[1]}{round(shift / 30.0) % 12}",
+        vector_group=vector_group,
         shift_degree=shift,
         layout=t3.layout.model_copy(),
         **ends,

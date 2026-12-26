@@ -475,11 +475,14 @@ def _two_machines_behind_a_transformer():
     )
 
 
-@pytest.mark.parametrize(("impedance", "warned"), [(0.001, True), (0.05, False)])
-def test_a_voltage_that_andes_does_not_find_again_is_reported(impedance, warned):
-    # Cleared below 0.9 of the critical time, so stable. After a bolted fault ANDES keeps 0 V at the bus.
+@pytest.mark.parametrize(("impedance", "helped"), [(0.001, True), (0.05, True), (0.001, False)])
+def test_a_voltage_that_andes_does_not_find_again_is_reported(monkeypatch, impedance, helped):
+    # Cleared below 0.9 of the critical time, so stable. With its own first guess ANDES keeps 0 V at the
+    # bus after a bolted fault. With the solved network voltages it finds the right ones.
     pytest.importorskip("andes")
-    grid = _two_machines_behind_a_transformer()
+    if not helped:
+        monkeypatch.setattr("voltengine.solvers.dynamics_andes._solve_voltages_at_faults", lambda ss: None)
+    grid, warned = _two_machines_behind_a_transformer(), not helped
     fault = {"type": "fault", "bus": "mid", "t_on": 0.1, "t_off": 0.29, "z": impedance}
     res = run_andes(grid, [fault], tf=2.0, dt=0.005)
     assert any("mid stayed at zero" in m for m in res["messages"]) is warned
@@ -509,3 +512,12 @@ def test_andes_says_when_the_run_ends_with_machines_apart():
     assert 180.0 < res["max_angle_separation_deg"] < 360.0
     assert res["stable"] is False and res["loss_of_synchronism"] == ["G0", "G1"]
     assert any("The run ended while" in m for m in res["messages"])
+
+
+def test_a_bus_other_than_the_faulted_one_that_stays_at_zero_is_found():
+    from voltengine.solvers.dynamics_andes import _not_recovered
+
+    t = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    volts = {"faulted": [1.0, 0.0, 0.6, 0.6, 0.6, 0.6], "other": [1.0, 0.1, 0.0, 0.0, 0.0, 0.0]}
+    assert _not_recovered(t, volts, [0.15]) == ["other"]
+    assert _not_recovered(t, volts, [None]) == []

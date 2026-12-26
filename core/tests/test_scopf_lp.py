@@ -652,5 +652,105 @@ def test_lp_keeps_the_slack_generator_in_range_when_a_radial_load_is_lost():
     assert any("has to take in" in m and "after the outage of R" in m for m in res["messages"])
 
 
+def test_lp_mw_limit_static_gen_pricing_and_storage_rejection():
+    # (1) Generator max_p_mw=6 MW caps dispatch even when sn_mva=20 MVA; slack max_p_mw caps slack too.
+    g_lim = VoltGrid.model_validate(
+        {
+            "id": "lp-mw-lim",
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 33.0}],
+            "external_grids": [{"id": "eg", "bus": "a", "vm_pu": 1.0}],
+            "generators": [
+                {"id": "G", "bus": "a", "p_mw": 10.0, "sn_mva": 20.0, "max_p_mw": 6.0},
+            ],
+            "loads": [{"id": "ld", "bus": "a", "p_mw": 10.0}],
+        }
+    )
+    res_lim = run_scopf_lp(g_lim, costs={"ext_grid": 50.0, "generators": {"G": 10.0}})
+    assert res_lim["dispatch_mw"]["G"] == pytest.approx(6.0, abs=1e-4)
+    assert res_lim["base_opf"]["total_cost_per_hour"] == pytest.approx(6.0 * 10.0 + 4.0 * 50.0, abs=1e-2)
+    assert sum("above its limit of 6 MW" in m for m in res_lim["messages"]) == 1
+
+    # (2) Unpriced static generator is must-take (-1e-3 objective) and counts as 0 in total_cost_per_hour;
+    # priced static generator uses costs["static_generators"] in both objective and total_cost_per_hour.
+    g_sg = VoltGrid.model_validate(
+        {
+            "id": "lp-sg-price",
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 33.0}],
+            "external_grids": [{"id": "eg", "bus": "a", "vm_pu": 1.0}],
+            "static_generators": [
+                {"id": "pv_free", "bus": "a", "kind": "pv", "p_mw": 4.0, "sn_mva": 5.0},
+                {"id": "pv_paid", "bus": "a", "kind": "pv", "p_mw": 5.0, "sn_mva": 6.0},
+            ],
+            "loads": [{"id": "ld", "bus": "a", "p_mw": 10.0}],
+        }
+    )
+    # pv_paid priced at 20 < ext_grid 50 -> both PVs taken; pv_free adds 0 to total_cost_per_hour.
+    res_sg = run_scopf_lp(g_sg, costs={"ext_grid": 50.0, "static_generators": {"pv_paid": 20.0}})
+    assert res_sg["dispatch_mw"]["pv_free"] == pytest.approx(4.0, abs=1e-4)
+    assert res_sg["dispatch_mw"]["pv_paid"] == pytest.approx(5.0, abs=1e-4)
+    assert res_sg["base_opf"]["total_cost_per_hour"] == pytest.approx(5.0 * 20.0 + 1.0 * 50.0, abs=1e-2)
+
+    # pv_paid priced at 80 > ext_grid 50 -> pv_paid not dispatched; pv_free still must-take!
+    res_sg_hi = run_scopf_lp(g_sg, costs={"ext_grid": 50.0, "static_generators": {"pv_paid": 80.0}})
+    assert res_sg_hi["dispatch_mw"]["pv_free"] == pytest.approx(4.0, abs=1e-4)
+    assert res_sg_hi["dispatch_mw"]["pv_paid"] == pytest.approx(0.0, abs=1e-4)
+    assert res_sg_hi["base_opf"]["total_cost_per_hour"] == pytest.approx(6.0 * 50.0, abs=1e-2)
+
+    # (3) Storage price causes early failure in LP SCOPF for any of the four cost tables.
+    g_st = VoltGrid.model_validate(
+        {
+            **g_lim.model_dump(mode="json"),
+            "storages": [{"id": "st1", "name": "Main BESS", "bus": "a", "p_mw": 1.0, "max_e_mwh": 5.0}],
+        }
+    )
+    expected_msg = (
+        "The linear security study cannot use a price for storage: Main BESS. "
+        "It keeps storage at the power entered. Remove the price to run the study."
+    )
+    for bucket in ("storages", "storage", "static_generators", "generators"):
+        fail = run_scopf_lp(g_st, costs={bucket: {"st1": 12.0}})
+        assert fail["secure"] is False
+        assert fail["method"] == "lp-dc"
+        assert fail["base_opf"]["optimal"] is False
+        assert fail["dispatch_mw"] == {}
+        assert fail["messages"] == [expected_msg]
+
+
+def test_lp_holds_the_slack_generator_at_its_mw_limit():
+    # S could cover the 10 MW on its 20 MVA, but its limit is 6 MW, so the dearer G gives 4 MW.
+    grid = VoltGrid.model_validate({
+        "id": "lp-slack-limit",
+        "sn_mva": 100.0,
+        "buses": [{"id": "a", "vn_kv": 33.0}],
+        "generators": [
+            {"id": "S", "bus": "a", "p_mw": 0.0, "sn_mva": 20.0, "max_p_mw": 6.0, "slack": True},
+            {"id": "G", "bus": "a", "p_mw": 5.0, "sn_mva": 20.0},
+        ],
+        "loads": [{"id": "ld", "bus": "a", "p_mw": 10.0}],
+    })
+    res = run_scopf_lp(grid, costs={"generators": {"S": 10.0, "G": 90.0}})
+    assert res["dispatch_mw"]["G"] == pytest.approx(4.0, abs=1e-6)
+
+
+def test_lp_still_reads_a_solar_price_from_the_generator_table():
+    # The table "generators" was the only one the LP read for solar before "static_generators" counted.
+    grid = VoltGrid.model_validate({
+        "id": "lp-pv-table",
+        "sn_mva": 100.0,
+        "buses": [{"id": "a", "vn_kv": 33.0}],
+        "external_grids": [{"id": "grid", "bus": "a", "s_sc_max_mva": 1000.0, "rx_max": 0.1}],
+        "static_generators": [{"id": "pv", "bus": "a", "p_mw": 10.0}],
+        "loads": [{"id": "ld", "bus": "a", "p_mw": 20.0}],
+    })
+    dear = run_scopf_lp(grid, costs={"ext_grid": 50.0, "generators": {"pv": 200.0}})
+    assert dear["dispatch_mw"]["pv"] == pytest.approx(0.0, abs=1e-6)
+    both = {"ext_grid": 50.0, "generators": {"pv": 200.0}, "static_generators": {"pv": 1.0}}
+    cheap = run_scopf_lp(grid, costs=both)
+    assert cheap["dispatch_mw"]["pv"] == pytest.approx(10.0, abs=1e-6)
+    assert cheap["base_opf"]["total_cost_per_hour"] == pytest.approx(510.0, abs=1e-6)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

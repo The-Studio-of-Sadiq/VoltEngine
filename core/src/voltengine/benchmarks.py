@@ -55,10 +55,14 @@ def _estimate_sn_mva(row) -> float:
 def _apply_ratings(grid, net, key: str):
     published = _PUBLISHED_RATINGS.get(key)
     if published is not None:
-        gens = [
-            g.model_copy(update={'sn_mva': published[g.id]}) if g.id in published else g
-            for g in grid.generators
-        ]
+        gens = []
+        for g in grid.generators:
+            sn = published.get(g.id, g.sn_mva)
+            limit = None if (g.max_p_mw is not None and g.max_p_mw > sn) else g.max_p_mw
+            if g.id in published or limit != g.max_p_mw:
+                gens.append(g.model_copy(update={'sn_mva': sn, 'max_p_mw': limit}))
+            else:
+                gens.append(g)
         return grid.model_copy(update={'generators': gens, 'description': _PUBLISHED_DESC})
 
     rows = {f'gen-{i}': row for i, row in net.gen.iterrows()}
@@ -69,8 +73,11 @@ def _apply_ratings(grid, net, key: str):
         if row is not None and _missing(row.get('sn_mva')):
             sn = _estimate_sn_mva(row)
             tags = {**g.tags, 'estimated_sn_mva': format(sn, 'g')}
-            gens.append(g.model_copy(update={'sn_mva': sn, 'tags': tags}))
+            limit = None if (g.max_p_mw is not None and g.max_p_mw > sn) else g.max_p_mw
+            gens.append(g.model_copy(update={'sn_mva': sn, 'max_p_mw': limit, 'tags': tags}))
             any_estimated = True
+        elif g.max_p_mw is not None and g.max_p_mw > g.sn_mva:
+            gens.append(g.model_copy(update={'max_p_mw': None}))
         else:
             gens.append(g)
     update = {'generators': gens, 'description': _ESTIMATED_DESC if any_estimated else _NO_GEN_DESC}
@@ -106,6 +113,14 @@ def load_benchmark(name: str, ratings: bool = True):
         raise ValueError(f'Unknown benchmark {name!r}; available: {", ".join(_NAMES)}') from None
     net = fn()
     grid = from_pandapower(net, grid_id=key, name=name)
+    grid = grid.model_copy(
+        update={
+            'generators': [
+                g.model_copy(update={'max_p_mw': 0.0}) if g.p_mw == 0.0 else g
+                for g in grid.generators
+            ]
+        }
+    )
     if not ratings:
         return grid
     return _apply_ratings(grid, net, key)

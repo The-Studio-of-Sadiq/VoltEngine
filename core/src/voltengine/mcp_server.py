@@ -227,6 +227,24 @@ TOOLS = [
                 "standard": {"type": "string"},
                 "default_time_s": {"type": "number", "default": 0.2},
                 "edition": {"type": "string", "default": "2002", "enum": ["2002", "2018"]},
+                "equipment_type": {
+                    "type": "string",
+                    "enum": ["open_air", "switchgear", "panel", "cable"],
+                    "description": "Equipment type for the 2002 model (sets typical gap, working distance and distance exponent). panel includes motor control centres",
+                },
+                "equipment_types": {
+                    "type": "object",
+                    "description": "Per-bus equipment type map (bus id to type), overriding equipment_type",
+                },
+                "electrode_config": {
+                    "type": "string",
+                    "enum": ["box", "open"],
+                    "description": "Electrode configuration for the 2002 model ('box' or 'open')",
+                },
+                "grounded": {
+                    "type": "boolean",
+                    "description": "System grounding for the 2002 model; when omitted, determined per bus from the network",
+                },
                 "electrode_configuration": {"type": "string", "default": "VCB"},
                 "gap_mm": {"type": "number"},
                 "working_distance_mm": {"type": "number"},

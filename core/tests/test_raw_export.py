@@ -651,3 +651,102 @@ def test_a_unit_behind_an_open_switch_is_not_named_as_assumed():
         "switches": [{"id": "s", "bus": "bus-1", "element_type": "transformer", "element": "t", "closed": False}],
     })
     assert not any(_ASSUMED in m for m in grid_to_raw_text(grid)[1])
+
+
+def test_generator_pt_roundtrip_and_three_winding_vector_group_roundtrip():
+    grid = VoltGrid(
+        id="pt-3w-rt",
+        buses=[Bus(id="bus-1", vn_kv=110), Bus(id="bus-2", vn_kv=20), Bus(id="bus-3", vn_kv=10)],
+        generators=[
+            {"id": "g_lim", "bus": "bus-1", "p_mw": 10.0, "sn_mva": 25.0, "max_p_mw": 20.0},
+            {"id": "g_none", "bus": "bus-1", "p_mw": 10.0, "sn_mva": 25.0},
+        ],
+        transformers3w=[
+            Transformer3W(
+                id="t3_yyd0", name="Yyd0 Unit", hv_bus="bus-1", mv_bus="bus-2", lv_bus="bus-3",
+                sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10,
+                vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+                vkr_hv_percent=0.4, vkr_mv_percent=0.3, vkr_lv_percent=0.5,
+                vector_group="Yyd0", shift_mv_degree=0.0, shift_lv_degree=0.0,
+            ),
+            Transformer3W(
+                id="t3_ynyn", name="YNynyn0 Unit", hv_bus="bus-1", mv_bus="bus-2", lv_bus="bus-3",
+                sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10,
+                vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+                vkr_hv_percent=0.4, vkr_mv_percent=0.3, vkr_lv_percent=0.5,
+                vector_group="YNynyn0", shift_mv_degree=0.0, shift_lv_degree=0.0,
+            ),
+            Transformer3W(
+                id="t3_assumed", name="Assumed 3W", hv_bus="bus-1", mv_bus="bus-2", lv_bus="bus-3",
+                sn_hv_mva=40, sn_mv_mva=25, sn_lv_mva=15, vn_hv_kv=110, vn_mv_kv=20, vn_lv_kv=10,
+                vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+                vkr_hv_percent=0.4, vkr_mv_percent=0.3, vkr_lv_percent=0.5,
+                vector_group="Yy0d5", shift_mv_degree=0.0, shift_lv_degree=150.0,
+                tags={"vector_group_assumed": "Yy0d5"},
+            ),
+        ],
+    )
+    raw, notes = grid_to_raw_text(grid)
+    assert any(_ASSUMED in n and "Assumed 3W" in n for n in notes)
+    back, info = parse_raw_text(raw)
+    assert [g.max_p_mw for g in back.generators] == [20.0, None]
+    assert back.transformers3w[0].vector_group == "Yyd0"
+    assert back.transformers3w[0].tags == {}
+    assert back.transformers3w[1].vector_group == "YNynyn0"
+    assert back.transformers3w[1].tags == {}
+    assert back.transformers3w[2].vector_group == "Yy0d5"
+    assert back.transformers3w[2].tags == {"vector_group_assumed": "Yy0d5"}
+    assert sum(_ASSUMED in w for w in info["warnings"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("group", "kv", "shifts", "written"),
+    [
+        ("Dyn1yn1", (10, 110, 30), (30.0, 30.0), "YNyn0d11"),
+        ("YNd11yn0", (110, 10, 30), (330.0, 0.0), "YNyn0d11"),
+        ("YNyn0d11", (110, 30, 10), (0.0, 330.0), "YNyn0d11"),
+    ],
+)
+def test_three_winding_group_is_written_by_voltage_and_read_back(group, kv, shifts, written):
+    grid = VoltGrid(
+        id="t3-order",
+        buses=[Bus(id=f"b{i}", vn_kv=v) for i, v in enumerate(kv)],
+        transformers3w=[
+            Transformer3W(
+                id="t3", name="T3", hv_bus="b0", mv_bus="b1", lv_bus="b2",
+                sn_hv_mva=40, sn_mv_mva=40, sn_lv_mva=40, vn_hv_kv=kv[0], vn_mv_kv=kv[1], vn_lv_kv=kv[2],
+                vk_hv_percent=10, vk_mv_percent=8, vk_lv_percent=12,
+                vkr_hv_percent=0.4, vkr_mv_percent=0.3, vkr_lv_percent=0.5,
+                vector_group=group, shift_mv_degree=shifts[0], shift_lv_degree=shifts[1],
+            )
+        ],
+    )
+    raw, _ = grid_to_raw_text(grid)
+    assert f"'{written:<12}'" in raw
+    t3 = parse_raw_text(raw)[0].transformers3w[0]
+    assert (t3.vector_group, t3.vn_hv_kv, t3.tags) == (group, kv[0], {})
+
+
+def test_the_invented_limit_of_older_voltengine_exports_is_not_read():
+    from voltengine.cgm.models import VoltGrid
+    from voltengine.solvers.raw_export import grid_to_raw_text
+    from voltengine.solvers.raw_import import parse_raw_text
+
+    grid = VoltGrid.model_validate(
+        {
+            "id": "g",
+            "name": "g",
+            "sn_mva": 100.0,
+            "buses": [{"id": "a", "vn_kv": 11.0}, {"id": "b", "vn_kv": 11.0}],
+            "external_grids": [{"id": "e", "bus": "a", "s_sc_max_mva": 500.0, "rx_max": 0.1}],
+            "lines": [
+                {"id": "l", "from_bus": "a", "to_bus": "b", "length_km": 1.0, "r_ohm_per_km": 0.1, "x_ohm_per_km": 0.3, "max_i_ka": 1.0}
+            ],
+            "generators": [{"id": "s", "bus": "b", "p_mw": 5.0, "sn_mva": 20.0, "max_p_mw": 18.0}],
+        }
+    )
+    text, _ = grid_to_raw_text(grid)
+    assert parse_raw_text(text)[0].generators[0].max_p_mw == 18.0  # 0.9 x 20 MVA, really entered
+    older = text.replace("VoltEngine RAW export, PT = MW limit", "VoltEngine RAW export")
+    assert older != text
+    assert parse_raw_text(older)[0].generators[0].max_p_mw is None

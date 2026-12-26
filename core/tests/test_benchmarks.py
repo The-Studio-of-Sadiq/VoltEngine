@@ -86,3 +86,17 @@ def test_estimated_rating_message_disappears_when_rating_is_edited():
     )
     res_edited = simulate_transient_stability(edited, events=[], t_end_s=0.1)
     assert not any("estimate, not a published value" in m for m in res_edited["messages"])
+
+
+def test_benchmark_generator_mw_limits():
+    # ieee9 published ratings (192/128 MVA) are below the case max_p_mw (300/270 MW), so max_p_mw is dropped.
+    ieee9_rated = load_benchmark("ieee9", ratings=True)
+    assert [g.max_p_mw for g in ieee9_rated.generators] == [None, None]
+    ieee9_raw = load_benchmark("ieee9", ratings=False)
+    assert [g.max_p_mw for g in ieee9_raw.generators] == [300.0, 270.0]
+
+    # ieee14: gen-0 gives 40 MW (limit 140 <= 155.6 MVA), gen-1..3 have p_mw == 0 (condensers -> 0 MW limit).
+    ieee14_rated = load_benchmark("ieee14", ratings=True)
+    assert [g.max_p_mw for g in ieee14_rated.generators] == [140.0, 0.0, 0.0, 0.0]
+    ieee14_raw = load_benchmark("ieee14", ratings=False)
+    assert [g.max_p_mw for g in ieee14_raw.generators] == [140.0, 0.0, 0.0, 0.0]

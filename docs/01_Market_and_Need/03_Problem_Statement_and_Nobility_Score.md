@@ -6,6 +6,8 @@ Power system engineering software is trapped in the 1990s: monolithic Windows de
 
 ---
 
+> **Note, 26 December 2026:** the remarks on revenue and paying customers below are an early evaluation. The paid editions were dropped, see [Project Model](../05_Business_and_Roadmap/01_Business_Model.md).
+
 ## Honest Evaluation Scorecard (1–10 Scale)
 
 | Dimension | Score | Brutally Honest Assessment |

@@ -54,7 +54,7 @@
 | **Harmonics** | Strong | Strong | None | Good | Good | **Strong (`OpenDSS` frequency scan)** |
 | **Renewables / DER** | Strong | Best-in-class | Strong (Bulk) | Moderate | Moderate | **Strong (`PyPSA` \+ `OpenDSS`)** |
 | **AI Assistant** | None (legacy) | None | None | None | None | **Native (Design, Debug, Bangla/EN)** |
-| **Pricing** | \$7k–\$50k+ | \$10k–\$40k+ | \$4.8k–\$9.9k/mo | \$1.5k–\$8k | \$1.2k–\$15k+ | **Free (Open-Core) / \$15–\$49/mo Pro** |
+| **Pricing** | \$7k–\$50k+ | \$10k–\$40k+ | \$4.8k–\$9.9k/mo | \$1.5k–\$8k | \$1.2k–\$15k+ | **Free, open source** |
 | **OS & Collaboration** | Windows only, Dongle | Windows only, Dongle | Windows/Linux | Windows only | Windows only | **Cross-platform \+ Web \+ Git Collab** |
 | **BD / South Asia Fit** | High (pirated) | Medium | PGCB only | India-focused | Low | **Native (PGCB/DPDC/BNBC/BDT)** |
 

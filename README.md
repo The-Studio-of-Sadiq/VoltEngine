@@ -1,6 +1,6 @@
 # VoltEngine
 
-An open-core, AI-native, local-first **power systems IDE**. Draw a single-line diagram, run
+An open-source, AI-native, local-first **power systems IDE**. Draw a single-line diagram, run
 deterministic power-system studies, check the results against a pluggable regional
 **Standards Pack**, and export a multi-currency BOM and a compliance report.
 
